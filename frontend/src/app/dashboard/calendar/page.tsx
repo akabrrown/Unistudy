@@ -240,12 +240,33 @@ export default function CalendarPage() {
       fetch('/api/planner/template').then(async (r) => (r.ok ? r.json() : null)),
     ]);
 
-    const nextEvents =
+    let nextEvents =
       evRes.status === 'fulfilled' && evRes.value && Array.isArray(evRes.value.events)
         ? (evRes.value.events as CalendarEvent[])
         : null;
-    const nextTemplate =
+    let nextTemplate =
       tplRes.status === 'fulfilled' && tplRes.value ? (tplRes.value.template as ScheduleTemplate | null) : null;
+
+    // Offline fallback from local IndexedDB if network fetch failed
+    if (!nextEvents) {
+      try {
+        const { getOfflineCalendarEvents } = await import('@/lib/offlineDownloader');
+        const cached = await getOfflineCalendarEvents();
+        if (cached && cached.length > 0) {
+          nextEvents = cached as unknown as CalendarEvent[];
+        }
+      } catch {}
+    }
+
+    if (!nextTemplate) {
+      try {
+        const { db } = await import('@/lib/db');
+        const cachedTpl = await db.cached_timetable.toCollection().first();
+        if (cachedTpl?.template) {
+          nextTemplate = cachedTpl.template as ScheduleTemplate;
+        }
+      } catch {}
+    }
 
     return { nextEvents, nextTemplate };
   };

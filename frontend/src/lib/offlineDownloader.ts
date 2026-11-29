@@ -4,6 +4,8 @@
  * On first login (or once per 24 h), silently fetches:
  *   - All lecture slides for the user's courses (metadata + image blobs)
  *   - All past papers and their extracted questions
+ *   - All flashcard decks for the user's courses
+ *   - All calendar exam/assignment events and weekly timetable schedule
  *
  * Everything is stored in IndexedDB (Dexie) so the app works fully offline.
  * Image blobs are also posted to the Service Worker cache for instant serving.
@@ -16,7 +18,7 @@
  *   - Never throws — all errors are silently swallowed so the app never crashes
  */
 
-import { db } from './db';
+import { db, CachedCalendarEvent } from './db';
 
 const RESYNC_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 h
 const YIELD_MS = 200; // pause between network calls to stay friendly on mobile
@@ -51,7 +53,6 @@ function postToServiceWorker(type: string, payload: unknown): void {
 async function downloadLectureSlides(courseId: string): Promise<number> {
   let count = 0;
   try {
-    // Fetch lecture list for this course
     const lecturesRes = await fetch(`/api/courses/${courseId}/lectures`, { credentials: 'include' });
     if (!lecturesRes.ok) return 0;
     const lecturesData = await lecturesRes.json();
@@ -60,7 +61,6 @@ async function downloadLectureSlides(courseId: string): Promise<number> {
     for (const lecture of lectures) {
       if (!lecture?.id) continue;
 
-      // Store lecture metadata
       await db.downloaded_lectures.put({
         id: lecture.id,
         course_id: courseId,
@@ -68,7 +68,6 @@ async function downloadLectureSlides(courseId: string): Promise<number> {
         description: lecture.description || '',
       });
 
-      // Fetch slides for this lecture
       const slidesRes = await fetch(`/api/lectures/${lecture.id}/slides`, { credentials: 'include' });
       if (!slidesRes.ok) { await sleep(YIELD_MS); continue; }
       const slidesData = await slidesRes.json();
@@ -77,7 +76,6 @@ async function downloadLectureSlides(courseId: string): Promise<number> {
       for (const slide of slides) {
         if (!slide?.id) continue;
 
-        // Check if already cached and fresh (< 7 days)
         const existing = await db.downloaded_slides.get(slide.id);
         const isStale = !existing?.cachedAt || Date.now() - existing.cachedAt > 7 * 24 * 60 * 60 * 1000;
 
@@ -86,12 +84,10 @@ async function downloadLectureSlides(courseId: string): Promise<number> {
         if (isStale && slide.image_url) {
           const buf = await fetchBinary(slide.image_url);
           if (buf) {
-            // Determine MIME type from URL extension
             const ext = slide.image_url.split('.').pop()?.toLowerCase() ?? 'jpeg';
             const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
             imageBlob = new Blob([buf], { type: mime });
 
-            // Also notify the SW to cache the original URL
             postToServiceWorker('CACHE_SLIDE_IMAGE', { url: slide.image_url });
           }
           await sleep(YIELD_MS);
@@ -110,7 +106,6 @@ async function downloadLectureSlides(courseId: string): Promise<number> {
         count++;
       }
 
-      // Also update cached_decks (used by existing reader)
       if (slides.length > 0) {
         await db.cached_decks.put({ lectureId: lecture.id, slides, cachedAt: Date.now() });
       }
@@ -136,7 +131,6 @@ async function downloadPastPapers(): Promise<number> {
     for (const paper of papers) {
       if (!paper?.id) continue;
 
-      // Store paper metadata
       await db.offline_past_papers.put({
         id: paper.id,
         title: paper.title || '',
@@ -146,20 +140,17 @@ async function downloadPastPapers(): Promise<number> {
         cachedAt: Date.now(),
       });
 
-      // Check if questions already cached and fresh (< 7 days)
       const existingQs = await db.offline_past_questions.where('past_paper_id').equals(paper.id).count();
       const meta = await db.offline_past_papers.get(paper.id);
       const isStale = !meta?.cachedAt || Date.now() - meta.cachedAt > 7 * 24 * 60 * 60 * 1000;
 
       if (existingQs === 0 || isStale) {
-        // Fetch questions from DB (cached path — no AI call)
         const qRes = await fetch(`/api/past-papers/${paper.id}/questions`, { credentials: 'include' });
         if (qRes.ok) {
           const qData = await qRes.json();
           const questions: any[] = qData.questions || qData.data || qData || [];
 
           if (questions.length > 0) {
-            // Delete stale entries then bulk insert
             await db.offline_past_questions.where('past_paper_id').equals(paper.id).delete();
             await db.offline_past_questions.bulkPut(
               questions.map((q: any) => ({
@@ -184,6 +175,94 @@ async function downloadPastPapers(): Promise<number> {
   return count;
 }
 
+// ─── Flashcards ──────────────────────────────────────────────────────────────
+
+async function downloadFlashcards(courses: any[]): Promise<number> {
+  let totalCards = 0;
+  try {
+    const { getFlashcards } = await import('@/app/actions/flashcards');
+
+    for (const course of courses) {
+      if (!course?.id) continue;
+
+      const lectures = await db.downloaded_lectures.where('course_id').equals(course.id).toArray();
+      const lectureIds = lectures.map((l) => l.id).filter(Boolean);
+
+      if (lectureIds.length === 0) continue;
+
+      const res = await getFlashcards(lectureIds);
+      const cards = res.data || [];
+
+      if (Array.isArray(cards) && cards.length > 0) {
+        await db.cached_flashcard_decks.put({
+          courseId: course.id,
+          flashcards: cards,
+          cachedAt: Date.now(),
+        });
+
+        for (const card of cards) {
+          if (!card.id) continue;
+          await db.downloaded_flashcards.put({
+            id: card.id,
+            course_id: course.id,
+            front: card.front || '',
+            back: card.back || '',
+          });
+        }
+        totalCards += cards.length;
+      }
+      await sleep(YIELD_MS);
+    }
+  } catch {
+    // Non-fatal
+  }
+  return totalCards;
+}
+
+// ─── Calendar & Timetable ────────────────────────────────────────────────────
+
+async function downloadCalendarAndTimetable(userId: string): Promise<number> {
+  let eventCount = 0;
+  try {
+    // 1. Calendar Events (exams, assignments, study sessions)
+    const calRes = await fetch('/api/calendar', { credentials: 'include' });
+    if (calRes.ok) {
+      const calData = await calRes.json();
+      const events: any[] = calData.events || [];
+      if (Array.isArray(events) && events.length > 0) {
+        const records: CachedCalendarEvent[] = events.map((e) => ({
+          id: e.id,
+          user_id: userId,
+          title: e.title || '',
+          date: e.date || '',
+          type: e.type || 'session',
+          time: e.time,
+          course_id: e.course_id ?? null,
+          cachedAt: Date.now(),
+        }));
+        await db.cached_calendar_events.bulkPut(records);
+        eventCount = records.length;
+      }
+    }
+
+    // 2. Weekly Timetable Template
+    const tplRes = await fetch('/api/planner/template', { credentials: 'include' });
+    if (tplRes.ok) {
+      const tplData = await tplRes.json();
+      if (tplData?.template) {
+        await db.cached_timetable.put({
+          userId,
+          template: tplData.template,
+          cachedAt: Date.now(),
+        });
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+  return eventCount;
+}
+
 // ─── Main Entry Point ────────────────────────────────────────────────────────
 
 /**
@@ -194,16 +273,16 @@ export async function runOfflineDownload(userId: string): Promise<void> {
   if (typeof window === 'undefined' || !userId) return;
 
   try {
-    // Throttle: skip if synced within the last 24 h
     const meta = await db.offline_sync_meta.get(userId);
     if (meta && Date.now() - meta.lastSyncAt < RESYNC_INTERVAL_MS) return;
 
-    // Mark sync started (optimistic write so concurrent tabs don't double-sync)
     await db.offline_sync_meta.put({
       userId,
       lastSyncAt: Date.now(),
       lecturesSynced: meta?.lecturesSynced ?? 0,
       papersSynced: meta?.papersSynced ?? 0,
+      flashcardsSynced: meta?.flashcardsSynced ?? 0,
+      eventsSynced: meta?.eventsSynced ?? 0,
     });
 
     // 1. Download course list
@@ -212,7 +291,6 @@ export async function runOfflineDownload(userId: string): Promise<void> {
     const coursesData = await coursesRes.json();
     const courses: any[] = coursesData.courses || coursesData.data || coursesData || [];
 
-    // Store course metadata
     for (const course of courses) {
       if (!course?.id) continue;
       await db.downloaded_courses.put({
@@ -224,7 +302,7 @@ export async function runOfflineDownload(userId: string): Promise<void> {
       });
     }
 
-    // 2. Download slides for each course (sequential, yield between)
+    // 2. Download slides for each course
     let totalSlides = 0;
     for (const course of courses) {
       if (!course?.id) continue;
@@ -234,15 +312,25 @@ export async function runOfflineDownload(userId: string): Promise<void> {
     // 3. Download all past papers + questions
     const totalQuestions = await downloadPastPapers();
 
+    // 4. Download flashcards
+    const totalFlashcards = await downloadFlashcards(courses);
+
+    // 5. Download calendar & timetable
+    const totalEvents = await downloadCalendarAndTimetable(userId);
+
     // Update sync meta with final counts
     await db.offline_sync_meta.put({
       userId,
       lastSyncAt: Date.now(),
       lecturesSynced: totalSlides,
       papersSynced: totalQuestions,
+      flashcardsSynced: totalFlashcards,
+      eventsSynced: totalEvents,
     });
 
-    console.info(`[OfflineDownload] Sync complete — ${totalSlides} slides, ${totalQuestions} questions cached offline.`);
+    console.info(
+      `[OfflineDownload] Sync complete — ${totalSlides} slides, ${totalQuestions} questions, ${totalFlashcards} flashcards, ${totalEvents} calendar events cached offline.`
+    );
   } catch {
     // Top-level guard: never crash the app
   }
@@ -291,6 +379,25 @@ export async function getOfflinePastQuestions(paperId: string): Promise<any[]> {
       .toArray();
   } catch {
     return [];
+  }
+}
+
+/** Returns offline-cached calendar events. */
+export async function getOfflineCalendarEvents(): Promise<CachedCalendarEvent[]> {
+  try {
+    return await db.cached_calendar_events.orderBy('date').toArray();
+  } catch {
+    return [];
+  }
+}
+
+/** Returns offline-cached weekly timetable template. */
+export async function getOfflineTimetable(userId: string): Promise<any | null> {
+  try {
+    const record = await db.cached_timetable.get(userId);
+    return record?.template ?? null;
+  } catch {
+    return null;
   }
 }
 

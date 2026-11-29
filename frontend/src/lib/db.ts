@@ -52,12 +52,31 @@ export interface OfflinePastQuestion {
   cachedAt: number;
 }
 
+export interface CachedCalendarEvent {
+  id: string;
+  user_id: string;
+  title: string;
+  date: string;
+  type: string;
+  time?: string;
+  course_id?: string | null;
+  cachedAt: number;
+}
+
+export interface CachedTimetable {
+  userId: string;
+  template: any;
+  cachedAt: number;
+}
+
 /** Tracks per-user sync progress so we don't re-download every session. */
 export interface OfflineSyncMeta {
   userId: string;
   lastSyncAt: number;
   lecturesSynced: number;
   papersSynced: number;
+  flashcardsSynced?: number;
+  eventsSynced?: number;
 }
 
 export interface CachedSlideNote {
@@ -113,6 +132,8 @@ export class UniStudyDB extends Dexie {
   offline_past_papers!: Table<OfflinePastPaper, string>;
   offline_past_questions!: Table<OfflinePastQuestion, string>;
   offline_sync_meta!: Table<OfflineSyncMeta, string>;
+  cached_calendar_events!: Table<CachedCalendarEvent, string>;
+  cached_timetable!: Table<CachedTimetable, string>;
 
   constructor() {
     super('UniStudyDB');
@@ -138,6 +159,11 @@ export class UniStudyDB extends Dexie {
       offline_past_papers: 'id, course_code, cachedAt',
       offline_past_questions: 'id, past_paper_id, cachedAt',
       offline_sync_meta: 'userId',
+    });
+    // v5: calendar events, study schedule timetable, and flashcards
+    this.version(5).stores({
+      cached_calendar_events: 'id, user_id, date, type, cachedAt',
+      cached_timetable: 'userId, cachedAt',
     });
   }
 }
