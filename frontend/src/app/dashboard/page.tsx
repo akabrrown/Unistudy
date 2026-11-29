@@ -384,6 +384,11 @@ export default async function DashboardPage() {
       totalCards: totalByCourse.get(course.id) || 0,
       latestLectureId: latestLecture ? latestLecture.id : null,
       latestLectureTitle: latestLecture ? cleanLectureTitle(latestLecture.title) : null,
+      lectures: validLectures.map((l) => ({
+        id: l.id,
+        title: cleanLectureTitle(l.title),
+        slide_count: l.slide_count || 0,
+      })),
     };
   });
 

@@ -39,6 +39,8 @@ import { CollegiateLibraryIllustration, FlashcardStackIllustration, ExamArchiveI
 import { cn } from '@/lib/utils';
 import { normalizePastPaperTitle, resolveDisplayCourseCode } from '@/lib/past-papers/titleNormalizer';
 import { cleanLectureTitle, formatCourseCode } from '@/lib/courses/lectureTitle';
+import { setLatestActiveLecture } from '@/lib/offlineSync';
+import { updateLastPosition } from '@/app/actions/study';
 
 interface CourseData {
   id: string;
@@ -122,6 +124,10 @@ export default function CanvasCourseWorkspacePage() {
         title: cleanLectureTitle(l.title),
       }));
       setLectures(lecs);
+      if (lecs.length > 0) {
+        setLatestActiveLecture(lecs[0].id, 1, lecs[0].slide_count || 1);
+        void updateLastPosition(lecs[0].id, 1);
+      }
       const lectureIds = new Set(lecs.map((l) => l.id));
       const relevantCards = ((flashcardsRes.data || []) as FlashcardItem[]).filter((f) =>
         lectureIds.has(f.lecture_id)
@@ -452,6 +458,10 @@ export default function CanvasCourseWorkspacePage() {
                     <div className="flex items-center gap-2 shrink-0">
                       <Link
                         href={`/dashboard/courses/${courseId}/lectures/${lec.id}`}
+                        onClick={() => {
+                          setLatestActiveLecture(lec.id, 1, lec.slide_count || 1);
+                          void updateLastPosition(lec.id, 1);
+                        }}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#00004E] text-white hover:bg-[#00003E] dark:bg-[#D89A06] dark:text-[#00004E] dark:hover:bg-[#C28905] px-4 py-2 text-xs font-bold transition-all shadow-xs cursor-pointer"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />

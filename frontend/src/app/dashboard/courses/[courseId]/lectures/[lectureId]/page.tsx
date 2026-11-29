@@ -121,13 +121,13 @@ export default function LectureViewer() {
 
   // Persist current slide position so students can resume where they left off
   useEffect(() => {
-    if (!lectureId || totalSlides <= 0) return;
-    saveSlideProgress(lectureId, slideIndex, totalSlides);
+    if (!lectureId) return;
+    saveSlideProgress(lectureId, slideIndex, Math.max(1, totalSlides));
 
     // Debounced sync to Supabase so the dashboard "Resume Studying" card works across devices
     const timer = setTimeout(() => {
       void updateLastPosition(lectureId, slideIndex + 1);
-    }, 1500);
+    }, 400);
 
     return () => clearTimeout(timer);
   }, [slideIndex, totalSlides, lectureId]);

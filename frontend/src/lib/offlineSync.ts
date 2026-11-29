@@ -301,6 +301,10 @@ export interface SlideProgress {
   updatedAt: number;
 }
 
+export interface ActiveDeckProgress extends SlideProgress {
+  lectureId: string;
+}
+
 /**
  * 0ms Slide Progress Store: Tracks the last viewed slide per lecture so students
  * can resume seamlessly when returning from the dashboard or another page.
@@ -318,16 +322,51 @@ export function getSavedSlideProgress(lectureId: string): SlideProgress | null {
   return null;
 }
 
+export function getLatestActiveDeck(): ActiveDeckProgress | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem('unistudy_latest_active_deck');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.lectureId && typeof parsed?.slideIndex === 'number') {
+      return parsed as ActiveDeckProgress;
+    }
+  } catch {}
+  return null;
+}
+
+export function setLatestActiveLecture(lectureId: string, slideNumber: number = 1, totalSlides: number = 1): void {
+  if (typeof window === 'undefined' || !lectureId) return;
+  try {
+    const activeDeck: ActiveDeckProgress = {
+      lectureId,
+      slideIndex: Math.max(0, slideNumber - 1),
+      slideNumber: Math.max(1, slideNumber),
+      totalSlides: Math.max(1, totalSlides),
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem('unistudy_latest_active_deck', JSON.stringify(activeDeck));
+    localStorage.setItem(`unistudy_slide_progress_${lectureId}`, JSON.stringify(activeDeck));
+    window.dispatchEvent(new CustomEvent('unistudy-active-deck-changed', { detail: activeDeck }));
+  } catch {}
+}
+
 export function saveSlideProgress(lectureId: string, slideIndex: number, totalSlides: number): void {
-  if (typeof window === 'undefined' || !lectureId || totalSlides <= 0) return;
+  if (typeof window === 'undefined' || !lectureId) return;
   try {
     const data: SlideProgress = {
       slideIndex,
       slideNumber: slideIndex + 1,
-      totalSlides,
+      totalSlides: Math.max(1, totalSlides),
       updatedAt: Date.now(),
     };
     localStorage.setItem(`unistudy_slide_progress_${lectureId}`, JSON.stringify(data));
+    const activeDeck: ActiveDeckProgress = {
+      lectureId,
+      ...data,
+    };
+    localStorage.setItem('unistudy_latest_active_deck', JSON.stringify(activeDeck));
+    window.dispatchEvent(new CustomEvent('unistudy-active-deck-changed', { detail: activeDeck }));
   } catch {}
 }
 

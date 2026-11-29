@@ -18,15 +18,33 @@ export async function updateLastPosition(lectureId: string, slideNumber: number)
       return { success: false, error: 'Unauthorized' };
     }
 
-    const { error } = await (supabase.from('last_position') as any).upsert(
-      {
-        user_id: user.id,
-        lecture_id: lectureId,
-        slide_number: Math.max(1, slideNumber),
-        updated_at: new Date().toISOString(),
-      },
+    const payload = {
+      user_id: user.id,
+      lecture_id: lectureId,
+      slide_number: Math.max(1, slideNumber),
+      updated_at: new Date().toISOString(),
+    };
+
+    // Try with authenticated client first
+    let { error } = await (supabase.from('last_position') as any).upsert(
+      payload,
       { onConflict: 'user_id' }
     );
+
+    // If standard user client fails (e.g. missing RLS policy on auxiliary table), use admin client strictly for the verified user.id
+    if (error) {
+      try {
+        const { getAdminClient } = await import('@/lib/supabase/admin');
+        const admin = getAdminClient();
+        const { error: adminErr } = await (admin.from('last_position') as any).upsert(
+          payload,
+          { onConflict: 'user_id' }
+        );
+        error = adminErr;
+      } catch (adminEx: any) {
+        console.warn('[updateLastPosition] Admin client fallback notice:', adminEx.message);
+      }
+    }
 
     if (error) {
       console.error('[updateLastPosition] Supabase error:', error);

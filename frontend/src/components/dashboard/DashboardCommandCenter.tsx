@@ -6,6 +6,8 @@ import { motion } from 'motion/react';
 import {
   getCachedDashboardSnapshotFast,
   setCachedDashboardSnapshotFast,
+  getLatestActiveDeck,
+  ActiveDeckProgress,
 } from '@/lib/offlineSync';
 import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
 import {
@@ -50,6 +52,7 @@ export interface DashboardCourseItem {
   totalCards: number;
   latestLectureId: string | null;
   latestLectureTitle: string | null;
+  lectures?: Array<{ id: string; title: string; slide_count?: number }>;
 }
 
 export interface DashboardResumeItem {
@@ -211,14 +214,53 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
     courses?: DashboardCourseItem[];
     resumeItem?: DashboardResumeItem | null;
   } | null>(null);
+  const [clientResumeOverride, setClientResumeOverride] = useState<DashboardResumeItem | null>(null);
   const reducedMotion = useAppReducedMotion();
+
+  // Instant local active deck resolution: if student studied a lecture in this browser session, reflect it immediately
+  useEffect(() => {
+    const resolveActive = (activeDeck?: ActiveDeckProgress | null) => {
+      const target = activeDeck || getLatestActiveDeck();
+      if (!target?.lectureId || courses.length === 0) return;
+
+      for (const course of courses) {
+        const foundLec = (course.lectures || []).find((l) => l.id === target.lectureId);
+        if (foundLec || course.latestLectureId === target.lectureId) {
+          const lecTitle = foundLec?.title || course.latestLectureTitle || 'Lecture Deck';
+          const slideCount = foundLec?.slide_count || target.totalSlides || 1;
+          setClientResumeOverride({
+            courseId: course.id,
+            courseCode: course.course_code || 'COURSE',
+            courseTitle: course.title,
+            courseColour: course.colour,
+            lectureId: target.lectureId,
+            lectureTitle: lecTitle,
+            slideNumber: Math.max(1, target.slideNumber || 1),
+            slideCount,
+            updatedAt: target.updatedAt ? new Date(target.updatedAt).toISOString() : null,
+          });
+          break;
+        }
+      }
+    };
+
+    resolveActive();
+
+    const onActiveDeckChanged = (e: Event) => {
+      const custom = e as CustomEvent<ActiveDeckProgress>;
+      resolveActive(custom.detail);
+    };
+
+    window.addEventListener('unistudy-active-deck-changed', onActiveDeckChanged);
+    return () => window.removeEventListener('unistudy-active-deck-changed', onActiveDeckChanged);
+  }, [courses]);
 
   // 0ms Local Snapshot: Store dashboard state in Dexie IndexedDB for instant offline hydration
   useEffect(() => {
     if (courses && courses.length > 0) {
       void setCachedDashboardSnapshotFast('last_dashboard', {
         courses,
-        resumeItem,
+        resumeItem: clientResumeOverride || resumeItem,
         creditBalance,
         upcomingEvents,
         timestamp: Date.now(),
@@ -230,10 +272,10 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
         }
       });
     }
-  }, [courses, resumeItem, creditBalance, upcomingEvents]);
+  }, [courses, resumeItem, clientResumeOverride, creditBalance, upcomingEvents]);
 
   const effectiveCourses = courses.length > 0 ? courses : offlineSnapshot?.courses || courses;
-  const effectiveResumeItem = resumeItem || offlineSnapshot?.resumeItem || null;
+  const effectiveResumeItem = clientResumeOverride || resumeItem || offlineSnapshot?.resumeItem || null;
 
   const upcomingExams = useMemo(
     () => upcomingEvents.filter((event) => event.type === 'exam'),
