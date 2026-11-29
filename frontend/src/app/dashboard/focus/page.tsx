@@ -23,6 +23,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAppReducedMotion, SPRING_SNAPPY } from '@/lib/motion';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
+import { getSavedFocusTimerSettings, saveFocusTimerSettings } from '@/lib/focusTimerSettings';
 
 type TimerPhase = 'focus' | 'break';
 type SoundscapeId = 'off' | 'rain' | 'brown' | 'library';
@@ -73,6 +74,17 @@ export default function DeepFocusStudioPage() {
     totalPhaseSeconds > 0
       ? Math.min(100, Math.max(0, ((totalPhaseSeconds - secondsLeft) / totalPhaseSeconds) * 100))
       : 0;
+
+  // Restore saved focus timer settings from previous session / slide viewer
+  useEffect(() => {
+    const saved = getSavedFocusTimerSettings();
+    if (saved && saved.updatedAt > 0) {
+      setPresetId(saved.presetId || 'custom');
+      setFocusMins(saved.focusMins);
+      setBreakMins(saved.breakMins);
+      setSecondsLeft(saved.focusMins * 60);
+    }
+  }, []);
 
   useEffect(() => {
     fetch('/api/courses')
@@ -226,6 +238,11 @@ export default function DeepFocusStudioPage() {
     setBreakMins(p.breakMins);
     setPhase('focus');
     setSecondsLeft(p.focusMins * 60);
+    saveFocusTimerSettings({
+      focusMins: p.focusMins,
+      breakMins: p.breakMins,
+      presetId: p.id,
+    });
   };
 
   const handleReset = useCallback(() => {
@@ -465,14 +482,19 @@ export default function DeepFocusStudioPage() {
                 <Input
                   id="custom-focus-mins"
                   type="number"
-                  min={5}
+                  min={1}
                   max={180}
                   value={focusMins}
                   onChange={(e) => {
-                    const val = Math.max(5, Math.min(180, Number(e.target.value) || 25));
+                    const val = Math.max(1, Math.min(180, Number(e.target.value) || 25));
                     setPresetId('custom');
                     setFocusMins(val);
                     if (!isRunning && phase === 'focus') setSecondsLeft(val * 60);
+                    saveFocusTimerSettings({
+                      focusMins: val,
+                      breakMins,
+                      presetId: 'custom',
+                    });
                   }}
                   className="h-9 text-xs font-mono tabular-nums"
                 />
@@ -492,6 +514,11 @@ export default function DeepFocusStudioPage() {
                     setPresetId('custom');
                     setBreakMins(val);
                     if (!isRunning && phase === 'break') setSecondsLeft(val * 60);
+                    saveFocusTimerSettings({
+                      focusMins,
+                      breakMins: val,
+                      presetId: 'custom',
+                    });
                   }}
                   className="h-9 text-xs font-mono tabular-nums"
                 />

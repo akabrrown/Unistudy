@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 import { recordStudySession } from '@/app/actions/study';
+import { getSavedFocusTimerSettings, saveFocusTimerSettings, FOCUS_TIMER_EVENT, FocusTimerSettings } from '@/lib/focusTimerSettings';
 
 const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
@@ -42,8 +43,18 @@ export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(({ isOpen, 
     toggle: () => setIsRunning(r => !r)
   }));
 
-  // Load session duration from today's timetable slot on mount
+  // Load session duration from saved focus settings or today's timetable slot on mount
   useEffect(() => {
+    // 1. Highest priority: User's explicitly set focus timer (from Deep Focus or previous session)
+    const saved = getSavedFocusTimerSettings();
+    if (saved && saved.updatedAt > 0) {
+      setFocusMinutes(saved.focusMins);
+      setBreakMinutes(saved.breakMins);
+      setTimeLeft(saved.focusMins * 60);
+      return;
+    }
+
+    // 2. Fallback: derive from today's timetable slot if user hasn't chosen a custom timer
     async function loadTimetableDuration() {
       try {
         const res = await fetch('/api/planner/template');
@@ -59,7 +70,6 @@ export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(({ isOpen, 
 
         if (!todaySchedule?.sessions?.length) return;
 
-        // Use the first session's slot to derive focus duration
         const first = todaySchedule.sessions[0];
         const mins = slotToMinutes(first.start, first.end);
         if (mins > 0) {
@@ -73,6 +83,29 @@ export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(({ isOpen, 
     }
     loadTimetableDuration();
   }, []);
+
+  // Reactively listen to timer updates from Deep Focus Studio (/dashboard/focus) or another tab
+  useEffect(() => {
+    const handleTimerChange = (e?: Event) => {
+      const customEvent = e as CustomEvent<FocusTimerSettings>;
+      const settings = customEvent?.detail || getSavedFocusTimerSettings();
+      if (settings?.focusMins) {
+        setFocusMinutes(settings.focusMins);
+        setBreakMinutes(settings.breakMins);
+        setFromTimetable(null);
+        if (!isRunning) {
+          setTimeLeft(mode === 'focus' ? settings.focusMins * 60 : settings.breakMins * 60);
+        }
+      }
+    };
+
+    window.addEventListener(FOCUS_TIMER_EVENT, handleTimerChange);
+    window.addEventListener('storage', handleTimerChange);
+    return () => {
+      window.removeEventListener(FOCUS_TIMER_EVENT, handleTimerChange);
+      window.removeEventListener('storage', handleTimerChange);
+    };
+  }, [isRunning, mode]);
 
   const modeDuration = mode === 'focus' ? focusMinutes * 60 : breakMinutes * 60;
 
@@ -145,11 +178,12 @@ export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(({ isOpen, 
               <div className="grid gap-4 py-2">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="ft-focus">Focus (minutes)</Label>
-                  <Input id="ft-focus" type="number" min={1} max={120} value={focusMinutes}
+                  <Input id="ft-focus" type="number" min={1} max={180} value={focusMinutes}
                     onChange={e => {
                       const v = Number(e.target.value) || 25;
                       setFocusMinutes(v);
                       if (!isRunning && mode === 'focus') setTimeLeft(v * 60);
+                      saveFocusTimerSettings({ focusMins: v, breakMins: breakMinutes });
                     }} />
                 </div>
                 <div className="flex flex-col gap-2">
@@ -159,6 +193,7 @@ export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(({ isOpen, 
                       const v = Number(e.target.value) || 5;
                       setBreakMinutes(v);
                       if (!isRunning && mode === 'break') setTimeLeft(v * 60);
+                      saveFocusTimerSettings({ focusMins: focusMinutes, breakMins: v });
                     }} />
                 </div>
               </div>
