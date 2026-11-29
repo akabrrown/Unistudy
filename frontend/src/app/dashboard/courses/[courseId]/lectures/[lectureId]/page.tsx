@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, Music, FileText, DownloadCloud, BookOpen, Languages, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, Music, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { FocusTimer, FocusTimerRef } from '@/components/study/FocusTimer'
 import { CalculatorPanel } from '@/components/study/CalculatorPanel'
 import { TutorFeedbackView } from '@/components/study/TutorFeedbackView'
@@ -512,10 +513,20 @@ export default function LectureViewer() {
   const [explainMode, setExplainMode] = useState<'standard' | 'story' | 'conceptual'>('standard')
   const [isDownloadingPack, setIsDownloadingPack] = useState(false)
 
-  // Translation state
-  const [isTranslatingExplanation, setIsTranslatingExplanation] = useState(false)
-  const [translatedExplanation, setTranslatedExplanation] = useState<Record<number, string>>({})
+  // General Slide Explanation (Full Deck Synthesis) state
+  const [explanationTab, setExplanationTab] = useState<'slide' | 'deck'>('slide')
+  const [generalExplanation, setGeneralExplanation] = useState<string | null>(null)
+  const [loadingGeneralAI, setLoadingGeneralAI] = useState(false)
   const [inlineExplainQuestion, setInlineExplainQuestion] = useState('')
+
+  // Load cached full deck overview if available in offline cache
+  useEffect(() => {
+    if (!lectureId || typeof window === 'undefined') return;
+    const cachedOverview = localStorage.getItem(`unistudy_deck_overview_${lectureId}`);
+    if (cachedOverview) {
+      setGeneralExplanation(cachedOverview);
+    }
+  }, [lectureId]);
 
   // Helper to persist slide chat across LocalStorage and Cloud
   const syncSlideChatToCloud = (slideId: string, messages: { role: 'user' | 'assistant' | 'system'; content: string }[]) => {
@@ -648,7 +659,7 @@ export default function LectureViewer() {
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
     } else {
-      if (loadingAI) {
+      if (explanationTab === 'deck' ? loadingGeneralAI : loadingAI) {
         toast.info("Please wait for the explanation to finish generating...");
         return;
       }
@@ -657,13 +668,14 @@ export default function LectureViewer() {
       window.speechSynthesis.cancel();
       
       // Strip HTML tags, markdown asterisks, and hash symbols
-      let cleanExplanation = explanation.replace(/<[^>]+>/g, ' ').replace(/[*#]/g, '').trim();
+      const activeText = explanationTab === 'deck' ? generalExplanation : explanation;
+      let cleanExplanation = (activeText || '').replace(/<[^>]+>/g, ' ').replace(/[*#]/g, '').trim();
       let cleanRaw = currentSlide?.raw_text?.replace(/[*#]/g, '').trim() || "";
       
-      let textToRead = cleanExplanation || cleanRaw;
+      let textToRead = cleanExplanation || (explanationTab === 'slide' ? cleanRaw : '');
       
       if (!textToRead) {
-        toast.error("There is no text available to read for this slide.");
+        toast.error(explanationTab === 'deck' ? "There is no general deck explanation to read yet." : "There is no text available to read for this slide.");
         return;
       }
 
@@ -1355,37 +1367,72 @@ export default function LectureViewer() {
     }
   }
 
-  const handleTranslateExplanation = async () => {
-    if (!explanation) {
-      toast.error("No explanation to translate. Generate one first.");
+  const handleGenerateDeckExplanation = async (forceFresh: boolean = false) => {
+    setExplanationTab('deck');
+    
+    if (!forceFresh && generalExplanation) {
       return;
     }
-    if (translatedExplanation[slideIndex]) {
-      // Toggle off: clear translation for this slide
-      setTranslatedExplanation(prev => {
-        const next = { ...prev };
-        delete next[slideIndex];
-        return next;
-      });
-      return;
-    }
-    setIsTranslatingExplanation(true);
-    const targetLanguage = settings.language || 'fr';
-    try {
-      const plainText = explanation.replace(/<[^>]+>/g, '');
-      const res = await apiFetch('/translate', {
-        method: 'POST',
-        body: JSON.stringify({ text: plainText, targetLanguage })
-      });
-      if (res.translatedText) {
-        setTranslatedExplanation(prev => ({ ...prev, [slideIndex]: res.translatedText }));
-      } else {
-        toast.error("Translation returned empty.");
+    
+    if (typeof window !== 'undefined') {
+      const localCached = localStorage.getItem(`unistudy_deck_overview_${lectureId}`);
+      if (!forceFresh && localCached) {
+        setGeneralExplanation(localCached);
+        return;
       }
-    } catch (err) {
-      toast.error("Translation failed.");
+    }
+
+    if (!slides || slides.length === 0) {
+      toast.info("No slides available in this deck to explain.");
+      return;
+    }
+
+    setLoadingGeneralAI(true);
+    try {
+      // Aggregate all slides text from slide 1 to the end
+      const deckContent = slides.map((s, idx) => {
+        const num = s.slide_number || (idx + 1);
+        const raw = (s.raw_text && s.raw_text !== 'Text extraction failed.') ? s.raw_text.trim() : '';
+        const vis = (s.explanation && s.explanation !== 'Explanation pending.') ? s.explanation.trim() : '';
+        return `=== SLIDE ${num} ===\n${raw || vis || '(Slide visual content)'}`;
+      }).join('\n\n');
+
+      const supabaseClient = createClient();
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      const token = session?.access_token;
+
+      const res = await fetch('/api/ai/explain-deck', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          lectureTitle: lecture?.title || 'Lecture Deck',
+          courseContext: courseContext || 'University Course',
+          slidesContent: deckContent,
+          level,
+          mode: explainMode,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to generate general slide explanation');
+      }
+
+      if (data.explanation) {
+        setGeneralExplanation(data.explanation);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(`unistudy_deck_overview_${lectureId}`, data.explanation);
+          window.dispatchEvent(new CustomEvent('unistudy-credits-changed'));
+        }
+        toast.success("Complete lecture explanation generated!");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to generate general explanation.");
     } finally {
-      setIsTranslatingExplanation(false);
+      setLoadingGeneralAI(false);
     }
   }
 
@@ -2117,8 +2164,21 @@ export default function LectureViewer() {
               <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground hover:bg-muted" onClick={() => setIsYoutubeOpen(true)} title="Related Video Lectures">
                 <PlaySquare size={16} />
               </Button>
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground hover:bg-muted" onClick={() => handleGenerateExplanation(slideIndex, true)} title="Regenerate Explanation" disabled={loadingAI}>
-                <RefreshCw size={16} className={loadingAI ? "animate-spin" : ""} />
+              <Button 
+                variant="ghost" 
+                size="icon-sm" 
+                className="text-muted-foreground hover:text-foreground hover:bg-muted" 
+                onClick={() => {
+                  if (explanationTab === 'deck') {
+                    handleGenerateDeckExplanation(true);
+                  } else {
+                    handleGenerateExplanation(slideIndex, true);
+                  }
+                }} 
+                title={explanationTab === 'deck' ? "Regenerate Full Deck Explanation" : "Regenerate Explanation"} 
+                disabled={explanationTab === 'deck' ? loadingGeneralAI : loadingAI}
+              >
+                <RefreshCw size={16} className={(explanationTab === 'deck' ? loadingGeneralAI : loadingAI) ? "animate-spin" : ""} />
               </Button>
               <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground hover:bg-muted" onClick={() => setIsChatOpen(true)} title="Ask Tutor about this slide">
                 <MessageCircle size={16} />
@@ -2132,12 +2192,18 @@ export default function LectureViewer() {
               <Button 
                 variant="ghost" 
                 size="icon-sm" 
-                className={translatedExplanation[slideIndex] ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground hover:bg-muted"}
-                onClick={handleTranslateExplanation} 
-                disabled={isTranslatingExplanation}
-                title={translatedExplanation[slideIndex] ? "Show original" : `Translate to ${settings.language || 'fr'}`}
+                className={explanationTab === 'deck' ? "text-primary bg-primary/10 border border-primary/20" : "text-muted-foreground hover:text-foreground hover:bg-muted"}
+                onClick={() => {
+                  if (explanationTab === 'deck') {
+                    setExplanationTab('slide');
+                  } else {
+                    handleGenerateDeckExplanation();
+                  }
+                }} 
+                disabled={loadingGeneralAI}
+                title={explanationTab === 'deck' ? "Switch to Current Slide Explanation" : `General Slide Explanation (Full Deck, Slides 1-${slides.length || 'All'})`}
               >
-                {isTranslatingExplanation ? <Loader2 size={16} className="animate-spin" /> : <Languages size={16} />}
+                {loadingGeneralAI ? <Loader2 size={16} className="animate-spin text-primary" /> : <BookOpen size={16} />}
               </Button>
             </div>
             <DropdownMenu>
@@ -2177,136 +2243,254 @@ export default function LectureViewer() {
           {/* Explanation text */}
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             <div>
-              <div className="flex items-center gap-2 mb-4">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                <p className="text-xs font-bold tracking-widest uppercase text-primary">AI Explanation • Slide {slideIndex + 1}</p>
-                {currentSlide && localStorage.getItem(`offline_exp_${currentSlide.id || `${lectureId}-${slideIndex}`}`) && (
-                  <span className="ml-auto text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 flex items-center gap-1">
-                    <DownloadCloud size={10} /> Saved offline
-                  </span>
+              {/* Tabs Switcher: Current Slide vs Full Deck Overview */}
+              <div className="flex items-center justify-between gap-2 mb-4 pb-2 border-b border-border/60">
+                <div className="flex items-center gap-1 p-0.5 rounded-lg bg-muted/60 border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setExplanationTab('slide')}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer",
+                      explanationTab === 'slide'
+                        ? "bg-background text-foreground shadow-2xs border border-border"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+                    Slide {slideIndex + 1}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (explanationTab !== 'deck') {
+                        handleGenerateDeckExplanation();
+                      }
+                    }}
+                    className={cn(
+                      "px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all flex items-center gap-1.5 cursor-pointer",
+                      explanationTab === 'deck'
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    <BookOpen size={12} />
+                    Full Deck ({slides.length})
+                  </button>
+                </div>
+
+                {explanationTab === 'deck' ? (
+                  generalExplanation ? (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 flex items-center gap-1">
+                      <DownloadCloud size={10} /> Full Deck Cached
+                    </span>
+                  ) : null
+                ) : (
+                  currentSlide && localStorage.getItem(`offline_exp_${currentSlide.id || `${lectureId}-${slideIndex}`}`) ? (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 flex items-center gap-1">
+                      <DownloadCloud size={10} /> Saved offline
+                    </span>
+                  ) : null
                 )}
               </div>
-              
-              {loadingAI ? (
-                <div className="flex flex-col items-center justify-center py-12 text-muted-foreground space-y-4">
-                  <Loader2 size={32} className="animate-spin text-primary/50" />
-                  <p className="text-sm font-medium animate-pulse">Generating tailored explanation for Slide {slideIndex + 1}...</p>
-                </div>
-              ) : explanation ? (
-                <div className="space-y-6">
-                  <div className="text-sm leading-relaxed text-foreground space-y-4 [&>p]:mb-4 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-4 [&>ul>li]:mb-2 [&>strong]:text-primary [&>strong]:font-bold prose prose-slate dark:prose-invert max-w-none prose-headings:text-primary prose-headings:font-bold prose-strong:text-foreground prose-li:my-1 prose-p:leading-relaxed">
-                    {translatedExplanation[slideIndex] ? (
-                      <p className="whitespace-pre-wrap">{translatedExplanation[slideIndex]}</p>
-                    ) : (
-                      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                        {explanation}
-                      </ReactMarkdown>
-                    )}
-                  </div>
 
-                  {/* AI Tutor Interactive Bridge Card */}
-                  <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3 shadow-2xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-lg bg-muted text-foreground flex items-center justify-center font-bold shrink-0">
-                          <Bot className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
-                            <span>Continue with Tutor</span>
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border">
-                              Slide {slideIndex + 1}
-                            </span>
-                          </h4>
-                          <p className="text-[11px] text-muted-foreground">
-                            Ask follow-up questions anchored to this slide
-                          </p>
-                        </div>
+              {explanationTab === 'deck' ? (
+                loadingGeneralAI ? (
+                  <div className="flex flex-col items-center justify-center py-16 text-muted-foreground space-y-4">
+                    <Loader2 size={32} className="animate-spin text-primary" />
+                    <div className="text-center space-y-1">
+                      <p className="text-sm font-semibold text-foreground">Reading all {slides.length} slides...</p>
+                      <p className="text-xs text-muted-foreground">Synthesizing comprehensive explanation from Slide 1 to {slides.length}.</p>
+                    </div>
+                  </div>
+                ) : generalExplanation ? (
+                  <div className="space-y-6">
+                    <div className="flex items-center justify-between pb-2 border-b border-border/40">
+                      <div>
+                        <h3 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                          <span>General Slide Explanation</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                            Slides 1-{slides.length}
+                          </span>
+                        </h3>
+                        <p className="text-[11px] text-muted-foreground">Complete connected lecture breakdown</p>
                       </div>
                       <Button
+                        variant="ghost"
                         size="sm"
-                        variant="outline"
-                        onClick={() => setIsChatOpen(true)}
-                        className="h-7 text-xs gap-1 border-border/80 text-foreground shrink-0"
+                        onClick={() => handleGenerateDeckExplanation(true)}
+                        className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                        title="Regenerate Full Deck Explanation"
                       >
-                        <MessageCircle size={13} />
-                        Ask Tutor
+                        <RefreshCw size={12} />
+                        Regen
                       </Button>
                     </div>
 
-                    {/* Quick follow-up prompt chips */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                      {[
-                        { label: 'Clarify step-by-step', query: 'Can you break down the steps in this explanation in more detail?' },
-                        { label: 'Give an intuitive analogy', query: 'Can you give me a memorable, intuitive analogy for what was explained on this slide?' },
-                        { label: 'Test me on this slide', query: 'Quiz me with an exam-style question strictly based on this slide and its explanation.' },
-                        { label: 'Explain underlying logic', query: 'Why does the concept explained on this slide work? What is the core underlying logic?' },
-                      ].map((chip, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => {
-                            setIsChatOpen(true)
-                            handleSendChatMessage(undefined, chip.query)
-                          }}
-                          className="px-2.5 py-2 rounded-lg border border-border/80 hover:border-emerald-500/60 bg-background/80 hover:bg-emerald-500/5 text-left transition-all text-[11px] text-muted-foreground hover:text-foreground flex items-center justify-between group cursor-pointer"
-                        >
-                          <span className="truncate">{chip.label}</span>
-                          <ArrowRight size={11} className="opacity-0 group-hover:opacity-100 text-emerald-600 shrink-0 ml-1 transition-opacity" />
-                        </button>
-                      ))}
+                    <div className="text-sm leading-relaxed text-foreground space-y-4 [&>p]:mb-4 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-4 [&>ul>li]:mb-2 [&>strong]:text-primary [&>strong]:font-bold prose prose-slate dark:prose-invert max-w-none prose-headings:text-primary prose-headings:font-bold prose-strong:text-foreground prose-li:my-1 prose-p:leading-relaxed">
+                      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                        {generalExplanation}
+                      </ReactMarkdown>
                     </div>
 
-                    {/* Inline quick question ask */}
-                    <div className="flex gap-1.5 items-center pt-1 border-t border-border/60">
-                      <input
-                        type="text"
-                        placeholder={`Ask ${settings?.ai_tutor_name || 'AI Tutor'} about this explanation...`}
-                        value={inlineExplainQuestion}
-                        onChange={(e) => setInlineExplainQuestion(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && inlineExplainQuestion.trim()) {
-                            e.preventDefault()
+                    {/* AI Tutor Interactive Bridge Card for Deck */}
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-muted text-foreground flex items-center justify-center font-bold shrink-0">
+                            <Bot className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                              <span>Ask Tutor about Full Lecture</span>
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">Ask follow-up questions grounded in the whole slide deck</p>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setIsChatOpen(true)}
+                          className="h-7 text-xs gap-1 border-border/80 text-foreground shrink-0"
+                        >
+                          <MessageCircle size={13} />
+                          Ask Tutor
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-12 text-center space-y-4 border border-dashed border-border rounded-xl bg-muted/10 px-4">
+                    <BookOpen className="w-10 h-10 text-primary opacity-60" />
+                    <div>
+                      <p className="text-sm font-semibold text-foreground mb-1">General Slide Explanation</p>
+                      <p className="text-xs text-muted-foreground max-w-xs">
+                        Have the AI read all {slides.length} slides from Slide 1 to the end and generate a complete, structured master explanation of everything in this lecture.
+                      </p>
+                    </div>
+                    <Button onClick={() => handleGenerateDeckExplanation(true)} disabled={loadingGeneralAI} className="gap-2">
+                      <BookOpen size={16} /> Generate Complete Deck Explanation
+                    </Button>
+                  </div>
+                )
+              ) : (
+                /* Slide-specific explanation */
+                loadingAI ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-muted-foreground space-y-4">
+                    <Loader2 size={32} className="animate-spin text-primary/50" />
+                    <p className="text-sm font-medium animate-pulse">Generating tailored explanation for Slide {slideIndex + 1}...</p>
+                  </div>
+                ) : explanation ? (
+                  <div className="space-y-6">
+                    <div className="text-sm leading-relaxed text-foreground space-y-4 [&>p]:mb-4 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-4 [&>ul>li]:mb-2 [&>strong]:text-primary [&>strong]:font-bold prose prose-slate dark:prose-invert max-w-none prose-headings:text-primary prose-headings:font-bold prose-strong:text-foreground prose-li:my-1 prose-p:leading-relaxed">
+                      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                        {explanation}
+                      </ReactMarkdown>
+                    </div>
+
+                    {/* AI Tutor Interactive Bridge Card */}
+                    <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3 shadow-2xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-muted text-foreground flex items-center justify-center font-bold shrink-0">
+                            <Bot className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5 flex-wrap">
+                              <span>Continue with Tutor</span>
+                              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border">
+                                Slide {slideIndex + 1}
+                              </span>
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">
+                              Ask follow-up questions anchored to this slide
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setIsChatOpen(true)}
+                          className="h-7 text-xs gap-1 border-border/80 text-foreground shrink-0"
+                        >
+                          <MessageCircle size={13} />
+                          Ask Tutor
+                        </Button>
+                      </div>
+
+                      {/* Quick follow-up prompt chips */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                        {[
+                          { label: 'Clarify step-by-step', query: 'Can you break down the steps in this explanation in more detail?' },
+                          { label: 'Give an intuitive analogy', query: 'Can you give me a memorable, intuitive analogy for what was explained on this slide?' },
+                          { label: 'Test me on this slide', query: 'Quiz me with an exam-style question strictly based on this slide and its explanation.' },
+                          { label: 'Explain underlying logic', query: 'Why does the concept explained on this slide work? What is the core underlying logic?' },
+                        ].map((chip, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setIsChatOpen(true)
+                              handleSendChatMessage(undefined, chip.query)
+                            }}
+                            className="px-2.5 py-2 rounded-lg border border-border/80 hover:border-emerald-500/60 bg-background/80 hover:bg-emerald-500/5 text-left transition-all text-[11px] text-muted-foreground hover:text-foreground flex items-center justify-between group cursor-pointer"
+                          >
+                            <span className="truncate">{chip.label}</span>
+                            <ArrowRight size={11} className="opacity-0 group-hover:opacity-100 text-emerald-600 shrink-0 ml-1 transition-opacity" />
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Inline quick question ask */}
+                      <div className="flex gap-1.5 items-center pt-1 border-t border-border/60">
+                        <input
+                          type="text"
+                          placeholder={`Ask ${settings?.ai_tutor_name || 'AI Tutor'} about this explanation...`}
+                          value={inlineExplainQuestion}
+                          onChange={(e) => setInlineExplainQuestion(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && inlineExplainQuestion.trim()) {
+                              e.preventDefault()
+                              const q = inlineExplainQuestion.trim()
+                              setInlineExplainQuestion('')
+                              setIsChatOpen(true)
+                              handleSendChatMessage(undefined, q)
+                            }
+                          }}
+                          className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-2xs"
+                        />
+                        <Button
+                          size="sm"
+                          disabled={!inlineExplainQuestion.trim()}
+                          onClick={() => {
                             const q = inlineExplainQuestion.trim()
                             setInlineExplainQuestion('')
                             setIsChatOpen(true)
                             handleSendChatMessage(undefined, q)
-                          }
-                        }}
-                        className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 shadow-2xs"
-                      />
-                      <Button
-                        size="sm"
-                        disabled={!inlineExplainQuestion.trim()}
-                        onClick={() => {
-                          const q = inlineExplainQuestion.trim()
-                          setInlineExplainQuestion('')
-                          setIsChatOpen(true)
-                          handleSendChatMessage(undefined, q)
-                        }}
-                        className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1 shrink-0"
-                      >
-                        <Send size={12} />
-                        Ask
-                      </Button>
+                          }}
+                          className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs gap-1 shrink-0"
+                        >
+                          <Send size={12} />
+                          Ask
+                        </Button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ) : (!currentSlide?.raw_text && !currentSlide?.image_url && !currentSlide?.explanation) ? (
-                <div className="text-sm text-muted-foreground italic bg-muted/20 p-4 rounded-lg border border-border text-center">
-                  This slide doesn't contain enough text or visual information to generate an explanation yet.
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center py-12 text-center space-y-4 border border-dashed border-border rounded-xl bg-muted/10 px-4">
-                  <Zap className="w-10 h-10 text-primary opacity-50" />
-                  <div>
-                    <p className="text-sm font-medium text-foreground mb-1">Manual Explanations Enabled</p>
-                    <p className="text-xs text-muted-foreground">Generate an AI explanation only when you need it to save your quota.</p>
+                ) : (!currentSlide?.raw_text && !currentSlide?.image_url && !currentSlide?.explanation) ? (
+                  <div className="text-sm text-muted-foreground italic bg-muted/20 p-4 rounded-lg border border-border text-center">
+                    This slide doesn't contain enough text or visual information to generate an explanation yet.
                   </div>
-                  <Button onClick={() => handleGenerateExplanation(slideIndex)} disabled={loadingAI} className="gap-2">
-                    <Zap size={16} /> Generate Explanation for Slide {slideIndex + 1}
-                  </Button>
-                </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-12 text-center space-y-4 border border-dashed border-border rounded-xl bg-muted/10 px-4">
+                    <Zap className="w-10 h-10 text-primary opacity-50" />
+                    <div>
+                      <p className="text-sm font-medium text-foreground mb-1">Manual Explanations Enabled</p>
+                      <p className="text-xs text-muted-foreground">Generate an AI explanation only when you need it to save your quota.</p>
+                    </div>
+                    <Button onClick={() => handleGenerateExplanation(slideIndex)} disabled={loadingAI} className="gap-2">
+                      <Zap size={16} /> Generate Explanation for Slide {slideIndex + 1}
+                    </Button>
+                  </div>
+                )
               )}
             </div>
           </div>
