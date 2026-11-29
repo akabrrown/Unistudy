@@ -1217,8 +1217,7 @@ export default function CoursesPage() {
                       size="sm"
                       className="h-8 text-xs cursor-pointer gap-1"
                       onClick={() => {
-                        setExamFocusCourseId(course.id);
-                        setIsExamFocusOpen(true);
+                        router.push(`/dashboard/exam-areas?courseId=${course.id}`);
                       }}
                     >
                       <Target size={13} className="text-primary" /> Exam Areas
@@ -1317,8 +1316,7 @@ export default function CoursesPage() {
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => {
-                              setExamFocusCourseId(course.id);
-                              setIsExamFocusOpen(true);
+                              router.push(`/dashboard/exam-areas?courseId=${course.id}`);
                             }}
                           >
                             <Target className="w-3.5 h-3.5 mr-2" />

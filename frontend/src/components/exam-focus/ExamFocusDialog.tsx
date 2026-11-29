@@ -518,6 +518,16 @@ export function ExamFocusDialog({
                   </select>
                   <ChevronDown className="w-3.5 h-3.5 text-muted-foreground absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+                {activePack && (
+                  <Link
+                    href={`/dashboard/exam-areas?courseId=${selectedCourseId}&packId=${activePack.id}`}
+                    onClick={() => onOpenChange(false)}
+                    className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline ml-2"
+                  >
+                    <span>Full Workspace</span>
+                    <ExternalLink size={12} />
+                  </Link>
+                )}
               </div>
             ) : null}
           </div>
@@ -797,6 +807,34 @@ export function ExamFocusDialog({
                 </form>
               ) : activePack ? (
                 <div className="space-y-4">
+                  {/* Permanent Workspace Banner */}
+                  <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-[#00004E] text-[#D89A06] flex items-center justify-center font-bold shrink-0">
+                        <Target size={16} />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                          <span>Exam Focus Pack Saved</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                            Permanent
+                          </span>
+                        </h4>
+                        <p className="text-[11px] text-muted-foreground">
+                          Track your revision mastery checklist, review matched slides, and take practice drills in the full workspace.
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/dashboard/exam-areas?courseId=${selectedCourseId}&packId=${activePack.id}`}
+                      onClick={() => onOpenChange(false)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#00004E] text-white hover:bg-[#00004E]/90 border border-[#D89A06]/50 shadow-xs shrink-0 cursor-pointer"
+                    >
+                      <span>Open in Review Workspace</span>
+                      <ExternalLink size={12} />
+                    </Link>
+                  </div>
+
                   {/* 4-Tile Readiness Telemetry */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div className="rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2.5 flex items-center justify-between">

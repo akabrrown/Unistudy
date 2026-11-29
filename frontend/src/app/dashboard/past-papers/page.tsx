@@ -602,7 +602,7 @@ export default function PastPapersDashboard() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setIsExamFocusOpen(true)}
+              onClick={() => router.push(selectedCourseFilter ? `/dashboard/exam-areas?courseId=${selectedCourseFilter}` : '/dashboard/exam-areas')}
               className="h-9 px-3 text-xs font-semibold gap-1.5 border-border hover:bg-muted text-foreground cursor-pointer"
             >
               <Target className="w-3.5 h-3.5 text-[#D89A06]" />

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, Music, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FocusTimer, FocusTimerRef } from '@/components/study/FocusTimer'
 import { CalculatorPanel } from '@/components/study/CalculatorPanel'
@@ -506,10 +506,6 @@ export default function LectureViewer() {
   const [chatInput, setChatInput] = useState('')
   const [isChatLoading, setIsChatLoading] = useState(false)
 
-  // S18 Features State
-  const [isSongOpen, setIsSongOpen] = useState(false)
-  const [songContent, setSongContent] = useState('')
-  const [isSongLoading, setIsSongLoading] = useState(false)
   const [explainMode, setExplainMode] = useState<'standard' | 'story' | 'conceptual'>('standard')
   const [isDownloadingPack, setIsDownloadingPack] = useState(false)
 
@@ -1339,33 +1335,6 @@ export default function LectureViewer() {
     }
   }
 
-  const handleGenerateSong = async () => {
-    if (!currentSlide?.raw_text) {
-      toast.error("No text on this slide to generate a song from.");
-      return;
-    }
-    setIsSongLoading(true);
-    setSongContent('');
-    try {
-      const res = await apiFetch('/ai/ask', {
-        method: 'POST',
-        body: JSON.stringify({
-          feature: 'revision_song',
-          payload: { prompt: currentSlide.raw_text, stream: false }
-        })
-      });
-      if (res.result) {
-        const content = res.result.choices?.[0]?.message?.content || res.result;
-        setSongContent(typeof content === 'string' ? content : JSON.stringify(content));
-      } else {
-        toast.error("Failed to generate song.");
-      }
-    } catch (e: any) {
-      toast.error("Failed to generate song: " + e.message);
-    } finally {
-      setIsSongLoading(false);
-    }
-  }
 
   const handleGenerateDeckExplanation = async (forceFresh: boolean = false) => {
     setExplanationTab('deck');
@@ -2186,9 +2155,6 @@ export default function LectureViewer() {
               <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground hover:bg-muted" onClick={() => setIsCalculatorOpen(true)} title="Open Math Calculator">
                 <Calculator size={16} />
               </Button>
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground hover:bg-muted" onClick={() => { setIsSongOpen(true); handleGenerateSong(); }} title="Mnemonic Revision Song">
-                <Music size={16} />
-              </Button>
               <Button 
                 variant="ghost" 
                 size="icon-sm" 
@@ -2599,35 +2565,6 @@ export default function LectureViewer() {
         </div>
       )}
 
-      {/* Revision Song Panel */}
-      {isSongOpen && (
-        <div className="absolute right-0 top-14 bottom-0 w-[400px] bg-card border-l border-border shadow-2xl flex flex-col z-[60] animate-in slide-in-from-right">
-          <div className="flex items-center justify-between p-4 border-b border-border bg-orange-500/10">
-            <h3 className="font-bold flex items-center gap-2 text-orange-600"><Music size={18} /> Revision Song</h3>
-            <Button variant="ghost" size="icon-sm" onClick={() => setIsSongOpen(false)}>
-              <X size={16} />
-            </Button>
-          </div>
-          
-          <div className="flex-1 p-6 overflow-y-auto bg-muted/5 whitespace-pre-wrap font-serif text-sm leading-loose">
-            {isSongLoading ? (
-              <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-                <Loader2 size={32} className="animate-spin mb-4 text-orange-500" />
-                <p>Composing revision song...</p>
-              </div>
-            ) : songContent ? (
-              songContent
-            ) : (
-              <p className="text-muted-foreground italic text-center mt-10">No song generated.</p>
-            )}
-          </div>
-          <div className="p-4 border-t border-border bg-card flex justify-end">
-            <Button onClick={handleGenerateSong} disabled={isSongLoading} className="bg-orange-500 hover:bg-orange-600 text-white">
-              <RefreshCw size={16} className={`mr-2 ${isSongLoading ? 'animate-spin' : ''}`} /> Regenerate Song
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* AI Chat Panel */}
       {isChatOpen && (

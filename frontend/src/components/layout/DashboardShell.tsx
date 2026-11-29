@@ -96,7 +96,7 @@ const NAV_SECTIONS: NavSection[] = [
         icon: BookOpen,
         subItems: [
           { label: 'Active Courses', href: '/dashboard/courses', icon: BookOpen },
-          { label: 'Exam Areas', href: '/dashboard/courses?action=exam-areas', icon: Target },
+          { label: 'Exam Areas', href: '/dashboard/exam-areas', icon: Target },
           { label: 'Lecture Decks', href: '/dashboard/lectures', icon: Clock },
           { label: 'New Course', href: '/dashboard/courses?action=new', icon: Plus },
           { label: 'Archived Courses', href: '/dashboard/courses?tab=archived', icon: Archive },
@@ -108,7 +108,7 @@ const NAV_SECTIONS: NavSection[] = [
         icon: Award,
         subItems: [
           { label: 'Question Archive', href: '/dashboard/past-papers', icon: FileText },
-          { label: 'Exam Areas', href: '/dashboard/past-papers?action=exam-areas', icon: Target },
+          { label: 'Exam Areas', href: '/dashboard/exam-areas', icon: Target },
           { label: 'Upload Paper', href: '/dashboard/past-papers?action=upload', icon: Upload },
         ],
       },
