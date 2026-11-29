@@ -1,5 +1,6 @@
-// UniStudy Service Worker v1.0.0
-const CACHE_NAME = 'unistudy-pwa-v1.0.0';
+// UniStudy Service Worker v1.1.0
+const CACHE_NAME = 'unistudy-pwa-v1.1.0';
+const SLIDE_CACHE_NAME = 'unistudy-slides-v1';
 
 const PRECACHE_ASSETS = [
   '/offline',
@@ -32,7 +33,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys.map((key) => {
-            if (key !== CACHE_NAME) {
+            if (key !== CACHE_NAME && key !== SLIDE_CACHE_NAME) {
               return caches.delete(key);
             }
           })
@@ -165,11 +166,44 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
+
+  // 4. Cloudinary / external slide images — Cache-first (served from SLIDE_CACHE_NAME)
+  const isSlideImage =
+    url.hostname.includes('res.cloudinary.com') ||
+    url.hostname.includes('cloudinary.com');
+
+  if (isSlideImage && request.method === 'GET') {
+    event.respondWith(
+      caches.match(request, { cacheName: SLIDE_CACHE_NAME }).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            caches.open(SLIDE_CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+          }
+          return networkResponse;
+        }).catch(() => cached);
+      })
+    );
+    return;
+  }
 });
 
 // Client messaging
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  }
+
+  // Offline downloader asks SW to cache a slide image URL in SLIDE_CACHE_NAME
+  if (event.data && event.data.type === 'CACHE_SLIDE_IMAGE') {
+    const imageUrl = event.data.payload?.url;
+    if (imageUrl) {
+      caches.open(SLIDE_CACHE_NAME).then((cache) => {
+        fetch(imageUrl, { credentials: 'omit' })
+          .then((res) => { if (res.ok) cache.put(imageUrl, res); })
+          .catch(() => {});
+      }).catch(() => {});
+    }
   }
 });

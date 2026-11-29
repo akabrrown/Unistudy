@@ -22,6 +22,8 @@ export interface DownloadedSlide {
   raw_text: string;
   explanation: string;
   image_blob: Blob | null;
+  image_url: string;
+  cachedAt: number;
 }
 
 export interface DownloadedFlashcard {
@@ -29,6 +31,33 @@ export interface DownloadedFlashcard {
   course_id: string;
   front: string;
   back: string;
+}
+
+export interface OfflinePastPaper {
+  id: string;
+  title: string;
+  course_code: string;
+  year: number;
+  exam_type: string;
+  cachedAt: number;
+}
+
+export interface OfflinePastQuestion {
+  id: string;
+  past_paper_id: string;
+  question_number: string;
+  text_content: string;
+  extracted_topic: string;
+  marks_available: number;
+  cachedAt: number;
+}
+
+/** Tracks per-user sync progress so we don't re-download every session. */
+export interface OfflineSyncMeta {
+  userId: string;
+  lastSyncAt: number;
+  lecturesSynced: number;
+  papersSynced: number;
 }
 
 export interface CachedSlideNote {
@@ -81,6 +110,9 @@ export class UniStudyDB extends Dexie {
   cached_course_lectures!: Table<CachedCourseLectures, string>;
   cached_dashboard_snapshots!: Table<CachedDashboardSnapshot, string>;
   sync_queue!: Table<SyncQueueItem, number>;
+  offline_past_papers!: Table<OfflinePastPaper, string>;
+  offline_past_questions!: Table<OfflinePastQuestion, string>;
+  offline_sync_meta!: Table<OfflineSyncMeta, string>;
 
   constructor() {
     super('UniStudyDB');
@@ -99,6 +131,13 @@ export class UniStudyDB extends Dexie {
       cached_flashcard_decks: 'courseId, cachedAt',
       cached_course_lectures: 'courseId, cachedAt',
       cached_dashboard_snapshots: 'userId, cachedAt'
+    });
+    // v4: full offline asset download — slides with image blobs + past papers/questions
+    this.version(4).stores({
+      downloaded_slides: 'id, lecture_id, slide_index, cachedAt',
+      offline_past_papers: 'id, course_code, cachedAt',
+      offline_past_questions: 'id, past_paper_id, cachedAt',
+      offline_sync_meta: 'userId',
     });
   }
 }

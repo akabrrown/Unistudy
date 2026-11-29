@@ -83,6 +83,8 @@ export async function downloadCourse(courseId: string) {
               slide_index: slide.slide_index || 0,
               raw_text: slide.raw_text || '',
               explanation: slide.explanation || '',
+              image_url: slide.image_url || '',
+              cachedAt: Date.now(),
               image_blob
             };
           }));
