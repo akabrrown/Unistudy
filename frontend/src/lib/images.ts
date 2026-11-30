@@ -45,7 +45,7 @@ export function getOptimizedSlideUrl(
   // If it's a Cloudinary URL, format transformations properly
   if (cleanUrl.includes('res.cloudinary.com')) {
     // Cloudinary PDF-to-image extraction requires the 'image' resource type, not 'raw'
-    let normalizedUrl = cleanUrl.replace('/raw/upload/', '/image/upload/');
+    const normalizedUrl = cleanUrl.replace('/raw/upload/', '/image/upload/');
 
     const isLow = Boolean(options.lowBandwidth);
     const width = options.width || (isLow ? 800 : 1280);
@@ -78,7 +78,7 @@ export function getSlideThumbnailUrl(url: string | null | undefined): string {
   const cleanUrl = url!.trim();
 
   if (cleanUrl.includes('res.cloudinary.com')) {
-    let normalizedUrl = cleanUrl.replace('/raw/upload/', '/image/upload/');
+    const normalizedUrl = cleanUrl.replace('/raw/upload/', '/image/upload/');
 
     const pageMatch = normalizedUrl.match(/pg_(\d+)/);
     const pageParam = pageMatch ? `${pageMatch[0]},` : '';
@@ -103,7 +103,7 @@ export function getSlideBlurPlaceholder(url: string | null | undefined): string 
   const cleanUrl = url!.trim();
 
   if (cleanUrl.includes('res.cloudinary.com')) {
-    let normalizedUrl = cleanUrl.replace('/raw/upload/', '/image/upload/');
+    const normalizedUrl = cleanUrl.replace('/raw/upload/', '/image/upload/');
 
     const pageMatch = normalizedUrl.match(/pg_(\d+)/);
     const pageParam = pageMatch ? `${pageMatch[0]},` : '';

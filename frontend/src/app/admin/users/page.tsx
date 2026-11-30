@@ -325,7 +325,7 @@ export default function AdminUsersPage() {
 
   // Filtered & Sorted Users
   const filteredAndSortedUsers = useMemo(() => {
-    let result = users.filter((u) => {
+    const result = users.filter((u) => {
       // Cohort Tab Filter
       if (cohortTab === 'students' && u.role !== 'student' && u.role) return false;
       if (cohortTab === 'admins' && u.role !== 'admin') return false;

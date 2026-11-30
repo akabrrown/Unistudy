@@ -665,10 +665,10 @@ export default function LectureViewer() {
       
       // Strip HTML tags, markdown asterisks, and hash symbols
       const activeText = explanationTab === 'deck' ? generalExplanation : explanation;
-      let cleanExplanation = (activeText || '').replace(/<[^>]+>/g, ' ').replace(/[*#]/g, '').trim();
-      let cleanRaw = currentSlide?.raw_text?.replace(/[*#]/g, '').trim() || "";
+      const cleanExplanation = (activeText || '').replace(/<[^>]+>/g, ' ').replace(/[*#]/g, '').trim();
+      const cleanRaw = currentSlide?.raw_text?.replace(/[*#]/g, '').trim() || "";
       
-      let textToRead = cleanExplanation || (explanationTab === 'slide' ? cleanRaw : '');
+      const textToRead = cleanExplanation || (explanationTab === 'slide' ? cleanRaw : '');
       
       if (!textToRead) {
         toast.error(explanationTab === 'deck' ? "There is no general deck explanation to read yet." : "There is no text available to read for this slide.");

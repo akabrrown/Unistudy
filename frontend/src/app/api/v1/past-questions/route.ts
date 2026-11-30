@@ -151,7 +151,7 @@ export async function GET(req: NextRequest) {
           )
         );
 
-        let extraCoursesMap = new Map<string, any>();
+        const extraCoursesMap = new Map<string, any>();
         if (missingCourseIds.length > 0) {
           const serviceSupabase = getServiceSupabase();
           if (serviceSupabase) {

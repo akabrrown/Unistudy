@@ -269,7 +269,7 @@ export default function ContentModerationPage() {
 
   // Filtered and Sorted Content List
   const filteredAndSortedContent = useMemo(() => {
-    let result = content.filter((item) => {
+    const result = content.filter((item) => {
       // Tab filter
       if (activeTab === 'flagged' && item.flags.length === 0) return false;
       if (activeTab === 'lectures' && item.type !== 'lecture') return false;
