@@ -18,7 +18,6 @@ const quotaGuard_1 = require("../middleware/quotaGuard");
 const quota_1 = require("../lib/ai/quota");
 const router_1 = require("../lib/ai/router");
 const courseQuestionBanks_1 = require("../services/courseQuestionBanks");
-const moodleCrawler_1 = require("../services/moodleCrawler");
 router.use(auth_1.authenticateUser);
 router.get('/', async (req, res) => {
     try {
@@ -180,13 +179,16 @@ router.get('/download', async (req, res) => {
         }
         if (paper.file_url) {
             try {
-                const pdfBuffer = await (0, moodleCrawler_1.downloadMoodleFileWithToken)(paper.file_url, 'd47af8abe6b5d925a0be01c2e64a49e6');
-                res.setHeader('Content-Type', 'application/pdf');
-                res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(paper.title || 'past-question')}.pdf"`);
-                return res.send(pdfBuffer);
+                const pdfRes = await fetch(paper.file_url);
+                if (pdfRes.ok) {
+                    const pdfBuffer = Buffer.from(await pdfRes.arrayBuffer());
+                    res.setHeader('Content-Type', 'application/pdf');
+                    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(paper.title || 'past-question')}.pdf"`);
+                    return res.send(pdfBuffer);
+                }
             }
             catch (dlErr) {
-                console.warn('[download] Notice streaming file_url via proxy:', dlErr.message);
+                console.warn('[download] Notice streaming file_url:', dlErr.message);
             }
         }
         const formattedText = questions
@@ -320,17 +322,6 @@ router.post('/:id/extract', async (req, res) => {
     }
     catch (err) {
         res.status(500).json({ error: err?.message || 'Failed to extract questions' });
-    }
-});
-router.post('/sync-moodle', async (req, res) => {
-    try {
-        const userId = req.user.id;
-        const result = await (0, moodleCrawler_1.syncRealMoodlePastPapers)(userId, req.body);
-        res.json(result);
-    }
-    catch (err) {
-        console.error('[Past Papers POST /sync-moodle] Error:', err);
-        res.status(500).json({ error: err?.message || 'Failed to sync with UPSA Virtual Portal' });
     }
 });
 const multer_1 = __importDefault(require("multer"));

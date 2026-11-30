@@ -47,7 +47,9 @@ const supabase_1 = require("../lib/supabase");
 const router = (0, express_1.Router)();
 router.use(auth_1.authenticateUser);
 router.use(rateLimit_1.rateLimit);
-router.use((0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 12, maxConcurrent: 2 }));
+// NOTE: protectExpensiveEndpoint is applied PER-ROUTE below, not globally.
+// /explain is a high-frequency route (called on every slide view) and needs
+// much higher limits than compute-heavy routes like /math-ocr or /ocr.
 router.use((0, expensiveGuard_1.deduplicateInFlightRequests)({ methods: ['GET', 'POST'] }));
 const multer_1 = __importDefault(require("multer"));
 const groq_sdk_1 = __importDefault(require("groq-sdk"));
@@ -110,7 +112,8 @@ router.post('/search-math', (0, quotaGuard_1.withAIQuota)('answer_improver'), as
         res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
     }
 });
-router.post('/scan-notes', upload.single('file'), (0, quotaGuard_1.withAIQuota)('handwriting_scan'), async (req, res) => {
+// Heavy compute routes: scan-notes (image OCR), ocr-math, ask (chat tutor) get stricter limits
+router.post('/scan-notes', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 10, maxConcurrent: 2 }), upload.single('file'), (0, quotaGuard_1.withAIQuota)('handwriting_scan'), async (req, res) => {
     try {
         const file = req.file;
         if (!file)
@@ -180,7 +183,7 @@ router.post('/scan-notes', upload.single('file'), (0, quotaGuard_1.withAIQuota)(
         });
     }
 });
-router.post('/ocr-math', upload.single('file'), async (req, res) => {
+router.post('/ocr-math', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 30, maxConcurrent: 5 }), upload.single('file'), async (req, res) => {
     try {
         let base64Data = '';
         let effectiveMime = 'image/jpeg';
@@ -325,7 +328,7 @@ router.post('/ocr-math', upload.single('file'), async (req, res) => {
         return res.status(500).json({ error: 'Failed to extract mathematical text from image' });
     }
 });
-router.post('/ask', async (req, res) => {
+router.post('/ask', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 20, maxConcurrent: 3 }), async (req, res) => {
     const { feature, payload, priority, identifiers } = req.body;
     if (!feature || !payload)
         return res.status(400).json({ error: 'Missing feature or payload' });
@@ -557,12 +560,16 @@ router.post('/calculator', (0, quotaGuard_1.withAIQuota)('calculator'), async (r
         res.end();
     }
 });
-router.post('/explain', auth_1.authenticateUser, (0, quotaGuard_1.withAIQuota)('slide_explanation'), async (req, res) => {
+// /explain is called on every slide view — allow 60 req/min per user, 4 concurrent.
+// (A student viewing 20 slides quickly should not hit a 429.)
+router.post('/explain', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 60, maxConcurrent: 4 }), (0, quotaGuard_1.withAIQuota)('slide_explanation'), async (req, res) => {
     try {
         const { slideText, slideNumber, level, courseContext, visionExplanation, imageUrl, mode, prevSlideText, nextSlideText } = req.body;
         // Sanitize fallback error strings so they don't corrupt the prompt
         const cleanSlideText = (slideText && slideText !== 'Text extraction failed.') ? slideText : '';
         const cleanVisionEx = (visionExplanation && visionExplanation !== 'Explanation pending.') ? visionExplanation : '';
+        const isSubstantiveSlideText = cleanSlideText.trim().length > 25 && !/^slide\s*\d+$/i.test(cleanSlideText.trim()) && !/^\d+$/.test(cleanSlideText.trim());
+        const hasRealImage = Boolean(imageUrl && imageUrl !== 'https://example.com/placeholder.png' && !imageUrl.includes('placeholder'));
         let levelPrompt = 'standard university level';
         if (level === 'ELI5')
             levelPrompt = 'a high school student with no prior knowledge (ELI5). Use simple analogies.';
@@ -650,9 +657,9 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
                 res.flushHeaders();
             }
             let fullText = '';
-            // Fast-path 1: Stream from Groq (ultra-low latency ~200ms) using slide text and vision context
-            // This executes IMMEDIATELY without blocking on image download
-            if (process.env.GROQ_API_KEY && (cleanSlideText || cleanVisionEx)) {
+            // Fast-path 1: Stream from Groq (ultra-low latency ~200ms) only when substantive text or vision context exists
+            // (If the slide only has a page number like "Slide 12", skip text-only Groq and stream from Gemini Vision)
+            if (process.env.GROQ_API_KEY && (isSubstantiveSlideText || cleanVisionEx || !hasRealImage)) {
                 try {
                     const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
                     const groqStream = await groq.chat.completions.create({
@@ -673,7 +680,13 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
                     }
                 }
                 catch (groqFastErr) {
-                    console.warn('[AI Explain] Groq fast-path notice, trying next provider:', groqFastErr);
+                    const is429 = groqFastErr?.status === 429 || groqFastErr?.message?.includes('429') || groqFastErr?.message?.toLowerCase().includes('rate limit');
+                    if (is429) {
+                        console.warn('[AI Explain] Groq fast-path rate limited (429), skipping to Gemini.');
+                    }
+                    else {
+                        console.warn('[AI Explain] Groq fast-path notice, trying next provider:', groqFastErr?.message || groqFastErr);
+                    }
                 }
             }
             // Path 2: If Groq didn't yield text, prepare Vision parts (on-demand image fetch) and stream from Gemini Vision
@@ -780,29 +793,34 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
                     console.warn('[AI Explain] OpenRouter streaming error:', orErr);
                 }
             }
-            // Path 4: Secondary Groq attempt
+            // Path 4: Secondary Groq attempt (try remaining GROQ_SMART_MODELS in order)
             if (!fullText && process.env.GROQ_API_KEY) {
-                try {
-                    const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
-                    const groqStream = await groq.chat.completions.create({
-                        model: aiModels_1.GROQ_SMART_MODELS[1] || 'openai/gpt-oss-120b',
-                        messages: [
-                            { role: 'system', content: systemPrompt },
-                            { role: 'user', content: prompt }
-                        ],
-                        stream: true,
-                        temperature: 0.5,
-                    });
-                    for await (const chunk of groqStream) {
-                        const delta = chunk.choices[0]?.delta?.content || '';
-                        if (delta) {
-                            fullText += delta;
-                            res.write(`data: ${JSON.stringify(delta)}\n\n`);
+                for (let gi = 1; gi < Math.min(aiModels_1.GROQ_SMART_MODELS.length, 3); gi++) {
+                    try {
+                        const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
+                        const groqStream = await groq.chat.completions.create({
+                            model: aiModels_1.GROQ_SMART_MODELS[gi] || 'openai/gpt-oss-120b',
+                            messages: [
+                                { role: 'system', content: systemPrompt },
+                                { role: 'user', content: prompt }
+                            ],
+                            stream: true,
+                            temperature: 0.5,
+                        });
+                        for await (const chunk of groqStream) {
+                            const delta = chunk.choices[0]?.delta?.content || '';
+                            if (delta) {
+                                fullText += delta;
+                                res.write(`data: ${JSON.stringify(delta)}\n\n`);
+                            }
                         }
+                        if (fullText)
+                            break;
                     }
-                }
-                catch (groqFallbackErr) {
-                    console.error('[AI Explain] Groq final fallback error:', groqFallbackErr);
+                    catch (groqFallbackErr) {
+                        const is429 = groqFallbackErr?.status === 429 || groqFallbackErr?.message?.includes('429');
+                        console.error(`[AI Explain] Groq fallback model[${gi}] error${is429 ? ' (rate limited)' : ''}:`, groqFallbackErr?.message || groqFallbackErr);
+                    }
                 }
             }
             if (!fullText) {

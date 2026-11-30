@@ -6,6 +6,7 @@ const auth_1 = require("../middleware/auth");
 const expensiveGuard_1 = require("../middleware/expensiveGuard");
 const supabase_1 = require("../lib/supabase");
 const cpuOptimization_1 = require("../../../shared/lib/cpuOptimization");
+const lectureTitle_1 = require("../../../shared/lib/lectureTitle");
 const router = (0, express_1.Router)();
 const coursesListCache = new cpuOptimization_1.TTLCache(15_000, 300);
 const courseDetailCache = new cpuOptimization_1.TTLCache(15_000, 300);
@@ -66,20 +67,34 @@ router.get('/', async (req, res) => {
     }
     if (data) {
         data.forEach((c) => {
+            c.course_code = (0, lectureTitle_1.formatCourseCode)(c.course_code);
             if (Array.isArray(c.lectures)) {
                 c.lectures = c.lectures
                     .filter((l) => !l.title?.startsWith('[FAILED'))
                     .map((l) => {
-                    if (l.processing && typeof l.slide_count === 'number' && l.slide_count > 0) {
-                        return { ...l, processing: false };
-                    }
-                    return l;
+                    const isProcessing = !(typeof l.slide_count === 'number' && l.slide_count > 0);
+                    return {
+                        ...l,
+                        title: (0, lectureTitle_1.cleanLectureTitle)(l.title),
+                        processing: Boolean(l.processing && isProcessing),
+                    };
                 });
             }
             else {
                 c.lectures = [];
             }
-            if (!Array.isArray(c.past_papers)) {
+            if (Array.isArray(c.past_papers)) {
+                const seen = new Set();
+                c.past_papers = c.past_papers.filter((p) => {
+                    const cleanTitle = (p.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const key = `${p.year || ''}_${p.exam_type || 'end-semester'}_${cleanTitle}`;
+                    if (seen.has(key))
+                        return false;
+                    seen.add(key);
+                    return true;
+                });
+            }
+            else {
                 c.past_papers = [];
             }
         });
@@ -159,6 +174,16 @@ router.post('/', auth_1.authenticateUser, async (req, res) => {
     const { data, error } = await supabase.from('courses').insert({ ...parsed.data, user_id: req.user.id }).select('*, lectures(id)').single();
     if (error)
         return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? error.message : undefined });
+    if (data?.course_code) {
+        const norm = data.course_code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (norm) {
+            void supabase_1.supabaseAdmin
+                .from('past_papers')
+                .update({ course_id: data.id })
+                .eq('normalized_course_code', norm)
+                .is('course_id', null);
+        }
+    }
     invalidateCourseCaches(req.user.id, data?.id);
     res.json(data);
 });

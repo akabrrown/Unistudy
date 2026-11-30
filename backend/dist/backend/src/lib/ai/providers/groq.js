@@ -86,21 +86,6 @@ async function handleGroqRequest(req) {
         }));
         return result.choices?.[0]?.message?.content || 'Keep going!';
     }
-    if (req.feature === 'revision_song') {
-        const prompt = `Write a short revision rap or song covering the key facts of the following lecture material.
-      Constraint 1: Use an AABB rhyme scheme.
-      Constraint 2: Every single line must contain factual academic content, no filler.
-      Constraint 3: Format the output with clear stanzas. Do not include introductory or concluding conversational text.
-
-      Lecture material:
-      ${req.payload.prompt}
-    `;
-        const songResult = await createCompletionWithModels(groq, aiModels_1.GROQ_SMART_MODELS, (model) => ({
-            messages: [{ role: 'user', content: prompt }],
-            model
-        }));
-        return songResult.choices?.[0]?.message?.content || 'No song generated.';
-    }
     if (req.feature === 'flashcard_generation') {
         const prompt = (0, flashcardExtractor_1.buildGroundedFlashcardPrompt)(req.payload.slides && req.payload.slides.length > 0
             ? req.payload.slides

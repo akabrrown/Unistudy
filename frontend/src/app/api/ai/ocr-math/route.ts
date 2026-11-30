@@ -5,8 +5,9 @@ import { requireAuth } from '@/lib/security/adminGuard';
 import { highCostRatelimit } from '@/lib/ratelimit';
 import {
   GEMINI_CANDIDATE_MODELS,
+  GROQ_VISION_MODELS,
   MISTRAL_VISION_MODELS,
-  OPENROUTER_CANDIDATE_MODELS,
+  OPENROUTER_VISION_MODELS,
 } from '../../../../../../shared/constants/aiModels';
 import {
   buildMathOcrPrompt,
@@ -84,7 +85,7 @@ export async function POST(req: NextRequest) {
 
     // Verify and deduct 1 credit for OCR math scanning
     const { deductUserCredits } = await import('@/lib/ai/quota');
-    const creditCheck = await deductUserCredits(auth.userId, 'ocr-math', 'mistral', 1);
+    const creditCheck = await deductUserCredits(auth.userId, 'ocr-math', 'gemini', 1);
     if (!creditCheck.allowed) {
       return NextResponse.json(
         {
@@ -101,7 +102,84 @@ export async function POST(req: NextRequest) {
     let extractedText = '';
     let providerUsed = '';
 
-    // 1. Mistral Vision (ministral-14b-latest / ministral-8b-latest — fast 1-2s STEM OCR)
+    // 1. Direct Google Gemini Vision (gemini-2.0-flash, gemini-1.5-flash, etc.)
+    if (!extractedText && process.env.GEMINI_API_KEY) {
+      const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+      for (const modelName of GEMINI_CANDIDATE_MODELS) {
+        try {
+          const model = genAI.getGenerativeModel({
+            model: modelName,
+            generationConfig: { temperature: 0.1, maxOutputTokens: 3000 },
+          });
+          const res = await Promise.race([
+            model.generateContent([
+              ocrPrompt,
+              { inlineData: { data: base64Data, mimeType: effectiveMime } },
+            ]),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('Gemini OCR timeout')), OCR_PROVIDER_TIMEOUT_MS)
+            ),
+          ]);
+          const rawResult = res.response.text().trim();
+          if (rawResult) {
+            extractedText = cleanExtractedMathText(rawResult);
+            providerUsed = `gemini:${modelName}`;
+            break;
+          }
+        } catch (gemErr) {
+          console.warn(
+            `[OcrMath] Gemini ${modelName} failed:`,
+            gemErr instanceof Error ? gemErr.message : gemErr
+          );
+        }
+      }
+    }
+
+    // 2. Groq Vision (llama-3.2-11b-vision-preview / llama-3.2-90b-vision-preview — fast <1s STEM OCR)
+    if (!extractedText && process.env.GROQ_API_KEY) {
+      for (const model of GROQ_VISION_MODELS) {
+        try {
+          const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            signal: AbortSignal.timeout(OCR_PROVIDER_TIMEOUT_MS),
+            headers: {
+              Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              model,
+              temperature: 0.1,
+              max_tokens: 3000,
+              messages: [
+                {
+                  role: 'user',
+                  content: [
+                    { type: 'text', text: ocrPrompt },
+                    { type: 'image_url', image_url: { url: dataUrl } },
+                  ],
+                },
+              ],
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const content = data.choices?.[0]?.message?.content?.trim();
+            if (content) {
+              extractedText = cleanExtractedMathText(content);
+              providerUsed = `groq:${model}`;
+              break;
+            }
+          }
+        } catch (gErr) {
+          console.warn(
+            `[OcrMath] Groq vision ${model} failed:`,
+            gErr instanceof Error ? gErr.message : gErr
+          );
+        }
+      }
+    }
+
+    // 3. Mistral Vision (pixtral-12b-2409 / pixtral-large-latest)
     if (!extractedText && process.env.MISTRAL_API_KEY) {
       for (const model of MISTRAL_VISION_MODELS) {
         try {
@@ -121,7 +199,7 @@ export async function POST(req: NextRequest) {
                   role: 'user',
                   content: [
                     { type: 'text', text: ocrPrompt },
-                    { type: 'image_url', image_url: dataUrl },
+                    { type: 'image_url', image_url: { url: dataUrl } },
                   ],
                 },
               ],
@@ -145,13 +223,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. OpenRouter Vision (google/gemini-2.5-flash-lite & google/gemini-2.5-flash with explicit max_tokens)
+    // 4. OpenRouter Vision fallback (google/gemini-2.0-flash-001, etc.)
     if (!extractedText && process.env.OPENROUTER_API_KEY) {
-      const visionModels = [
-        ...OPENROUTER_CANDIDATE_MODELS.filter((m) => m.startsWith('google/')),
-        ...OPENROUTER_CANDIDATE_MODELS.filter((m) => !m.startsWith('google/')),
-      ];
-      for (const model of visionModels) {
+      for (const model of OPENROUTER_VISION_MODELS) {
         try {
           const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
             method: 'POST',
@@ -188,39 +262,6 @@ export async function POST(req: NextRequest) {
           console.warn(
             `[OcrMath] OpenRouter ${model} failed:`,
             orErr instanceof Error ? orErr.message : orErr
-          );
-        }
-      }
-    }
-
-    // 3. Direct Google Gemini Vision fallback (gemini-3.1-flash-lite, gemini-3.8-flash, etc.)
-    if (!extractedText && process.env.GEMINI_API_KEY) {
-      const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-      for (const modelName of GEMINI_CANDIDATE_MODELS) {
-        try {
-          const model = genAI.getGenerativeModel({
-            model: modelName,
-            generationConfig: { temperature: 0.1, maxOutputTokens: 3000 },
-          });
-          const res = await Promise.race([
-            model.generateContent([
-              ocrPrompt,
-              { inlineData: { data: base64Data, mimeType: effectiveMime } },
-            ]),
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Gemini OCR timeout')), OCR_PROVIDER_TIMEOUT_MS)
-            ),
-          ]);
-          const rawResult = res.response.text().trim();
-          if (rawResult) {
-            extractedText = cleanExtractedMathText(rawResult);
-            providerUsed = `gemini:${modelName}`;
-            break;
-          }
-        } catch (gemErr) {
-          console.warn(
-            `[OcrMath] Gemini ${modelName} failed:`,
-            gemErr instanceof Error ? gemErr.message : gemErr
           );
         }
       }

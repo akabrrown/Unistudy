@@ -1,11 +1,11 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AGENTROUTER_CANDIDATE_MODELS = exports.OPENROUTER_CANDIDATE_MODELS = exports.MISTRAL_VISION_MODELS = exports.GROQ_SMART_MODELS = exports.GROQ_FAST_MODELS = exports.GEMINI_CANDIDATE_MODELS = void 0;
+exports.AGENTROUTER_CANDIDATE_MODELS = exports.OPENROUTER_CANDIDATE_MODELS = exports.OPENROUTER_VISION_MODELS = exports.MISTRAL_VISION_MODELS = exports.GROQ_VISION_MODELS = exports.GROQ_SMART_MODELS = exports.GROQ_FAST_MODELS = exports.GEMINI_CANDIDATE_MODELS = void 0;
 exports.GEMINI_CANDIDATE_MODELS = [
     'gemini-2.0-flash',
+    'gemini-2.0-flash-lite',
     'gemini-1.5-flash',
     'gemini-1.5-flash-8b',
-    'gemini-2.0-flash-exp',
     'gemini-1.5-pro',
 ];
 exports.GROQ_FAST_MODELS = [
@@ -22,16 +22,25 @@ exports.GROQ_SMART_MODELS = [
     'allam-2-7b',
     'llama-3.3-70b-versatile',
 ];
+exports.GROQ_VISION_MODELS = [
+    'llama-3.2-11b-vision-preview',
+    'llama-3.2-90b-vision-preview',
+];
 exports.MISTRAL_VISION_MODELS = [
     'pixtral-12b-2409',
-    'mistral-small-latest',
-    'open-mistral-nemo',
+    'pixtral-large-latest',
+];
+exports.OPENROUTER_VISION_MODELS = [
+    'google/gemini-2.0-flash-001',
+    'google/gemini-flash-1.5',
+    'meta-llama/llama-3.2-11b-vision-instruct',
+    'qwen/qwen-2.5-vl-72b-instruct',
 ];
 exports.OPENROUTER_CANDIDATE_MODELS = [
+    'google/gemini-2.0-flash-001',
+    'google/gemini-flash-1.5',
     'meta-llama/llama-3.3-70b-instruct',
     'qwen/qwen-2.5-72b-instruct',
-    'google/gemini-2.0-flash-exp:free',
-    'google/gemini-flash-1.5',
 ];
 exports.AGENTROUTER_CANDIDATE_MODELS = [
     'meta-llama/llama-3.3-70b-instruct',

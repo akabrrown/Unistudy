@@ -185,7 +185,7 @@ router.post('/scan-notes', protectExpensiveEndpoint({ maxPerMinute: 10, maxConcu
   }
 });
 
-router.post('/ocr-math', protectExpensiveEndpoint({ maxPerMinute: 10, maxConcurrent: 2 }), upload.single('file'), async (req: Request, res: Response) => {
+router.post('/ocr-math', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 5 }), upload.single('file'), async (req: Request, res: Response) => {
   try {
     let base64Data = '';
     let effectiveMime = 'image/jpeg';

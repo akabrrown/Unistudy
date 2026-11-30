@@ -30,6 +30,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
+  experimental: {
+    cpus: 2,
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 604800, // 7 days edge CDN cache

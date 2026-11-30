@@ -35,7 +35,6 @@ const translate_1 = __importDefault(require("./routes/translate"));
 const billing_1 = __importDefault(require("./routes/billing"));
 const drills_1 = __importDefault(require("./routes/drills"));
 const calendar_1 = __importDefault(require("./routes/calendar"));
-const moodle_1 = __importDefault(require("./routes/moodle"));
 const exam_focus_1 = __importDefault(require("./routes/exam-focus"));
 const HEALTH_PATHS = new Set(['/ping', '/api/health']);
 const app = (0, express_1.default)();
@@ -88,7 +87,6 @@ app.use('/api/payments', payments_1.default);
 app.use('/api/billing', billing_1.default);
 app.use('/api/cards', cards_1.default);
 app.use('/api/calendar', calendar_1.default);
-app.use('/api/moodle', moodle_1.default);
 app.use('/api/exam-focus', exam_focus_1.default);
 app.use('/api/users/me', avatar_1.default);
 // Admin API Routes

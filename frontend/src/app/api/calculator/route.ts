@@ -8,8 +8,10 @@ import { enforceHighCostLimit } from '@/lib/ratelimit'
 import {
   GEMINI_CANDIDATE_MODELS,
   GROQ_SMART_MODELS,
+  GROQ_VISION_MODELS,
   MISTRAL_VISION_MODELS,
   OPENROUTER_CANDIDATE_MODELS,
+  OPENROUTER_VISION_MODELS,
 } from '../../../../../shared/constants/aiModels'
 import {
   buildMathOcrPrompt,
@@ -202,6 +204,73 @@ async function handler(req: Request) {
                   `[Calculator] OpenRouter OCR ${model} failed:`,
                   err instanceof Error ? err.message : err
                 )
+              }
+            }
+          }
+
+          if (!activeProblem && process.env.GEMINI_API_KEY) {
+            const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
+            for (const modelName of GEMINI_CANDIDATE_MODELS) {
+              try {
+                const model = genAI.getGenerativeModel({
+                  model: modelName,
+                  generationConfig: { temperature: 0.1, maxOutputTokens: 2000 },
+                })
+                const res = await Promise.race([
+                  model.generateContent([
+                    ocrPrompt,
+                    { inlineData: { data: img.data, mimeType: effectiveMime } },
+                  ]),
+                  new Promise<never>((_, reject) =>
+                    setTimeout(() => reject(new Error('Gemini OCR timeout')), 9000)
+                  ),
+                ])
+                const rawResult = res.response.text().trim()
+                if (rawResult) {
+                  activeProblem = cleanExtractedMathText(rawResult)
+                  break
+                }
+              } catch (gemErr) {
+                console.warn(`[Calculator] Gemini OCR ${modelName} failed:`, gemErr)
+              }
+            }
+          }
+
+          if (!activeProblem && process.env.GROQ_API_KEY) {
+            for (const model of GROQ_VISION_MODELS) {
+              try {
+                const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                  method: 'POST',
+                  signal: AbortSignal.timeout(9000),
+                  headers: {
+                    Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    model,
+                    temperature: 0.1,
+                    max_tokens: 2000,
+                    messages: [
+                      {
+                        role: 'user',
+                        content: [
+                          { type: 'text', text: ocrPrompt },
+                          { type: 'image_url', image_url: { url: dataUrl } },
+                        ],
+                      },
+                    ],
+                  }),
+                })
+                if (res.ok) {
+                  const data = await res.json()
+                  const content = data.choices?.[0]?.message?.content?.trim()
+                  if (content) {
+                    activeProblem = cleanExtractedMathText(content)
+                    break
+                  }
+                }
+              } catch (gErr) {
+                console.warn(`[Calculator] Groq OCR ${model} failed:`, gErr)
               }
             }
           }
