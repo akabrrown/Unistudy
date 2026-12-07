@@ -406,3 +406,59 @@ body::-webkit-scrollbar {
   height: 0px !important;
   background: transparent !important;
 }
+
+/* Architectural Splash Boot Keyframes (GPU-composited + SVG stroke draw) */
+@keyframes unistudyStrokeDraw {
+  from {
+    stroke-dashoffset: var(--stroke-len, 390);
+    opacity: 0.35;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes unistudyDialSweep {
+  from {
+    transform: rotate(-18deg) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes unistudyMaskRise {
+  from {
+    transform: translateY(105%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+}
+
+@keyframes unistudyRuleExpand {
+  from {
+    transform: scaleX(0);
+    opacity: 0.2;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes unistudyFadeSoft {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
