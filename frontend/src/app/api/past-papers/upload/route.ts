@@ -126,6 +126,21 @@ ${rawText}`;
   return [];
 }
 
+function isAllowedUploadedPdfUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'res.cloudinary.com' ||
+      host.endsWith('.cloudinary.com') ||
+      host.endsWith('.supabase.co')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
   let createdPaperId: string | null = null;
   const supabase = await createClient();
@@ -140,20 +155,54 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const formData = await req.formData();
-    const file = formData.get('file') as File | null;
-    const incomingCourseCode = (formData.get('courseCode') as string || '').trim();
-    const incomingCourseName = (formData.get('courseName') as string || '').trim();
-    const yearStr = (formData.get('year') as string || '').trim();
-    const examType = (formData.get('examType') as string || 'end-semester').trim();
-    const incomingCourseId = formData.get('courseId') as string | null;
+    const contentType = req.headers.get('content-type') || '';
+    let incomingCourseCode = '';
+    let incomingCourseName = '';
+    let yearStr = '';
+    let examType = 'end-semester';
+    let incomingCourseId: string | null = null;
+    let preUploadedFileUrl: string | null = null;
+    let pdfBuffer: Buffer | null = null;
 
-    if (!file) {
-      return NextResponse.json({ error: 'No examination PDF file provided' }, { status: 400 });
+    if (contentType.includes('application/json')) {
+      const jsonBody = await req.json().catch(() => null) as {
+        fileUrl?: unknown;
+        courseCode?: unknown;
+        courseName?: unknown;
+        year?: unknown;
+        examType?: unknown;
+        courseId?: unknown;
+      } | null;
+
+      if (!jsonBody || typeof jsonBody.fileUrl !== 'string' || !isAllowedUploadedPdfUrl(jsonBody.fileUrl)) {
+        return NextResponse.json(
+          { error: 'Valid uploaded PDF URL is required.' },
+          { status: 400 }
+        );
+      }
+
+      preUploadedFileUrl = jsonBody.fileUrl.trim();
+      incomingCourseCode = String(jsonBody.courseCode || '').trim();
+      incomingCourseName = String(jsonBody.courseName || '').trim();
+      yearStr = String(jsonBody.year || '').trim();
+      examType = String(jsonBody.examType || 'end-semester').trim();
+      incomingCourseId = typeof jsonBody.courseId === 'string' ? jsonBody.courseId : null;
+    } else {
+      const formData = await req.formData();
+      const file = formData.get('file') as File | null;
+      incomingCourseCode = ((formData.get('courseCode') as string) || '').trim();
+      incomingCourseName = ((formData.get('courseName') as string) || '').trim();
+      yearStr = ((formData.get('year') as string) || '').trim();
+      examType = ((formData.get('examType') as string) || 'end-semester').trim();
+      incomingCourseId = formData.get('courseId') as string | null;
+
+      if (!file) {
+        return NextResponse.json({ error: 'No examination PDF file provided' }, { status: 400 });
+      }
+
+      const arrayBuffer = await file.arrayBuffer();
+      pdfBuffer = Buffer.from(arrayBuffer);
     }
-
-    const arrayBuffer = await file.arrayBuffer();
-    const pdfBuffer = Buffer.from(arrayBuffer);
 
     let courseId = incomingCourseId && incomingCourseId !== 'new' ? incomingCourseId : null;
     let resolvedCourseCode = incomingCourseCode;
@@ -242,9 +291,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 5. Upload PDF file to Cloudinary in background / parallel
+    // 5. Upload PDF file to Cloudinary (or use already-uploaded direct Cloudinary URL)
     const publicId = `paper_${user.id}_${normalizedCode}_${paperYear}_${normalizedExamType}_${Date.now()}`;
-    const fileUrl = await uploadPdfBufferToCloudinary(pdfBuffer, publicId);
+    const fileUrl =
+      preUploadedFileUrl ||
+      (pdfBuffer ? await uploadPdfBufferToCloudinary(pdfBuffer, publicId) : null);
+
+    // If direct upload URL was supplied and we don't have pdfBuffer yet, fetch it server-side (up to 20 MB for Gemini extraction)
+    if (!pdfBuffer && preUploadedFileUrl) {
+      try {
+        const pdfRes = await fetch(preUploadedFileUrl, {
+          signal: AbortSignal.timeout(20000),
+        });
+        if (pdfRes.ok) {
+          const contentLen = Number(pdfRes.headers.get('content-length') || '0');
+          if (!contentLen || contentLen <= 20 * 1024 * 1024) {
+            const arr = await pdfRes.arrayBuffer();
+            if (arr.byteLength <= 20 * 1024 * 1024) {
+              pdfBuffer = Buffer.from(arr);
+            }
+          }
+        }
+      } catch (fetchErr: any) {
+        console.warn('[POST /api/past-papers/upload] Could not fetch uploaded PDF for inline OCR:', fetchErr?.message || fetchErr);
+      }
+    }
 
     // 6. Create DB record in past_papers
     const { data: paper, error: pErr } = await supabase
@@ -276,8 +347,11 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 7. Extract Questions using Gemini Multimodal Vision / PDF Reading
-    let extractedQuestions = await extractQuestionsWithGemini(pdfBuffer, resolvedCourseCode);
+    // 7. Extract Questions using Gemini Multimodal Vision / PDF Reading (cap inline PDF to 16MB)
+    let extractedQuestions =
+      pdfBuffer && pdfBuffer.byteLength <= 16 * 1024 * 1024
+        ? await extractQuestionsWithGemini(pdfBuffer, resolvedCourseCode)
+        : [];
 
     if (extractedQuestions.length === 0) {
       // Fallback default questions so student can immediately practice and drill with AI

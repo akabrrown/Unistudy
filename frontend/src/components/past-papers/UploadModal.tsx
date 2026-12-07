@@ -129,34 +129,124 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
       updateFileData(fData.id, { status: 'uploading', progress: 0, error: undefined })
 
       try {
-        const formData = new FormData()
-        formData.append('file', fData.file)
-        if (fData.courseId && fData.courseId !== 'new') {
-          formData.append('courseId', fData.courseId)
-        }
-        formData.append('courseCode', fData.courseCode.trim().toUpperCase())
-        formData.append('courseName', fData.courseName.trim())
-        formData.append('year', fData.year)
-        formData.append('examType', fData.examType)
+        const courseCodeNormalized = fData.courseCode.trim().toUpperCase()
+        const courseNameTrimmed = fData.courseName.trim()
 
-        await axios.post('/api/past-papers/upload', formData, {
-          headers: {
-            'Authorization': `Bearer ${session.access_token}`
-          },
-          onUploadProgress: (progressEvent) => {
-            if (progressEvent.total) {
-              const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total)
-              updateFileData(fData.id, { progress: percentCompleted })
+        // 1. Attempt direct browser-to-Cloudinary upload first to bypass Vercel's 4.5MB serverless body limit (413)
+        let directFileUrl: string | null = null
+        try {
+          const signRes = await fetch('/api/upload/sign', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ folder: 'past_papers' }),
+          })
+          const signedData = signRes.ok ? await signRes.json().catch(() => null) : null
+          const cloudName =
+            signedData?.cloudName ||
+            process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ||
+            ''
+          const uploadPreset =
+            signedData?.uploadPreset ||
+            process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET ||
+            ''
+
+          if (cloudName && (signedData?.signed || uploadPreset)) {
+            const cloudForm = new FormData()
+            cloudForm.append('file', fData.file)
+            if (signedData?.signed) {
+              cloudForm.append('api_key', signedData.apiKey)
+              cloudForm.append('timestamp', String(signedData.timestamp))
+              cloudForm.append('signature', signedData.signature)
+              cloudForm.append('folder', signedData.folder)
+            } else if (uploadPreset) {
+              cloudForm.append('upload_preset', uploadPreset)
+              cloudForm.append('folder', signedData?.folder || 'unistudy_past_papers')
+            }
+
+            const cloudRes = await axios.post(
+              `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/upload`,
+              cloudForm,
+              {
+                onUploadProgress: (progressEvent) => {
+                  if (progressEvent.total) {
+                    const pct = Math.min(
+                      85,
+                      Math.round((progressEvent.loaded * 85) / progressEvent.total)
+                    )
+                    updateFileData(fData.id, { progress: pct })
+                  }
+                },
+              }
+            )
+            if (cloudRes.data?.secure_url) {
+              directFileUrl = cloudRes.data.secure_url
             }
           }
-        })
+        } catch (cloudErr) {
+          console.warn('[UploadModal] Direct cloud upload notice:', cloudErr)
+        }
+
+        if (directFileUrl) {
+          updateFileData(fData.id, { progress: 90 })
+          await axios.post(
+            '/api/past-papers/upload',
+            {
+              fileUrl: directFileUrl,
+              courseId: fData.courseId && fData.courseId !== 'new' ? fData.courseId : undefined,
+              courseCode: courseCodeNormalized,
+              courseName: courseNameTrimmed,
+              year: fData.year,
+              examType: fData.examType,
+            },
+            {
+              headers: {
+                Authorization: `Bearer ${session.access_token}`,
+              },
+            }
+          )
+        } else {
+          if (fData.file.size > 4.2 * 1024 * 1024) {
+            throw new Error(
+              `File is ${(fData.file.size / (1024 * 1024)).toFixed(1)} MB and direct cloud upload is unavailable right now. Please retry or upload a PDF under 4 MB.`
+            )
+          }
+          const formData = new FormData()
+          formData.append('file', fData.file)
+          if (fData.courseId && fData.courseId !== 'new') {
+            formData.append('courseId', fData.courseId)
+          }
+          formData.append('courseCode', courseCodeNormalized)
+          formData.append('courseName', courseNameTrimmed)
+          formData.append('year', fData.year)
+          formData.append('examType', fData.examType)
+
+          await axios.post('/api/past-papers/upload', formData, {
+            headers: {
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            onUploadProgress: (progressEvent) => {
+              if (progressEvent.total) {
+                const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+                updateFileData(fData.id, { progress: percentCompleted })
+              }
+            },
+          })
+        }
 
         updateFileData(fData.id, { status: 'success', progress: 100 })
         anySuccess = true
       } catch (err: any) {
-        updateFileData(fData.id, { 
-          status: 'error', 
-          error: extractErrorMessage(err?.response?.data?.details ?? err?.response?.data?.error ?? err, 'Upload failed') 
+        const status = err?.response?.status
+        const fallbackMsg =
+          status === 413
+            ? 'PDF exceeds the 4.5 MB server limit. Please retry so direct cloud upload handles it.'
+            : 'Upload failed'
+        updateFileData(fData.id, {
+          status: 'error',
+          error: extractErrorMessage(
+            err?.response?.data?.details ?? err?.response?.data?.error ?? err,
+            fallbackMsg
+          ),
         })
       }
     }
