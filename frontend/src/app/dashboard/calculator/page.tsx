@@ -39,7 +39,7 @@ import { GraphPlotter } from '@/components/study/GraphPlotter'
 import { FormulaLibrary } from '@/components/study/FormulaLibrary'
 import { ConstantsPanel } from '@/components/study/ConstantsPanel'
 import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState'
-import { cn } from '@/lib/utils'
+import { cn, extractErrorMessage } from '@/lib/utils'
 
 const MATH_SUBJECTS = [
   'Mathematics',
@@ -321,7 +321,7 @@ export default function CalculatorPage() {
         ]
         saveEvalHistory(nextHist, nextResult, exprToRun, actionToRun)
       } else {
-        setEvalError(data.error || 'Failed to evaluate expression')
+        setEvalError(extractErrorMessage(data?.error, 'Failed to evaluate expression'))
       }
     } catch (err: any) {
       setEvalError(err?.message || 'Network error evaluating expression')

@@ -26,7 +26,9 @@ export default function DashboardError({
           Unable to Load Workspace Section
         </h2>
         <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-          {error?.message || 'A temporary network or server interruption occurred while loading this view.'}
+          {typeof error?.message === 'string' && error.message.trim()
+            ? error.message
+            : 'A temporary network or server interruption occurred while loading this view.'}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">

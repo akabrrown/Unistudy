@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
 import { apiFetch } from '@/lib/api/client'
+import { extractErrorMessage } from '@/lib/utils'
 import { Loader2, UploadCloud, Trash2, CheckCircle2, XCircle, BookOpen, PlusCircle } from 'lucide-react'
 import axios from 'axios'
 
@@ -155,7 +156,7 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
       } catch (err: any) {
         updateFileData(fData.id, { 
           status: 'error', 
-          error: err.response?.data?.details || err.response?.data?.error || err.message || 'Upload failed' 
+          error: extractErrorMessage(err?.response?.data?.details ?? err?.response?.data?.error ?? err, 'Upload failed') 
         })
       }
     }

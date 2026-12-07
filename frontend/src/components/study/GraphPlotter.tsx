@@ -40,7 +40,7 @@ import {
 } from '../../../../shared/lib/graphSolver'
 import { extractMathFromImage } from '@/lib/mathStreamClient'
 import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState'
-import { cn } from '@/lib/utils'
+import { cn, extractErrorMessage } from '@/lib/utils'
 
 // Dynamic import of Plotly to avoid SSR issues
 const Plot = dynamic(() => import('react-plotly.js'), {
@@ -720,7 +720,7 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
         }
       }
 
-      setError(data?.error || 'Could not solve and plot this graph problem.')
+      setError(extractErrorMessage(data?.error, 'Could not solve and plot this graph problem.'))
     } catch {
       if (!imagePreview && queryText) {
         const offline = parseDeterministicGraphProblem(queryText)

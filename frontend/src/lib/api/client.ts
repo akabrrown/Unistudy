@@ -1,5 +1,6 @@
 import { createClient } from '../supabase/client';
 import { useModelStore } from '../stores/modelStore';
+import { extractErrorMessage } from '../utils';
 import { TTLCache } from '../../../../shared/lib/cpuOptimization';
 
 const rawBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8005';
@@ -183,7 +184,9 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}) {
         cachedToken = null;
       }
       const errorData = await response.json().catch(() => null);
-      throw new Error(errorData?.error || errorData?.message || `API Error: ${response.statusText}`);
+      throw new Error(
+        extractErrorMessage(errorData, `API Error: ${response.statusText || response.status}`)
+      );
     }
 
     const data = await response.json();
@@ -225,7 +228,9 @@ export async function apiFetchRaw(endpoint: string, options: RequestInit = {}) {
       cachedToken = null;
     }
     const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.error || errorData?.message || `API Error: ${response.statusText}`);
+    throw new Error(
+      extractErrorMessage(errorData, `API Error: ${response.statusText || response.status}`)
+    );
   }
 
   return response;

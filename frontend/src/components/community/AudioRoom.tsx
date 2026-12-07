@@ -14,6 +14,7 @@ import {
 import '@livekit/components-styles';
 import { Loader2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { extractErrorMessage } from '@/lib/utils';
 
 export function AudioRoom({ roomName }: { roomName: string }) {
   const [token, setToken] = useState('');
@@ -28,7 +29,7 @@ export function AudioRoom({ roomName }: { roomName: string }) {
       .then(r => r.json())
       .then(d => {
         if (d.error) {
-          setError(d.error);
+          setError(extractErrorMessage(d.error, 'Could not join audio session'));
         } else {
           setToken(d.token);
         }
