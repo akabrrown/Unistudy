@@ -23,6 +23,19 @@ export function PwaManager() {
             scope: '/',
           });
 
+          // Warm authenticated dashboard route shells in idle time so offline reloads don't trap on /offline
+          if (window.location.pathname.startsWith('/dashboard') && navigator.onLine) {
+            const warmRoutes = () => {
+              const sw = reg.active || navigator.serviceWorker.controller;
+              sw?.postMessage({ type: 'WARM_DASHBOARD_ROUTES' });
+            };
+            if ('requestIdleCallback' in window) {
+              (window as unknown as { requestIdleCallback: (cb: () => void) => void }).requestIdleCallback(warmRoutes);
+            } else {
+              setTimeout(warmRoutes, 1500);
+            }
+          }
+
           // Check for service worker updates
           reg.addEventListener('updatefound', () => {
             const installing = reg.installing;

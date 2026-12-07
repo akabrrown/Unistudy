@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { WifiOff, RefreshCw, LayoutDashboard, FileText, ArrowRight } from 'lucide-react';
+import { WifiOff, RefreshCw, LayoutDashboard, FileText, Calculator, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { UniStudyLogo } from '@/components/brand/UniStudyLogo';
 
 export default function OfflinePage() {
   const [isRetrying, setIsRetrying] = useState(false);
@@ -36,71 +37,76 @@ export default function OfflinePage() {
       if (navigator.onLine) {
         window.location.reload();
       } else {
-        setTimeout(() => setIsRetrying(false), 800);
+        setTimeout(() => setIsRetrying(false), 700);
       }
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#00004E] text-white flex flex-col items-center justify-center p-6 selection:bg-[#D89A06]/30">
-      <div className="w-full max-w-md bg-white/5 border border-white/10 rounded-2xl p-8 backdrop-blur-md shadow-2xl space-y-6">
-        <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-[#D89A06]/15 border border-[#D89A06]/30 flex items-center justify-center text-[#D89A06]">
-            <WifiOff className="w-7 h-7" />
-          </div>
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold tracking-tight text-white">You are currently offline</h1>
-            <p className="text-sm text-white/70">
-              Check your connection or access your locally saved study materials.
-            </p>
-          </div>
+    <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#06061A] text-foreground flex flex-col items-center justify-center p-6 selection:bg-[#D89A06]/25">
+      <div className="w-full max-w-md border border-border bg-card rounded-xl p-7 shadow-xs space-y-6">
+        <div className="flex items-center justify-between border-b border-border/70 pb-4">
+          <UniStudyLogo variant="primary" height={28} />
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#D89A06]" />
+            {isOnline ? 'Connected' : 'Offline'}
+          </span>
         </div>
 
-        <div className="p-4 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-white/80 space-y-2">
-          <div className="flex items-center gap-2 font-medium text-[#D89A06]">
-            <span className="w-2 h-2 rounded-full bg-[#D89A06] animate-pulse" />
-            Offline Mode Active
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#00004E] dark:text-[#D89A06]">
+            <WifiOff className="w-3.5 h-3.5" />
+            <span>No Network Connection</span>
           </div>
-          <p className="leading-relaxed">
-            Slide notes, recent lecture decks, and past question previews you previously opened remain available from your local browser cache.
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            This screen isn&apos;t cached locally yet
+          </h1>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Your previously opened dashboard workspace, slide notes, math solutions, and past papers remain stored locally in your browser.
           </p>
         </div>
 
-        <div className="space-y-3 pt-2">
+        <div className="space-y-2.5 pt-1">
           <Button
             onClick={handleRetry}
             disabled={isRetrying}
-            className="w-full bg-[#D89A06] hover:bg-[#c28a05] text-[#00004E] font-semibold h-11 rounded-xl gap-2 transition-all cursor-pointer"
+            className="w-full bg-[#00004E] hover:bg-[#00003E] dark:bg-[#D89A06] dark:hover:bg-[#c28a05] text-white dark:text-[#00004E] font-semibold h-10 rounded-lg gap-2 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${isRetrying ? 'animate-spin' : ''}`} />
             {isRetrying ? 'Checking connection...' : 'Retry Connection'}
           </Button>
 
-          <div className="grid grid-cols-2 gap-2 pt-1">
+          <div className="grid grid-cols-2 gap-2">
             <Link href="/dashboard" className="w-full">
-              <Button
-                variant="outline"
-                className="w-full border-white/10 bg-white/5 hover:bg-white/10 text-white h-10 rounded-xl text-xs gap-1.5"
-              >
+              <Button variant="outline" className="w-full h-9 rounded-lg text-xs gap-1.5 justify-start cursor-pointer">
                 <LayoutDashboard className="w-3.5 h-3.5 text-[#D89A06]" />
                 Dashboard
               </Button>
             </Link>
+            <Link href="/dashboard/courses" className="w-full">
+              <Button variant="outline" className="w-full h-9 rounded-lg text-xs gap-1.5 justify-start cursor-pointer">
+                <BookOpen className="w-3.5 h-3.5 text-[#D89A06]" />
+                Courses &amp; Slides
+              </Button>
+            </Link>
             <Link href="/dashboard/past-papers" className="w-full">
-              <Button
-                variant="outline"
-                className="w-full border-white/10 bg-white/5 hover:bg-white/10 text-white h-10 rounded-xl text-xs gap-1.5"
-              >
+              <Button variant="outline" className="w-full h-9 rounded-lg text-xs gap-1.5 justify-start cursor-pointer">
                 <FileText className="w-3.5 h-3.5 text-[#D89A06]" />
                 Past Papers
+              </Button>
+            </Link>
+            <Link href="/dashboard/calculator" className="w-full">
+              <Button variant="outline" className="w-full h-9 rounded-lg text-xs gap-1.5 justify-start cursor-pointer">
+                <Calculator className="w-3.5 h-3.5 text-[#D89A06]" />
+                Math &amp; Graph
               </Button>
             </Link>
           </div>
         </div>
 
-        <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-white/40">
-          <span>UniStudy AI Companion</span>
-          <span className="font-mono">{isOnline ? 'Online' : 'Disconnected'}</span>
+        <div className="pt-3 border-t border-border/60 flex items-center justify-between text-[11px] text-muted-foreground font-mono">
+          <span>UPSA Academic Workspace</span>
+          <span>Local-first storage active</span>
         </div>
       </div>
     </div>

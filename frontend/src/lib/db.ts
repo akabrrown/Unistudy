@@ -69,6 +69,15 @@ export interface CachedTimetable {
   cachedAt: number;
 }
 
+export interface CachedWorkspaceState {
+  storageKey: string;
+  userId: string;
+  scope: string;
+  state: any;
+  updatedAt: number;
+  dirty?: boolean;
+}
+
 /** Tracks per-user sync progress so we don't re-download every session. */
 export interface OfflineSyncMeta {
   userId: string;
@@ -134,6 +143,7 @@ export class UniStudyDB extends Dexie {
   offline_sync_meta!: Table<OfflineSyncMeta, string>;
   cached_calendar_events!: Table<CachedCalendarEvent, string>;
   cached_timetable!: Table<CachedTimetable, string>;
+  workspace_states!: Table<CachedWorkspaceState, string>;
 
   constructor() {
     super('UniStudyDB');
@@ -164,6 +174,10 @@ export class UniStudyDB extends Dexie {
     this.version(5).stores({
       cached_calendar_events: 'id, user_id, date, type, cachedAt',
       cached_timetable: 'userId, cachedAt',
+    });
+    // v6: user-scoped persistent math history, graph plots, and saved page filters
+    this.version(6).stores({
+      workspace_states: 'storageKey, userId, scope, updatedAt',
     });
   }
 }

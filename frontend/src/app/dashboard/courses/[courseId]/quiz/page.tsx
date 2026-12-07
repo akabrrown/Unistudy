@@ -79,7 +79,39 @@ export default function QuizPage() {
     if (lecIds.length > 0) {
       const { getQuizzes } = await import('@/app/actions/quizzes');
       const res = await getQuizzes(lecIds);
-      if (res.data) setQuizzes(res.data);
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        setQuizzes(res.data);
+        try {
+          localStorage.setItem(`unistudy_course_quizzes_${courseId}`, JSON.stringify(res.data));
+        } catch {}
+      } else {
+        // Fallback: direct Supabase read + offline localStorage cache
+        let loadedFromSupabase = false;
+        try {
+          const supabase = createClient();
+          const { data: directQs } = await supabase
+            .from('quiz_questions')
+            .select('*')
+            .in('lecture_id', lecIds);
+          if (Array.isArray(directQs) && directQs.length > 0) {
+            setQuizzes(directQs);
+            loadedFromSupabase = true;
+            try {
+              localStorage.setItem(`unistudy_course_quizzes_${courseId}`, JSON.stringify(directQs));
+            } catch {}
+          }
+        } catch {}
+
+        if (!loadedFromSupabase) {
+          try {
+            const cached = localStorage.getItem(`unistudy_course_quizzes_${courseId}`);
+            if (cached) {
+              const parsed = JSON.parse(cached);
+              if (Array.isArray(parsed)) setQuizzes(parsed);
+            }
+          } catch {}
+        }
+      }
     } else {
       setQuizzes([]);
     }
@@ -103,10 +135,22 @@ export default function QuizPage() {
   async function handleGenerate(lectureId: string) {
     setGeneratingFor(lectureId);
     const res = await generateQuiz(lectureId, 5);
-    if (res.error) {
-      toast.error(typeof res.error === 'string' ? res.error : 'Failed to generate quiz');
+    if (res.error || !res.count) {
+      toast.error(typeof res.error === 'string' ? res.error : 'Failed to generate quiz questions. Please retry.');
     } else {
-      toast.success('Generated 5 practice questions!');
+      if (Array.isArray(res.questions) && res.questions.length > 0) {
+        setQuizzes((prev) => {
+          const merged = [
+            ...prev.filter((q) => q.lecture_id !== lectureId),
+            ...res.questions,
+          ];
+          try {
+            localStorage.setItem(`unistudy_course_quizzes_${courseId}`, JSON.stringify(merged));
+          } catch {}
+          return merged;
+        });
+      }
+      toast.success(`Generated ${res.count} practice questions!`);
       await fetchData();
     }
     setGeneratingFor(null);

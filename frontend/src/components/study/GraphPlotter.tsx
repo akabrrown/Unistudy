@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo, useRef, type ComponentProps } from 'react'
+import React, { useState, useMemo, useRef, useEffect, type ComponentProps } from 'react'
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { compile, range } from 'mathjs'
@@ -31,6 +31,7 @@ import {
   Check,
   Edit3,
   BookOpen,
+  Clock,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -38,6 +39,7 @@ import {
   type GraphSpec,
 } from '../../../../shared/lib/graphSolver'
 import { extractMathFromImage } from '@/lib/mathStreamClient'
+import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState'
 import { cn } from '@/lib/utils'
 
 // Dynamic import of Plotly to avoid SSR issues
@@ -57,6 +59,50 @@ interface ExpressionEntry {
   expression: string
   visible: boolean
   color: string
+}
+
+interface RecentGraphEntry {
+  id: string
+  title: string
+  mode: 'solve' | 'quick'
+  problemText: string
+  expressions: ExpressionEntry[]
+  graphSpec: GraphSpec
+  timestamp: string
+  createdAt: number
+}
+
+interface MathGraphWorkspaceState extends Record<string, unknown> {
+  mode?: 'solve' | 'quick'
+  exprStr?: string
+  expressions?: ExpressionEntry[]
+  xMin?: number
+  xMax?: number
+  yMin?: number
+  yMax?: number
+  axisStep?: number
+  equalAspect?: boolean
+  problemText?: string
+  graphSpec?: GraphSpec
+  recentGraphs?: RecentGraphEntry[]
+}
+
+function mergeGraphHistory(
+  localList: RecentGraphEntry[] = [],
+  remoteList: RecentGraphEntry[] = []
+): RecentGraphEntry[] {
+  const seen = new Set<string>()
+  const combined = [...localList, ...remoteList].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+  const out: RecentGraphEntry[] = []
+  for (const item of combined) {
+    if (!item || !item.graphSpec || !item.title) continue
+    const sig = `${item.title.trim()}::${item.problemText?.trim() || ''}::${item.graphSpec.functions?.map((f) => f.expression).join(',') || ''}`
+    if (seen.has(sig)) continue
+    seen.add(sig)
+    out.push(item)
+    if (out.length >= 15) break
+  }
+  return out
 }
 
 const GRAPH_EXAM_PRESETS = [
@@ -256,6 +302,9 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
   const [error, setError] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const graphHydratedRef = useRef(false)
+  const [recentGraphs, setRecentGraphs] = useState<RecentGraphEntry[]>([])
+  const [showRecentGraphs, setShowRecentGraphs] = useState(false)
 
   const [graphSpec, setGraphSpec] = useState<GraphSpec>(() => ({
     title: 'y = sin(x) * x',
@@ -281,6 +330,111 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
     setEqualAspect(Boolean(spec.equalAspect))
   }
 
+  // Hydrate persisted graph studio state & history across refresh and login sessions
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<MathGraphWorkspaceState>({
+        scope: 'math_graph',
+        merge: (local, remote, localAt, remoteAt) => {
+          const primary = remoteAt >= localAt ? (remote || local || {}) : (local || remote || {})
+          return {
+            ...primary,
+            recentGraphs: mergeGraphHistory(local?.recentGraphs, remote?.recentGraphs),
+          }
+        },
+      })
+      if (!active) return
+      if (state) {
+        if (state.mode === 'solve' || state.mode === 'quick') setMode(state.mode)
+        if (typeof state.exprStr === 'string') setExprStr(state.exprStr)
+        if (Array.isArray(state.expressions) && state.expressions.length > 0) setExpressions(state.expressions)
+        if (typeof state.problemText === 'string') setProblemText(state.problemText)
+        if (state.graphSpec && typeof state.graphSpec === 'object' && state.graphSpec.xAxis) {
+          setGraphSpec(state.graphSpec)
+          syncBoundsFromSpec(state.graphSpec)
+        } else {
+          if (typeof state.xMin === 'number') setXMin(state.xMin)
+          if (typeof state.xMax === 'number') setXMax(state.xMax)
+          if (typeof state.yMin === 'number') setYMin(state.yMin)
+          if (typeof state.yMax === 'number') setYMax(state.yMax)
+          if (typeof state.axisStep === 'number') setAxisStep(state.axisStep)
+          if (typeof state.equalAspect === 'boolean') setEqualAspect(state.equalAspect)
+        }
+        if (Array.isArray(state.recentGraphs)) {
+          setRecentGraphs(state.recentGraphs)
+        }
+      }
+      graphHydratedRef.current = true
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Persist workspace changes (debounced)
+  useEffect(() => {
+    if (!graphHydratedRef.current || isSolving) return
+    void saveWorkspaceState<MathGraphWorkspaceState>(
+      'math_graph',
+      {
+        mode,
+        exprStr,
+        expressions,
+        xMin,
+        xMax,
+        yMin,
+        yMax,
+        axisStep,
+        equalAspect,
+        problemText,
+        graphSpec,
+        recentGraphs,
+      },
+      { debounceMs: 700 }
+    )
+  }, [mode, exprStr, expressions, xMin, xMax, yMin, yMax, axisStep, equalAspect, problemText, graphSpec, recentGraphs, isSolving])
+
+  const recordGraphHistory = (
+    spec: GraphSpec,
+    plotMode: 'solve' | 'quick',
+    textVal: string,
+    exprList: ExpressionEntry[]
+  ) => {
+    const entry: RecentGraphEntry = {
+      id: `${Date.now()}`,
+      title: spec.title || (textVal ? textVal.slice(0, 60) : 'Plotted Graph'),
+      mode: plotMode,
+      problemText: textVal,
+      expressions: exprList,
+      graphSpec: spec,
+      timestamp: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      createdAt: Date.now(),
+    }
+    setRecentGraphs((prev) => {
+      const nextRecent = mergeGraphHistory([entry], prev)
+      void saveWorkspaceState<MathGraphWorkspaceState>(
+        'math_graph',
+        {
+          mode: plotMode,
+          exprStr,
+          expressions: exprList,
+          xMin: spec.xAxis.min,
+          xMax: spec.xAxis.max,
+          yMin: spec.yAxis.min,
+          yMax: spec.yAxis.max,
+          axisStep: spec.xAxis.step,
+          equalAspect: Boolean(spec.equalAspect),
+          problemText: textVal,
+          graphSpec: spec,
+          recentGraphs: nextRecent,
+        },
+        { immediate: true }
+      )
+      return nextRecent
+    })
+  }
+
   const handleQuickPlot = () => {
     setError(null)
     if (!fullHeight) {
@@ -290,6 +444,7 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
         return
       }
       setGraphSpec(parsed)
+      recordGraphHistory(parsed, 'quick', exprStr, expressions)
       return
     }
 
@@ -325,7 +480,7 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
       }
     }
 
-    setGraphSpec({
+    const nextSpec: GraphSpec = {
       title: functionsList.map((f) => f.label).join(' | ') || 'Custom Plot',
       xAxis: { min: safeXMin, max: safeXMax, step: safeStep, label: 'x' },
       yAxis: { min: safeYMin, max: safeYMax, step: safeStep, label: 'y' },
@@ -334,7 +489,9 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
       shapes: shapesList,
       points: pointsList,
       solutionSteps: [],
-    })
+    }
+    setGraphSpec(nextSpec)
+    recordGraphHistory(nextSpec, 'quick', problemText, expressions)
   }
 
   const handleAddExpression = () => {
@@ -513,6 +670,7 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
       ) {
         setGraphSpec(localSpec)
         syncBoundsFromSpec(localSpec)
+        recordGraphHistory(localSpec, 'solve', queryText, expressions)
         setIsSolving(false)
         return
       }
@@ -542,11 +700,13 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
           (typeof data.extractedProblemText === 'string' && data.extractedProblemText.trim()) ||
           (typeof nextSpec.extractedProblemText === 'string' && nextSpec.extractedProblemText.trim()) ||
           ''
+        const finalProblemText = extractedFromServer && !queryText ? extractedFromServer : queryText
         if (extractedFromServer && !queryText) {
           setProblemText(extractedFromServer)
           setGraphTextViewMode('preview')
           if (imagePreview) setExtractedForImage(imagePreview)
         }
+        recordGraphHistory(nextSpec, 'solve', finalProblemText, expressions)
         return
       }
 
@@ -555,6 +715,7 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
         if (offline) {
           setGraphSpec(offline)
           syncBoundsFromSpec(offline)
+          recordGraphHistory(offline, 'solve', queryText, expressions)
           return
         }
       }
@@ -902,18 +1063,86 @@ export function GraphPlotter({ fullHeight = false }: { fullHeight?: boolean }) {
             </button>
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={handleResetBounds}
-            title="Reset graph bounds"
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5 mr-1" />
-            Reset
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {recentGraphs.length > 0 ? (
+              <Button
+                type="button"
+                variant={showRecentGraphs ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setShowRecentGraphs((v) => !v)}
+                className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground cursor-pointer tabular-nums"
+                title="View saved recent graphs"
+              >
+                <Clock className="w-3.5 h-3.5 text-[#D89A06]" />
+                Recent ({recentGraphs.length})
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleResetBounds}
+              title="Reset graph bounds"
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 mr-1" />
+              Reset
+            </Button>
+          </div>
         </div>
+
+        {showRecentGraphs && recentGraphs.length > 0 ? (
+          <div className="rounded-xl border border-border bg-muted/20 p-2.5 space-y-2 max-h-48 overflow-y-auto">
+            <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-muted-foreground px-1">
+              <span>Saved Recent Graphs</span>
+              <button
+                type="button"
+                onClick={() => setShowRecentGraphs(false)}
+                className="hover:text-foreground cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+            <ul className="divide-y divide-border/60">
+              {recentGraphs.map((item) => (
+                <li key={item.id} className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(item.mode)
+                      setProblemText(item.problemText || '')
+                      if (Array.isArray(item.expressions) && item.expressions.length > 0) {
+                        setExpressions(item.expressions)
+                      }
+                      setGraphSpec(item.graphSpec)
+                      syncBoundsFromSpec(item.graphSpec)
+                      setError(null)
+                      setShowRecentGraphs(false)
+                    }}
+                    className="flex-1 text-left min-w-0 group cursor-pointer"
+                  >
+                    <div className="text-xs font-medium text-foreground group-hover:text-primary truncate">
+                      {item.title}
+                    </div>
+                    <div className="text-[10px] font-mono text-muted-foreground">
+                      {item.mode === 'solve' ? 'Problem Plot' : 'Expressions'} · {item.timestamp}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecentGraphs((prev) => prev.filter((g) => g.id !== item.id))
+                    }}
+                    aria-label="Remove saved graph"
+                    className="p-1 text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {mode === 'solve' ? (
           <div className="flex flex-col gap-3 flex-1 min-h-0">

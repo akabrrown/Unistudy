@@ -54,6 +54,7 @@ import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api/client';
+import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState';
 import { UploadLectureDialog } from '@/components/courses/UploadLectureDialog';
 import { ExamFocusDialog } from '@/components/exam-focus/ExamFocusDialog';
 import { CollegiateLibraryIllustration } from '@/components/illustrations';
@@ -179,6 +180,40 @@ export default function CoursesPage() {
   const [semesterFilter, setSemesterFilter] = useState<string>('all');
   const [sortKey, setSortKey] = useState<SortKey>('alphabetical');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const coursesFiltersHydratedRef = React.useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<{
+        searchQuery?: string;
+        semesterFilter?: string;
+        sortKey?: SortKey;
+        viewMode?: 'grid' | 'list';
+      }>({ scope: 'courses_filters' });
+      if (!active) return;
+      if (state) {
+        if (typeof state.searchQuery === 'string') setSearchQuery(state.searchQuery);
+        if (typeof state.semesterFilter === 'string') setSemesterFilter(state.semesterFilter);
+        if (state.sortKey) setSortKey(state.sortKey);
+        if (state.viewMode === 'grid' || state.viewMode === 'list') setViewMode(state.viewMode);
+      }
+      coursesFiltersHydratedRef.current = true;
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!coursesFiltersHydratedRef.current) return;
+    void saveWorkspaceState('courses_filters', {
+      searchQuery,
+      semesterFilter,
+      sortKey,
+      viewMode,
+    });
+  }, [searchQuery, semesterFilter, sortKey, viewMode]);
 
   const supabase = createClient();
   const router = useRouter();

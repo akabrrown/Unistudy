@@ -8,6 +8,54 @@ import { supabaseAsUser, supabaseAdmin } from '../lib/supabase';
 const router = Router();
 router.use(authenticateUser);
 
+function parseQuizPayload(raw: unknown): any[] {
+  let value: unknown = raw;
+  if (typeof value === 'string') {
+    const cleaned = value
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```\s*$/i, '')
+      .trim();
+    try {
+      value = JSON.parse(cleaned);
+    } catch {
+      const arrMatch = cleaned.match(/\[[\s\S]*\]/);
+      if (arrMatch) {
+        try {
+          value = JSON.parse(arrMatch[0]);
+        } catch {
+          return [];
+        }
+      } else {
+        const objMatch = cleaned.match(/\{[\s\S]*\}/);
+        if (!objMatch) return [];
+        try {
+          value = JSON.parse(objMatch[0]);
+        } catch {
+          return [];
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if (Array.isArray(obj.questions)) return obj.questions;
+    if (Array.isArray(obj.quiz)) return obj.quiz;
+    if (Array.isArray(obj.items)) return obj.items;
+    if (Array.isArray(obj.data)) return obj.data;
+  }
+  return [];
+}
+
+function normalizeQuizType(rawType: unknown, options: unknown): 'mcq' | 'fill_in' | 'theory' {
+  const t = String(rawType || '').trim().toLowerCase();
+  if (t === 'fill_in' || t === 'fill-in' || t === 'fill_in_blank' || t === 'blank') return 'fill_in';
+  if (t === 'theory' || t === 'essay' || t === 'short_answer') return 'theory';
+  if (Array.isArray(options) && options.length >= 2) return 'mcq';
+  return t === 'mcq' ? 'mcq' : 'theory';
+}
+
 // Generate quiz using AI
 router.post('/generate', withAIQuota('quiz_generation'), async (req: Request, res: Response) => {
   const { lectureId, questionCount = 5, difficulty = 'medium' } = req.body;
@@ -16,10 +64,21 @@ router.post('/generate', withAIQuota('quiz_generation'), async (req: Request, re
     return res.status(400).json({ error: 'lectureId is required' });
   }
 
+  // Verify the requesting user owns this lecture via its parent course
+  const { data: lectureRow, error: lecErr } = await supabaseAdmin
+    .from('lectures')
+    .select('id, course_id, courses!inner(user_id)')
+    .eq('id', lectureId)
+    .maybeSingle();
+
+  if (lecErr || !lectureRow || (lectureRow as any).courses?.user_id !== req.user!.id) {
+    return res.status(404).json({ error: 'Lecture not found or access denied.' });
+  }
+
   // Fetch slides from DB for the given lecture — use raw_text for text-based generation
   const { data: slides, error: slidesErr } = await supabaseAdmin
     .from('slides')
-    .select('slide_number, raw_text, image_url')
+    .select('slide_number, raw_text, explanation, image_url')
     .eq('lecture_id', lectureId)
     .order('slide_number');
 
@@ -32,16 +91,19 @@ router.post('/generate', withAIQuota('quiz_generation'), async (req: Request, re
     return res.status(400).json({ error: 'No slides found for this lecture. Please upload slides first.' });
   }
 
-  // Build text content from slides for the AI prompt
+  // Build text content from slides (raw_text or explanation fallback)
   const slideTexts = slides
-    .filter((s: any) => s.raw_text && s.raw_text.trim().length > 0)
-    .map((s: any) => `[Slide ${s.slide_number}]\n${s.raw_text.trim()}`);
+    .map((s: any) => {
+      const content = (s.raw_text || s.explanation || '').trim();
+      return content ? `[Slide ${s.slide_number}]\n${content}` : '';
+    })
+    .filter(Boolean);
 
   if (slideTexts.length === 0) {
-    return res.status(400).json({ error: 'Slides have no text content. Cannot generate quiz without readable slide text.' });
+    return res.status(400).json({ error: 'Slides have no readable text content yet. Cannot generate quiz.' });
   }
 
-  const slidesPrompt = slideTexts.join('\n\n');
+  const slidesPrompt = slideTexts.join('\n\n').slice(0, 28000);
 
   const aiReq: AIRequest = {
     task: 'batch_text',
@@ -56,52 +118,97 @@ router.post('/generate', withAIQuota('quiz_generation'), async (req: Request, re
     const response = await routeRequest(aiReq);
     consumeUserQuota(aiReq.userId, aiReq.feature, req.body?.model_tier || req.headers?.['x-model-tier'] || 'default').catch(console.error);
     
-    let questionsData = response.result;
-    if (questionsData && typeof questionsData === 'object' && !Array.isArray(questionsData) && Array.isArray(questionsData.questions)) {
-      questionsData = questionsData.questions;
-    } else if (questionsData && typeof questionsData === 'object' && !Array.isArray(questionsData) && Array.isArray(questionsData.quiz)) {
-      questionsData = questionsData.quiz;
+    const questionsData = parseQuizPayload(response.result)
+      .filter((q: any) => q && typeof q.question === 'string' && q.question.trim().length > 0);
+
+    if (questionsData.length === 0) {
+      return res.status(502).json({ error: 'AI returned an invalid quiz format. Please retry.' });
     }
 
-    if (Array.isArray(questionsData)) {
-      const toInsert = questionsData.map((q: any) => ({
+    const toInsert = questionsData.map((q: any) => {
+      const normalizedOptions = Array.isArray(q.options)
+        ? q.options.map((opt: any, idx: number) =>
+            typeof opt === 'string'
+              ? { label: String.fromCharCode(65 + idx), text: opt }
+              : {
+                  label: String(opt?.label || String.fromCharCode(65 + idx)).toUpperCase(),
+                  text: String(opt?.text || ''),
+                }
+          )
+        : [];
+      const qType = normalizeQuizType(q.type, normalizedOptions);
+      return {
         lecture_id: lectureId,
-        question: q.question,
-        options: q.options || [],
-        correct_option: q.correct_option || '',
-        explanation: q.explanation || '',
+        question: String(q.question).trim(),
+        options: normalizedOptions,
+        correct_option: String(q.correct_option || '').trim(),
+        explanation: String(q.explanation || '').trim(),
         difficulty: difficulty === 'hard' ? 5 : difficulty === 'medium' ? 3 : 1,
-        type: q.type || 'mcq'
-      }));
-      
-      const { error: insertErr } = await supabaseAsUser(req.user!.jwt).from('quiz_questions').insert(toInsert);
-      if (insertErr) {
-        console.error('Failed to insert quiz questions:', insertErr);
-        if (insertErr.code === '23503') {
-          return res.status(400).json({ error: 'Cannot generate a quiz for a placeholder lecture. Please upload slides first.' });
-        }
-        return res.status(500).json({ error: 'Failed to save generated quiz questions to the database.' });
+        type: qType,
+      };
+    });
+
+    const { data: insertedRows, error: insertErr } = await supabaseAdmin
+      .from('quiz_questions')
+      .insert(toInsert)
+      .select('*');
+
+    if (insertErr || !insertedRows || insertedRows.length === 0) {
+      console.error('Failed to insert quiz questions:', insertErr);
+      if (insertErr?.code === '23503') {
+        return res.status(400).json({ error: 'Cannot generate a quiz for a placeholder lecture. Please upload slides first.' });
       }
+      return res.status(500).json({ error: 'Failed to save generated quiz questions to the database.' });
     }
-    
-    res.json(questionsData);
+
+    return res.json({
+      success: true,
+      count: insertedRows.length,
+      questions: insertedRows,
+    });
   } catch (err: any) {
-    res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
   }
 });
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const supabase = supabaseAsUser(req.user!.jwt);
     const lectureIdsParam = req.query.lectureIds as string;
     if (!lectureIdsParam) {
       return res.status(400).json({ error: 'lectureIds is required' });
     }
-    const lectureIds = lectureIdsParam.split(',');
-    
-    const { data, error } = await supabase.from('quiz_questions').select('*').in('lecture_id', lectureIds);
+    const lectureIds = lectureIdsParam
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
+
+    if (lectureIds.length === 0) {
+      return res.json({ data: [] });
+    }
+
+    // Verify ownership across the requested lecture IDs
+    const { data: ownedLectures, error: lecErr } = await supabaseAdmin
+      .from('lectures')
+      .select('id, courses!inner(user_id)')
+      .in('id', lectureIds);
+
+    if (lecErr) throw lecErr;
+    const ownedIds = (ownedLectures || [])
+      .filter((l: any) => l.courses?.user_id === req.user!.id)
+      .map((l: any) => l.id);
+
+    if (ownedIds.length === 0) {
+      return res.json({ data: [] });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('quiz_questions')
+      .select('*')
+      .in('lecture_id', ownedIds);
+
     if (error) throw error;
-    res.json({ data });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ data: data || [] });
   } catch (err: any) {
     res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
   }

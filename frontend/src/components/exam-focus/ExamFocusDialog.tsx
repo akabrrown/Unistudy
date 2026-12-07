@@ -456,9 +456,16 @@ export function ExamFocusDialog({
           matchedSlidesFallback: areaSlides,
         }),
       });
-      const updatedGroups: GeneratedPracticeGroup[] = Array.isArray(res?.generated_questions)
+      const updatedGroups: GeneratedPracticeGroup[] = Array.isArray(res?.generated_questions) && res.generated_questions.length > 0
         ? res.generated_questions
-        : [];
+        : Array.isArray(res?.questions) && res.questions.length > 0
+          ? [
+              ...(activePack.generated_questions || []).filter(
+                (g) => g.area.trim().toLowerCase() !== area.trim().toLowerCase()
+              ),
+              { area, questions: res.questions, created_at: new Date().toISOString() },
+            ]
+          : [];
       const nextPacks = packs.map((p) =>
         p.id === activePack.id ? { ...p, generated_questions: updatedGroups } : p
       );
@@ -826,7 +833,7 @@ export function ExamFocusDialog({
                       </div>
                     </div>
                     <Link
-                      href={`/dashboard/exam-areas?courseId=${selectedCourseId}&packId=${activePack.id}`}
+                      href={`/dashboard/exam-areas?courseId=${selectedCourseId}&packId=${activePack.id}${(activePack.generated_questions?.length || 0) > 0 && activeTab === 'questions' ? '&tab=drills' : ''}`}
                       onClick={() => onOpenChange(false)}
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#00004E] text-white hover:bg-[#00004E]/90 border border-[#D89A06]/50 shadow-xs shrink-0 cursor-pointer"
                     >
@@ -889,7 +896,16 @@ export function ExamFocusDialog({
                       [
                         { id: 'areas', label: `By Exam Area (${activePack.areas.length})` },
                         { id: 'slides', label: `Matched Slides (${activePack.matched_slides.length})` },
-                        { id: 'questions', label: `Questions & Drills (${activePack.matched_questions.length})` },
+                        {
+                          id: 'questions',
+                          label: `Questions & Drills (${
+                            activePack.matched_questions.length +
+                            (activePack.generated_questions || []).reduce(
+                              (sum, g) => sum + (g.questions?.length || 0),
+                              0
+                            )
+                          })`,
+                        },
                       ] as const
                     ).map((t) => (
                       <button

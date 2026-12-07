@@ -576,7 +576,7 @@ router.get('/:courseId', async (req, res) => {
         }
         const packs = Array.isArray(data) ? data : [];
         coursePacksCache.set(cacheKey, packs);
-        res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
+        res.setHeader('Cache-Control', 'no-store');
         return res.json(packs);
     }
     catch (err) {
@@ -588,7 +588,7 @@ router.get('/:courseId', async (req, res) => {
  * POST /api/exam-focus/:packId/generate-practice
  * Generates targeted MCQ + Theory practice questions grounded in an area's matched slides.
  */
-router.post('/:packId/generate-practice', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 10, maxConcurrent: 2 }), async (req, res) => {
+router.post('/:packId/generate-practice', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 30, maxConcurrent: 5 }), async (req, res) => {
     try {
         const parsedBody = examFocus_1.ExamFocusPracticeGenerateInputSchema.safeParse(req.body);
         if (!parsedBody.success) {
@@ -656,8 +656,9 @@ router.post('/:packId/generate-practice', (0, expensiveGuard_1.protectExpensiveE
                 created_at: new Date().toISOString(),
             },
         ];
+        let savedToDb = false;
         if (isPersisted && pack?.id) {
-            await supabase_1.supabaseAdmin
+            const { error: updErr } = await supabase_1.supabaseAdmin
                 .from('exam_focus_packs')
                 .update({
                 generated_questions: updatedGenerated,
@@ -665,6 +666,12 @@ router.post('/:packId/generate-practice', (0, expensiveGuard_1.protectExpensiveE
             })
                 .eq('id', pack.id)
                 .eq('user_id', userId);
+            if (updErr) {
+                console.error('[ExamFocus] Failed to persist generated_questions:', updErr);
+            }
+            else {
+                savedToDb = true;
+            }
             coursePacksCache.delete(`${userId}:${course.id}`);
         }
         else if (pack) {
@@ -675,6 +682,7 @@ router.post('/:packId/generate-practice', (0, expensiveGuard_1.protectExpensiveE
             area,
             questions: practiceQuestions,
             generated_questions: updatedGenerated,
+            persisted: savedToDb,
         });
     }
     catch (err) {

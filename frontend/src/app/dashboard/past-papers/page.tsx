@@ -44,6 +44,7 @@ import { toast } from 'sonner';
 import { normalizePastPaperTitle, resolveDisplayCourseCode } from '@/lib/past-papers/titleNormalizer';
 import { getCachedPastPapers, saveCachedPastPapers } from '@/lib/offlineSync';
 import { deletePastPapers } from '@/app/actions/pastPapers';
+import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState';
 
 interface CourseItem {
   id: string;
@@ -152,6 +153,48 @@ export default function PastPapersDashboard() {
   const [yearFilter, setYearFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<AttemptStatusFilter>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const filtersHydratedRef = React.useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<{
+        searchQuery?: string;
+        selectedCourseFilter?: string | null;
+        examTypeFilter?: ExamTypeFilter;
+        yearFilter?: string;
+        statusFilter?: AttemptStatusFilter;
+        viewMode?: 'grid' | 'list';
+      }>({ scope: 'past_papers_filters' });
+      if (!active) return;
+      if (state) {
+        if (typeof state.searchQuery === 'string') setSearchQuery(state.searchQuery);
+        if (state.selectedCourseFilter === null || typeof state.selectedCourseFilter === 'string') {
+          setSelectedCourseFilter(state.selectedCourseFilter ?? null);
+        }
+        if (state.examTypeFilter) setExamTypeFilter(state.examTypeFilter);
+        if (typeof state.yearFilter === 'string') setYearFilter(state.yearFilter);
+        if (state.statusFilter) setStatusFilter(state.statusFilter);
+        if (state.viewMode === 'grid' || state.viewMode === 'list') setViewMode(state.viewMode);
+      }
+      filtersHydratedRef.current = true;
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!filtersHydratedRef.current) return;
+    void saveWorkspaceState('past_papers_filters', {
+      searchQuery,
+      selectedCourseFilter,
+      examTypeFilter,
+      yearFilter,
+      statusFilter,
+      viewMode,
+    });
+  }, [searchQuery, selectedCourseFilter, examTypeFilter, yearFilter, statusFilter, viewMode]);
 
   const supabase = createClient();
   const router = useRouter();

@@ -28,7 +28,17 @@ export async function generateQuiz(lectureId: string, questionCount: number = 5)
       return { error: data.error || 'Failed to generate quiz' }
     }
 
-    return { success: true, count: Array.isArray(data) ? data.length : data?.count || 0 }
+    const questions = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.questions)
+        ? data.questions
+        : []
+    const count = typeof data?.count === 'number' ? data.count : questions.length
+    if (count === 0) {
+      return { error: 'No quiz questions were saved. Please retry generation.' }
+    }
+
+    return { success: true, count, questions }
   } catch (err: any) {
     console.error('generateQuiz exception:', err)
     return { error: 'An unexpected error occurred: ' + err.message }

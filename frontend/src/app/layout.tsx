@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { SettingsProvider } from "@/contexts/SettingsContext";
 import { PwaManager } from "@/components/pwa/PwaManager";
+import { AppSplashScreen } from "@/components/layout/AppSplashScreen";
 import { Toaster } from 'sonner';
 import "./globals.css";
 
@@ -99,6 +100,7 @@ export default function RootLayout({
       <body suppressHydrationWarning className="min-h-full flex flex-col">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
           <SettingsProvider>
+            <AppSplashScreen />
             {children}
             <PwaManager />
             <Toaster position="bottom-right" richColors />

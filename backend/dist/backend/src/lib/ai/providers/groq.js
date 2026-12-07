@@ -98,6 +98,40 @@ async function handleGroqRequest(req) {
         }));
         return result.choices?.[0]?.message?.content || '{"flashcards": []}';
     }
+    if (req.feature === 'quiz_generation') {
+        const questionCount = req.payload.questionCount || 5;
+        const difficulty = req.payload.difficulty || 'medium';
+        const quizPrompt = `Generate exactly ${questionCount} questions at a ${difficulty} difficulty level grounded ONLY in the lecture content below.
+Generate a MIX of question types: "mcq", "fill_in", and "theory".
+Return ONLY a valid JSON object with a single root key "questions" containing an array of objects:
+{
+  "questions": [
+    {
+      "question": "string",
+      "type": "mcq" | "fill_in" | "theory",
+      "options": [{ "text": "string", "label": "A" }] | null,
+      "correct_option": "string",
+      "explanation": "string"
+    }
+  ]
+}
+For "mcq", include 4 options labeled A, B, C, D and set "correct_option" to the matching letter label.
+For "fill_in", set "options" to null and "correct_option" to the exact expected word or phrase.
+For "theory", set "options" to null and "correct_option" to a concise model answer.
+
+Lecture content:
+${req.payload.prompt || ''}`;
+        const result = await createCompletionWithModels(groq, aiModels_1.GROQ_SMART_MODELS, (model) => ({
+            messages: [
+                { role: 'system', content: 'You are an expert university examiner. Output strictly valid JSON.' },
+                { role: 'user', content: quizPrompt },
+            ],
+            model,
+            temperature: 0.3,
+            response_format: { type: 'json_object' },
+        }));
+        return result.choices?.[0]?.message?.content || '{"questions": []}';
+    }
     // Fallback
     const result = await createCompletionWithModels(groq, models, (model) => ({
         messages: [{ role: 'user', content: req.payload.prompt || 'Hello' }],

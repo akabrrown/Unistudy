@@ -692,7 +692,7 @@ router.get('/:courseId', async (req: Request, res: Response) => {
 
     const packs = Array.isArray(data) ? data : [];
     coursePacksCache.set(cacheKey, packs);
-    res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
+    res.setHeader('Cache-Control', 'no-store');
     return res.json(packs);
   } catch (err: any) {
     console.error('[ExamFocus] List packs error:', err);
@@ -706,7 +706,7 @@ router.get('/:courseId', async (req: Request, res: Response) => {
  */
 router.post(
   '/:packId/generate-practice',
-  protectExpensiveEndpoint({ maxPerMinute: 10, maxConcurrent: 2 }),
+  protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 5 }),
   async (req: Request, res: Response) => {
     try {
       const parsedBody = ExamFocusPracticeGenerateInputSchema.safeParse(req.body);
@@ -795,8 +795,9 @@ router.post(
         },
       ];
 
+      let savedToDb = false;
       if (isPersisted && pack?.id) {
-        await supabaseAdmin
+        const { error: updErr } = await supabaseAdmin
           .from('exam_focus_packs')
           .update({
             generated_questions: updatedGenerated,
@@ -804,6 +805,11 @@ router.post(
           })
           .eq('id', pack.id)
           .eq('user_id', userId);
+        if (updErr) {
+          console.error('[ExamFocus] Failed to persist generated_questions:', updErr);
+        } else {
+          savedToDb = true;
+        }
         coursePacksCache.delete(`${userId}:${course.id}`);
       } else if (pack) {
         pack.generated_questions = updatedGenerated;
@@ -814,6 +820,7 @@ router.post(
         area,
         questions: practiceQuestions,
         generated_questions: updatedGenerated,
+        persisted: savedToDb,
       });
     } catch (err: any) {
       console.error('[ExamFocus] Practice question generation error:', err);

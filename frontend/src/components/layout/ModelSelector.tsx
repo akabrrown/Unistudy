@@ -84,7 +84,9 @@ export function ModelSelector({ isCollapsed = false }: ModelSelectorProps) {
     <div className="w-full px-0.5">
       <Select value={selectedTier} onValueChange={(val) => { if (val) setTier(val); }}>
         <SelectTrigger className="w-full h-8 text-xs bg-muted/30 border-border/60 hover:bg-muted/60 transition-colors text-muted-foreground hover:text-foreground cursor-pointer">
-          <SelectValue placeholder="Balanced Model" />
+          <SelectValue placeholder="Balanced Model">
+            {(val: string) => getTierLabel(val || selectedTier)}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="fast">

@@ -48,6 +48,7 @@ __pycache__/
 converter/temp/
 
 # local logs and debug
+debug.log
 *upload_debug.txt
 *upload_error.txt
 *quota_error.txt

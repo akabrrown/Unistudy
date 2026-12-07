@@ -39,6 +39,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { apiFetch } from '@/lib/api/client';
 import { getSlideThumbnailUrl } from '@/lib/images';
 import { resolveCourseColor } from '@/lib/constants/courses';
+import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { ExamFocusDialog } from '@/components/exam-focus/ExamFocusDialog';
@@ -152,6 +153,44 @@ export default function ExamAreasPage() {
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
+  const examFiltersHydratedRef = React.useRef(false);
+
+  // Hydrate saved Exam Areas filters & active selection across refresh and login sessions
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<{
+        selectedCourseId?: string;
+        activePackId?: string;
+        activeTab?: 'summary' | 'slides' | 'questions' | 'drills';
+        searchFilter?: string;
+        statusFilter?: 'all' | MasteryStatus;
+      }>({ scope: 'exam_areas_filters' });
+      if (!active) return;
+      if (state) {
+        if (!courseIdParam && state.selectedCourseId) setSelectedCourseId(state.selectedCourseId);
+        if (!packIdParam && state.activePackId) setActivePackId(state.activePackId);
+        if (!tabParam && state.activeTab) setActiveTab(state.activeTab);
+        if (typeof state.searchFilter === 'string') setSearchFilter(state.searchFilter);
+        if (state.statusFilter) setStatusFilter(state.statusFilter);
+      }
+      examFiltersHydratedRef.current = true;
+    })();
+    return () => {
+      active = false;
+    };
+  }, [courseIdParam, packIdParam, tabParam]);
+
+  useEffect(() => {
+    if (!examFiltersHydratedRef.current) return;
+    void saveWorkspaceState('exam_areas_filters', {
+      selectedCourseId,
+      activePackId,
+      activeTab,
+      searchFilter,
+      statusFilter,
+    });
+  }, [selectedCourseId, activePackId, activeTab, searchFilter, statusFilter]);
 
   // Network offline detector
   useEffect(() => {
@@ -257,19 +296,40 @@ export default function ExamAreasPage() {
     [courses, selectedCourseId]
   );
 
-  // Load mastery checklist from localStorage
+  // Load mastery checklist from localStorage + user cloud workspace state
   useEffect(() => {
     if (!activePack) return;
+    let localMap: Record<string, MasteryStatus> = {};
     try {
       const raw = localStorage.getItem(`${MASTERY_STORAGE_PREFIX}${activePack.id}`);
       if (raw) {
-        setMasteryMap(JSON.parse(raw));
+        localMap = JSON.parse(raw);
+        setMasteryMap(localMap);
       } else {
         setMasteryMap({});
       }
     } catch {
       setMasteryMap({});
     }
+
+    let mounted = true;
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<{ packs?: Record<string, Record<string, MasteryStatus>> }>({
+        scope: 'exam_areas_mastery',
+      });
+      if (!mounted || !state?.packs) return;
+      const remotePackMap = state.packs[activePack.id];
+      if (remotePackMap && Object.keys(remotePackMap).length > 0) {
+        const merged = { ...remotePackMap, ...localMap };
+        setMasteryMap(merged);
+        try {
+          localStorage.setItem(`${MASTERY_STORAGE_PREFIX}${activePack.id}`, JSON.stringify(merged));
+        } catch {}
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
   }, [activePack]);
 
   const setAreaStatus = (area: string, status: MasteryStatus) => {
@@ -279,6 +339,13 @@ export default function ExamAreasPage() {
       try {
         localStorage.setItem(`${MASTERY_STORAGE_PREFIX}${activePack.id}`, JSON.stringify(next));
       } catch {}
+      void (async () => {
+        const { state } = await hydrateWorkspaceState<{ packs?: Record<string, Record<string, MasteryStatus>> }>({
+          scope: 'exam_areas_mastery',
+        });
+        const allPacks = { ...(state?.packs || {}), [activePack.id]: next };
+        await saveWorkspaceState('exam_areas_mastery', { packs: allPacks }, { immediate: true });
+      })();
       return next;
     });
   };
@@ -370,9 +437,16 @@ export default function ExamAreasPage() {
           matchedSlidesFallback: areaSlides,
         }),
       });
-      const updatedGroups: GeneratedPracticeGroup[] = Array.isArray(res?.generated_questions)
+      const updatedGroups: GeneratedPracticeGroup[] = Array.isArray(res?.generated_questions) && res.generated_questions.length > 0
         ? res.generated_questions
-        : [];
+        : Array.isArray(res?.questions) && res.questions.length > 0
+          ? [
+              ...(activePack.generated_questions || []).filter(
+                (g) => g.area.trim().toLowerCase() !== area.trim().toLowerCase()
+              ),
+              { area, questions: res.questions, created_at: new Date().toISOString() },
+            ]
+          : [];
       const nextPacks = packs.map((p) =>
         p.id === activePack.id ? { ...p, generated_questions: updatedGroups } : p
       );
@@ -877,9 +951,15 @@ export default function ExamAreasPage() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleGeneratePractice(area)}
-                              disabled={generatingPracticeArea === area || isOffline}
-                              className="h-8 text-xs gap-1 border-border hover:bg-muted"
+                              onClick={() => {
+                                if (hasDrills) {
+                                  setActiveTab('drills');
+                                } else {
+                                  void handleGeneratePractice(area);
+                                }
+                              }}
+                              disabled={generatingPracticeArea === area || (isOffline && !hasDrills)}
+                              className="h-8 text-xs gap-1 border-border hover:bg-muted cursor-pointer"
                             >
                               {generatingPracticeArea === area ? (
                                 <Loader2 size={12} className="animate-spin text-primary" />

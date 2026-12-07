@@ -38,6 +38,7 @@ import { extractMathFromImage, solveMathProblemStream } from '@/lib/mathStreamCl
 import { GraphPlotter } from '@/components/study/GraphPlotter'
 import { FormulaLibrary } from '@/components/study/FormulaLibrary'
 import { ConstantsPanel } from '@/components/study/ConstantsPanel'
+import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState'
 import { cn } from '@/lib/utils'
 
 const MATH_SUBJECTS = [
@@ -144,9 +145,46 @@ interface SolvedHistoryEntry {
   level: string
   result: string
   timestamp: string
+  createdAt?: number
 }
 
 type CalculatorTab = 'solver' | 'graph' | 'evaluator' | 'formulas' | 'constants'
+
+interface MathSolverWorkspaceState extends Record<string, unknown> {
+  problem?: string
+  subject?: string
+  level?: string
+  result?: string
+  drawerTab?: 'examples' | 'history'
+  history?: SolvedHistoryEntry[]
+}
+
+interface MathEvaluatorWorkspaceState extends Record<string, unknown> {
+  evalExpr?: string
+  evalAction?: 'evaluate' | 'simplify' | 'derivative'
+  evalResult?: { expr: string; result: string; latex?: string; source: string } | null
+  evalHistory?: { expr: string; result: string; action: string }[]
+}
+
+function mergeSolverHistory(
+  localList: SolvedHistoryEntry[] = [],
+  remoteList: SolvedHistoryEntry[] = []
+): SolvedHistoryEntry[] {
+  const seen = new Set<string>()
+  const combined = [...localList, ...remoteList].sort(
+    (a, b) => (b.createdAt || Number(b.id) || 0) - (a.createdAt || Number(a.id) || 0)
+  )
+  const deduped: SolvedHistoryEntry[] = []
+  for (const item of combined) {
+    if (!item || !item.problem || !item.result) continue
+    const sig = `${item.problem.trim()}::${item.result.slice(0, 120)}`
+    if (seen.has(sig)) continue
+    seen.add(sig)
+    deduped.push(item)
+    if (deduped.length >= 25) break
+  }
+  return deduped
+}
 
 export default function CalculatorPage() {
   const searchParams = useSearchParams()
@@ -176,33 +214,79 @@ export default function CalculatorPage() {
     { expr: 'simplify("2*x + 3*x + 4*y - y")', result: '5 * x + 3 * y', action: 'simplify' },
     { expr: 'det([[1, 2], [3, 4]])', result: '-2', action: 'evaluate' },
   ])
+  const evalHydratedRef = useRef(false)
+  const solverHydratedRef = useRef(false)
 
-  // Hydrate evalHistory from localStorage on client mount
+  // Hydrate evalHistory from user-scoped local + cloud workspace store
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    try {
-      const stored = localStorage.getItem('unistudy_eval_history')
-      if (stored) {
-        const parsed = JSON.parse(stored)
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setEvalHistory(parsed)
+    let active = true
+    void (async () => {
+      let legacyHistory: { expr: string; result: string; action: string }[] = []
+      try {
+        const stored = localStorage.getItem('unistudy_eval_history')
+        if (stored) {
+          const parsed = JSON.parse(stored)
+          if (Array.isArray(parsed) && parsed.length > 0) legacyHistory = parsed
         }
+      } catch {}
+
+      const { state } = await hydrateWorkspaceState<MathEvaluatorWorkspaceState>({
+        scope: 'math_evaluator',
+        merge: (local, remote, localAt, remoteAt) => {
+          const base = remoteAt >= localAt ? (remote || local || {}) : (local || remote || {})
+          const mergedHist = [
+            ...((local?.evalHistory || []) as { expr: string; result: string; action: string }[]),
+            ...((remote?.evalHistory || []) as { expr: string; result: string; action: string }[]),
+          ].filter(
+            (item, idx, arr) => item?.expr && arr.findIndex((x) => x.expr === item.expr) === idx
+          ).slice(0, 15)
+          return { ...base, evalHistory: mergedHist }
+        },
+      })
+
+      if (!active) return
+      if (state) {
+        if (typeof state.evalExpr === 'string' && state.evalExpr) setEvalExpr(state.evalExpr)
+        if (state.evalAction) setEvalAction(state.evalAction)
+        if (state.evalResult) setEvalResult(state.evalResult)
+        if (Array.isArray(state.evalHistory) && state.evalHistory.length > 0) {
+          setEvalHistory(state.evalHistory)
+        } else if (legacyHistory.length > 0) {
+          setEvalHistory(legacyHistory)
+        }
+      } else if (legacyHistory.length > 0) {
+        setEvalHistory(legacyHistory)
       }
-    } catch {
-      // Storage unavailable
+      evalHydratedRef.current = true
+    })()
+    return () => {
+      active = false
     }
   }, [])
 
-  // Persist evalHistory updates to localStorage
-  const saveEvalHistory = (next: { expr: string; result: string; action: string }[]) => {
+  // Persist evalHistory & expression updates to user-scoped local + cloud workspace store
+  const saveEvalHistory = (
+    next: { expr: string; result: string; action: string }[],
+    nextResult?: { expr: string; result: string; latex?: string; source: string } | null,
+    nextExpr?: string,
+    nextAction?: 'evaluate' | 'simplify' | 'derivative'
+  ) => {
     setEvalHistory(next)
     if (typeof window !== 'undefined') {
       try {
         localStorage.setItem('unistudy_eval_history', JSON.stringify(next))
-      } catch {
-        // Storage unavailable
-      }
+      } catch {}
     }
+    void saveWorkspaceState<MathEvaluatorWorkspaceState>(
+      'math_evaluator',
+      {
+        evalExpr: nextExpr ?? evalExpr,
+        evalAction: nextAction ?? evalAction,
+        evalResult: nextResult !== undefined ? nextResult : evalResult,
+        evalHistory: next,
+      },
+      { immediate: true }
+    )
   }
 
   const handleRunMathJSEval = async (overrideExpr?: string, overrideAction?: 'evaluate' | 'simplify' | 'derivative') => {
@@ -224,17 +308,18 @@ export default function CalculatorPage() {
       })
       const data = await res.json()
       if (data.success && data.result) {
-        setEvalResult({
+        const nextResult = {
           expr: exprToRun,
           result: data.result,
           latex: data.latex,
           source: data.source || 'MathJS API',
-        })
+        }
+        setEvalResult(nextResult)
         const nextHist = [
           { expr: exprToRun, result: data.result, action: actionToRun },
-          ...evalHistory.filter((p) => p.expr !== exprToRun).slice(0, 9),
+          ...evalHistory.filter((p) => p.expr !== exprToRun).slice(0, 14),
         ]
-        saveEvalHistory(nextHist)
+        saveEvalHistory(nextHist, nextResult, exprToRun, actionToRun)
       } else {
         setEvalError(data.error || 'Failed to evaluate expression')
       }
@@ -264,6 +349,66 @@ export default function CalculatorPage() {
   const endRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Hydrate Math Solver history & active problem/result across refresh and login sessions
+  useEffect(() => {
+    let active = true
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<MathSolverWorkspaceState>({
+        scope: 'math_solver',
+        merge: (local, remote, localAt, remoteAt) => {
+          const primary = remoteAt >= localAt ? (remote || local || {}) : (local || remote || {})
+          return {
+            ...primary,
+            history: mergeSolverHistory(local?.history, remote?.history),
+          }
+        },
+      })
+      if (!active) return
+      if (state) {
+        if (Array.isArray(state.history) && state.history.length > 0) {
+          setHistory(state.history)
+        }
+        if (typeof state.problem === 'string' && state.problem && !problem) {
+          setProblem(state.problem)
+        }
+        if (typeof state.subject === 'string' && state.subject) {
+          setSubject(state.subject)
+        }
+        if (typeof state.level === 'string' && state.level) {
+          setLevel(state.level)
+        }
+        if (typeof state.result === 'string' && state.result && !result) {
+          setResult(state.result)
+        }
+        if (state.drawerTab === 'history' || state.drawerTab === 'examples') {
+          setDrawerTab(state.drawerTab)
+        }
+      }
+      solverHydratedRef.current = true
+    })()
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Persist Math Solver state (debounced) whenever problem/subject/level/drawerTab/result/history updates
+  useEffect(() => {
+    if (!solverHydratedRef.current || isComputing) return
+    void saveWorkspaceState<MathSolverWorkspaceState>(
+      'math_solver',
+      {
+        problem,
+        subject,
+        level,
+        result,
+        drawerTab,
+        history,
+      },
+      { debounceMs: 700 }
+    )
+  }, [problem, subject, level, result, drawerTab, history, isComputing])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -449,17 +594,31 @@ export default function CalculatorPage() {
       })
 
       if (finalOutput && finalOutput.trim()) {
-        setHistory((prev) => [
-          {
-            id: `${Date.now()}`,
-            problem: activeProblem || 'Image Question',
-            subject,
-            level,
-            result: finalOutput,
-            timestamp: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-          },
-          ...prev.slice(0, 5),
-        ])
+        const entry: SolvedHistoryEntry = {
+          id: `${Date.now()}`,
+          problem: activeProblem || 'Image Question',
+          subject,
+          level,
+          result: finalOutput,
+          timestamp: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+          createdAt: Date.now(),
+        }
+        setHistory((prev) => {
+          const nextHistory = mergeSolverHistory([entry], prev)
+          void saveWorkspaceState<MathSolverWorkspaceState>(
+            'math_solver',
+            {
+              problem: activeProblem || 'Image Question',
+              subject,
+              level,
+              result: finalOutput,
+              drawerTab,
+              history: nextHistory,
+            },
+            { immediate: true }
+          )
+          return nextHistory
+        })
       }
     } catch (err: unknown) {
       console.error(err)
@@ -1168,7 +1327,7 @@ export default function CalculatorPage() {
               ) : (
                 <ul className="divide-y divide-border/60">
                   {history.map((entry) => (
-                    <li key={entry.id} className="py-2 first:pt-0 last:pb-0">
+                    <li key={entry.id} className="py-2 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -1178,7 +1337,7 @@ export default function CalculatorPage() {
                           setResult(entry.result)
                           setError(null)
                         }}
-                        className="w-full text-left flex items-center justify-between gap-2 group cursor-pointer"
+                        className="flex-1 min-w-0 text-left flex items-center justify-between gap-2 group cursor-pointer"
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-medium text-foreground group-hover:text-primary truncate">
@@ -1191,6 +1350,24 @@ export default function CalculatorPage() {
                         <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
                           {entry.timestamp}
                         </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistory((prev) => {
+                            const next = prev.filter((item) => item.id !== entry.id)
+                            void saveWorkspaceState<MathSolverWorkspaceState>(
+                              'math_solver',
+                              { problem, subject, level, result, drawerTab, history: next },
+                              { immediate: true }
+                            )
+                            return next
+                          })
+                        }}
+                        aria-label="Remove solved problem from history"
+                        className="p-1 text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </li>
                   ))}

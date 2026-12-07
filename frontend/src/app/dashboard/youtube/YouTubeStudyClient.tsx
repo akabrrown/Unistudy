@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { hydrateWorkspaceState, saveWorkspaceState } from '@/lib/workspaceState';
 import {
   Search,
   PlaySquare,
@@ -131,6 +132,54 @@ export function YouTubeStudyClient({
       return [];
     }
   });
+  const ytHydratedRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { state } = await hydrateWorkspaceState<{
+        searchQuery?: string;
+        academicMode?: SearchAcademicMode;
+        durationFilter?: SearchDuration;
+        sortOrder?: SearchOrder;
+        recentSearches?: string[];
+        lastResults?: YouTubeResult[];
+        activeQueryLabel?: string;
+      }>({ scope: 'youtube_filters' });
+      if (!active) return;
+      if (state) {
+        if (typeof state.searchQuery === 'string') setSearchQuery(state.searchQuery);
+        if (state.academicMode) setAcademicMode(state.academicMode);
+        if (state.durationFilter) setDurationFilter(state.durationFilter);
+        if (state.sortOrder) setSortOrder(state.sortOrder);
+        if (Array.isArray(state.recentSearches) && state.recentSearches.length > 0) {
+          setRecentSearches(state.recentSearches);
+        }
+        if (Array.isArray(state.lastResults) && state.lastResults.length > 0) {
+          setSearchResults(state.lastResults.slice(0, 12));
+          setHasSearched(true);
+          if (state.activeQueryLabel) setActiveQueryLabel(state.activeQueryLabel);
+        }
+      }
+      ytHydratedRef.current = true;
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ytHydratedRef.current) return;
+    void saveWorkspaceState('youtube_filters', {
+      searchQuery,
+      academicMode,
+      durationFilter,
+      sortOrder,
+      recentSearches,
+      lastResults: searchResults.slice(0, 12),
+      activeQueryLabel,
+    });
+  }, [searchQuery, academicMode, durationFilter, sortOrder, recentSearches, searchResults, activeQueryLabel]);
 
   const saveRecentSearch = (query: string) => {
     const clean = query.trim();

@@ -4,6 +4,11 @@ import { OPENROUTER_CANDIDATE_MODELS } from '../../../../../shared/constants/aiM
 export async function handleOpenRouterRequest(req: AIRequest) {
   if (!process.env.OPENROUTER_API_KEY) throw new Error("OPENROUTER_API_KEY is not set")
 
+  const userContent = req.feature === 'quiz_generation'
+    ? `Generate exactly ${req.payload.questionCount || 5} questions at a ${req.payload.difficulty || 'medium'} difficulty level grounded ONLY in the lecture content below.
+Return ONLY valid JSON: { "questions": [{ "question": string, "type": "mcq" | "fill_in" | "theory", "options": [{ "text": string, "label": string }] | null, "correct_option": string, "explanation": string }] }.\n\nLecture content:\n${req.payload.prompt || ''}`
+    : (req.payload.prompt || 'Hello');
+
   const messages = req.payload.messages
     ? [
         { role: "system", content: req.payload.systemPrompt || "You are a helpful assistant." },
@@ -13,7 +18,7 @@ export async function handleOpenRouterRequest(req: AIRequest) {
         }))
       ]
     : [
-        { role: "user", content: req.payload.prompt || "Hello" }
+        { role: "user", content: userContent }
       ];
 
   let lastError = 'All OpenRouter candidate models failed';

@@ -233,7 +233,22 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
                       disabled={fData.status === 'success' || fData.status === 'uploading'}
                     >
                       <SelectTrigger className="w-full h-9 bg-background">
-                        <SelectValue placeholder="Select course bank..." />
+                        <SelectValue placeholder="Select course bank...">
+                          {(val: string) => {
+                            if (!val) return 'Select course bank...'
+                            if (val === 'new') return '+ Create New Course Bank'
+                            const matched = courses.find((c) => c.id === val)
+                            if (matched) {
+                              return matched.course_code
+                                ? `${matched.course_code} – ${matched.title}`
+                                : matched.title
+                            }
+                            if (fData.courseCode || fData.courseName) {
+                              return [fData.courseCode, fData.courseName].filter(Boolean).join(' – ')
+                            }
+                            return loadingCourses ? 'Loading course bank...' : 'Select course bank...'
+                          }}
+                        </SelectValue>
                       </SelectTrigger>
                       <SelectContent>
                         {courses.map((course) => (
@@ -298,7 +313,14 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
                         disabled={fData.status === 'success' || fData.status === 'uploading'}
                       >
                         <SelectTrigger className="w-full h-9 bg-background">
-                          <SelectValue placeholder="Exam Type" />
+                          <SelectValue placeholder="Exam Type">
+                            {(val: string) => {
+                              if (val === 'mid-semester') return 'Mid-Semester'
+                              if (val === 'resit') return 'Resit Exam'
+                              if (val === 'end-semester') return 'Final (End-Semester)'
+                              return 'Exam Type'
+                            }}
+                          </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="end-semester">Final (End-Semester)</SelectItem>
