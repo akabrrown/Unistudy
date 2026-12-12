@@ -42,11 +42,17 @@ import { resolveCourseColor } from '@/lib/constants/courses';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import type {
+  ExamBlueprint,
   ExamFocusAreaSummary,
   ExamFocusCoverageGap,
   ExamFocusPracticeQuestion,
   ExamFocusQuestionMatch,
   ExamFocusSlideMatch,
+} from '../../../../shared/lib/examFocus';
+import {
+  blueprintTotalMarks,
+  normalizeExamBlueprint,
+  parseExamBlueprint,
 } from '../../../../shared/lib/examFocus';
 
 export interface ExamFocusCourseOption {
@@ -75,6 +81,7 @@ export interface ExamFocusPack {
   generated_questions?: GeneratedPracticeGroup[];
   study_summary: ExamFocusAreaSummary[];
   coverage_gaps: ExamFocusCoverageGap[];
+  blueprint?: ExamBlueprint | null;
   created_at?: string;
   updated_at?: string;
   persisted?: boolean;
@@ -149,6 +156,8 @@ export function ExamFocusDialog({
 
   const [packTitleInput, setPackTitleInput] = useState('');
   const [rawAreasInput, setRawAreasInput] = useState('');
+  const [detectedBlueprint, setDetectedBlueprint] = useState<ExamBlueprint | null>(null);
+  const [blueprintDirty, setBlueprintDirty] = useState(false);
 
   const [loadingPacks, setLoadingPacks] = useState(false);
   const [extractingFile, setExtractingFile] = useState(false);
@@ -217,6 +226,8 @@ export function ExamFocusDialog({
           setErrorMsg(null);
           setPackTitleInput('');
           setRawAreasInput('');
+          setDetectedBlueprint(null);
+          setBlueprintDirty(false);
           setMcqSelections({});
           setRevealedTheory({});
         }
@@ -243,6 +254,8 @@ export function ExamFocusDialog({
     setErrorMsg(null);
     setPackTitleInput('');
     setRawAreasInput('');
+    setDetectedBlueprint(null);
+    setBlueprintDirty(false);
     setMcqSelections({});
     setRevealedTheory({});
   }, [selectedCourseId]);
@@ -308,6 +321,67 @@ export function ExamFocusDialog({
     [courses, selectedCourseId]
   );
 
+  const blueprintDraft = detectedBlueprint;
+
+  const handleAreasInputChange = (value: string) => {
+    setRawAreasInput(value);
+    if (!blueprintDirty) {
+      setDetectedBlueprint(value.trim() ? parseExamBlueprint(value) : null);
+    }
+  };
+
+  const updateBlueprintSection = (
+    index: number,
+    patch: Partial<ExamBlueprint['sections'][number]>
+  ) => {
+    setDetectedBlueprint((prev) => {
+      if (!prev) return prev;
+      const sections = prev.sections.map((section, i) => {
+        if (i !== index) return section;
+        const next = { ...section, ...patch };
+        if (next.answer_count > next.item_count) next.answer_count = next.item_count;
+        next.total_marks = Math.round(next.item_count * next.marks_per_item * 100) / 100;
+        return next;
+      });
+      const draft = { ...prev, sections };
+      return { ...draft, total_marks: blueprintTotalMarks(draft) };
+    });
+    setBlueprintDirty(true);
+  };
+
+  const addBlueprintSection = () => {
+    setDetectedBlueprint((prev) => {
+      if (!prev) return prev;
+      const letter = String.fromCharCode(65 + prev.sections.length);
+      const section = {
+        id: `section-${prev.sections.length + 1}`,
+        label: `Section ${letter}`,
+        question_type: 'THEORY' as const,
+        item_count: 2,
+        marks_per_item: 10,
+        total_marks: 20,
+        answer_count: 1,
+        scope: 'listed' as const,
+        note: '',
+      };
+      const draft = { ...prev, sections: [...prev.sections, section] };
+      return { ...draft, total_marks: blueprintTotalMarks(draft) };
+    });
+    setBlueprintDirty(true);
+  };
+
+  const removeBlueprintArea = (areaKey: string) => {
+    setDetectedBlueprint((prev) =>
+      prev ? { ...prev, areas: prev.areas.filter((area) => area.key !== areaKey) } : prev
+    );
+    setBlueprintDirty(true);
+  };
+
+  const resetBlueprintDraft = () => {
+    setDetectedBlueprint(rawAreasInput.trim() ? parseExamBlueprint(rawAreasInput) : null);
+    setBlueprintDirty(false);
+  };
+
   const handleExtractFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -339,9 +413,21 @@ export function ExamFocusDialog({
       if (!extracted) {
         throw new Error('No exam topics could be read from that file.');
       }
-      setRawAreasInput((prev) => (prev.trim() ? `${prev.trim()}\n${extracted}` : extracted));
+      const combinedText = rawAreasInput.trim()
+        ? `${rawAreasInput.trim()}\n${extracted}`
+        : extracted;
+      setRawAreasInput(combinedText);
+      setDetectedBlueprint(
+        !rawAreasInput.trim() && res?.blueprint ? res.blueprint : parseExamBlueprint(combinedText)
+      );
+      setBlueprintDirty(false);
+      const sectionCount = Array.isArray(res?.blueprint?.sections)
+        ? res.blueprint.sections.length
+        : 0;
       toast.success(
-        `Extracted ${Array.isArray(res?.areas) ? res.areas.length : 'exam'} areas (${res?.source === 'pdf_text' ? 'PDF text' : 'Vision OCR'})`
+        `Extracted ${Array.isArray(res?.areas) ? res.areas.length : 'exam'} areas${
+          sectionCount > 0 ? ` and ${sectionCount} exam sections` : ''
+        } (${res?.source === 'pdf_text' ? 'PDF text' : 'Vision OCR'})`
       );
     } catch (err: any) {
       const msg = err?.message || 'Failed to read exam areas from file.';
@@ -376,6 +462,10 @@ export function ExamFocusDialog({
           courseId: selectedCourseId,
           title: packTitleInput.trim() || undefined,
           rawAreasInput: rawAreasInput.trim(),
+          blueprint:
+            detectedBlueprint && detectedBlueprint.areas.length > 0
+              ? normalizeExamBlueprint(detectedBlueprint)
+              : undefined,
         }),
       })) as ExamFocusPack;
 
@@ -779,7 +869,7 @@ export function ExamFocusDialog({
                       <Textarea
                         id="focus-areas"
                         value={rawAreasInput}
-                        onChange={(e) => setRawAreasInput(e.target.value)}
+                        onChange={(e) => handleAreasInputChange(e.target.value)}
                         rows={6}
                         placeholder={
                           '1. Database Normalization (1NF, 2NF, 3NF, BCNF)\n2. ACID Properties & Write-Ahead Logging\n3. Two-Phase Locking (2PL) & Deadlock Prevention\n4. Data Warehousing, Star Schema & ETL'
@@ -788,6 +878,198 @@ export function ExamFocusDialog({
                       />
                     </div>
                   </div>
+
+                  {blueprintDraft &&
+                  (blueprintDraft.sections.length > 0 || blueprintDraft.areas.length > 0) ? (
+                    <div className="rounded-xl border border-[#D89A06]/40 bg-[#D89A06]/5 p-3.5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-[#D89A06]" />
+                          <span className="text-xs font-bold text-foreground">
+                            Detected Exam Blueprint
+                          </span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-background border border-border text-muted-foreground">
+                            {blueprintDirty
+                              ? 'edited'
+                              : `${Math.round((blueprintDraft.confidence || 0) * 100)}% confidence`}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={addBlueprintSection}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-background hover:bg-muted px-2 py-1 text-[11px] font-semibold cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3 text-primary" />
+                            Section
+                          </button>
+                          {blueprintDirty ? (
+                            <button
+                              type="button"
+                              onClick={resetBlueprintDraft}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background hover:bg-muted px-2 py-1 text-[11px] font-semibold cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3 text-primary" />
+                              Re-detect
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                        {blueprintDraft.course_code ? (
+                          <span className="font-mono font-bold text-foreground">
+                            {blueprintDraft.course_code}
+                          </span>
+                        ) : null}
+                        {blueprintDraft.level ? <span>{blueprintDraft.level}</span> : null}
+                        {blueprintDraft.duration_minutes ? (
+                          <span>{blueprintDraft.duration_minutes} min</span>
+                        ) : null}
+                        <span className="font-semibold text-foreground">
+                          {blueprintDraft.total_marks} marks
+                        </span>
+                        <span>
+                          {blueprintDraft.sections.length} sections ·{' '}
+                          {blueprintDraft.areas.length} areas
+                        </span>
+                      </div>
+
+                      {blueprintDraft.sections.length > 0 ? (
+                        <div className="space-y-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Sections (editable)
+                          </span>
+                          {blueprintDraft.sections.map((section, idx) => (
+                            <div
+                              key={section.id || idx}
+                              className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end rounded-lg border border-border/70 bg-background p-2"
+                            >
+                              <div className="col-span-2 sm:col-span-4">
+                                <Label className="text-[10px] text-muted-foreground">
+                                  Section
+                                </Label>
+                                <Input
+                                  value={section.label}
+                                  onChange={(e) =>
+                                    updateBlueprintSection(idx, { label: e.target.value })
+                                  }
+                                  className="mt-0.5 h-8 text-xs"
+                                />
+                              </div>
+                              <div className="col-span-1 sm:col-span-2">
+                                <Label className="text-[10px] text-muted-foreground">Type</Label>
+                                <select
+                                  value={section.question_type}
+                                  onChange={(e) =>
+                                    updateBlueprintSection(idx, {
+                                      question_type: e.target.value as 'MCQ' | 'THEORY',
+                                    })
+                                  }
+                                  className="mt-0.5 h-8 w-full rounded-lg border border-border bg-background px-2 text-xs font-semibold cursor-pointer"
+                                >
+                                  <option value="MCQ">MCQ</option>
+                                  <option value="THEORY">Theory</option>
+                                </select>
+                              </div>
+                              <div className="col-span-1 sm:col-span-2">
+                                <Label className="text-[10px] text-muted-foreground">
+                                  Questions
+                                </Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={200}
+                                  value={section.item_count}
+                                  onChange={(e) =>
+                                    updateBlueprintSection(idx, {
+                                      item_count: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                  className="mt-0.5 h-8 text-xs"
+                                />
+                              </div>
+                              <div className="col-span-1 sm:col-span-2">
+                                <Label className="text-[10px] text-muted-foreground">
+                                  Marks each
+                                </Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  step={0.5}
+                                  value={section.marks_per_item}
+                                  onChange={(e) =>
+                                    updateBlueprintSection(idx, {
+                                      marks_per_item: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                  className="mt-0.5 h-8 text-xs"
+                                />
+                              </div>
+                              <div className="col-span-1 sm:col-span-2">
+                                <Label className="text-[10px] text-muted-foreground">
+                                  Answer any
+                                </Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  value={section.answer_count}
+                                  onChange={(e) =>
+                                    updateBlueprintSection(idx, {
+                                      answer_count: Math.max(0, Number(e.target.value) || 0),
+                                    })
+                                  }
+                                  className="mt-0.5 h-8 text-xs"
+                                />
+                              </div>
+                            </div>
+                          ))}
+                          {blueprintDraft.coverage_rule ? (
+                            <p className="text-[10px] text-muted-foreground">
+                              {blueprintDraft.coverage_rule}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-muted-foreground">
+                          No section structure detected. Add a section so the timed mock can
+                          mirror the real paper.
+                        </p>
+                      )}
+
+                      {blueprintDraft.areas.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Topic areas ({blueprintDraft.areas.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {blueprintDraft.areas.map((area) => (
+                              <span
+                                key={area.key}
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-1 text-[10px]"
+                              >
+                                <span className="font-semibold text-foreground">{area.title}</span>
+                                {area.weeks.length > 0 ? (
+                                  <span className="font-mono text-muted-foreground">
+                                    W{area.weeks.join(',')}
+                                  </span>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => removeBlueprintArea(area.key)}
+                                  className="text-muted-foreground hover:text-destructive cursor-pointer"
+                                  aria-label={`Remove ${area.title}`}
+                                >
+                                  <XCircle className="w-3 h-3" />
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                     <p className="text-[11px] text-muted-foreground">

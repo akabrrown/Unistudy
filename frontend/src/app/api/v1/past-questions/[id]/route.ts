@@ -6,6 +6,7 @@ import {
   extractCourseCode,
   resolveDisplayCourseCode,
 } from '@/lib/past-papers/titleNormalizer';
+import { filterAuthenticQuestions } from '@/lib/pastPaperOcr';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +76,20 @@ export async function GET(
             fallback: 'EXAM',
           });
 
-          const questions = paper.past_paper_questions || [];
+          const rawQuestions = paper.past_paper_questions || [];
+          const questions = filterAuthenticQuestions(rawQuestions);
+
+          // Automatically purge stale upload-fallback synthetic placeholder rows so re-extraction runs cleanly
+          if (rawQuestions.length > 0 && questions.length === 0) {
+            try {
+              await supabase
+                .from('past_paper_questions')
+                .delete()
+                .eq('past_paper_id', paper.id);
+            } catch {
+              // Non-blocking cleanup
+            }
+          }
           
           let directPdfUrl: string | null = null;
           try {
@@ -135,9 +149,11 @@ export async function GET(
           .limit(1);
         if (klokRows && klokRows.length > 0) {
           ingestedPaper = klokRows[0];
-          ingestedQuestions = Array.isArray(ingestedPaper.past_paper_questions)
-            ? ingestedPaper.past_paper_questions
-            : [];
+          ingestedQuestions = filterAuthenticQuestions(
+            Array.isArray(ingestedPaper.past_paper_questions)
+              ? ingestedPaper.past_paper_questions
+              : []
+          );
         }
       } catch (_) {}
 
@@ -209,31 +225,19 @@ export async function GET(
         });
       }
 
-      return NextResponse.json({
-        id: paperId,
-        course_id: matchingCourse ? matchingCourse.id : null,
-        course_code: courseCode,
-        normalized_course_code: courseCode.replace(/[^A-Z0-9]/g, ''),
-        title: cleanTitle,
-        year: parseYear(cleanTitle),
-        exam_type: isMidterm ? 'mid-semester' : 'end-semester',
-        status: 'ready',
-        created_at: new Date().toISOString(),
-        download_url: `/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}`,
-        source: 'klok',
-        courses: matchingCourse ? {
-          id: matchingCourse.id,
-          course_code: courseCode,
-          title: matchingCourse.title,
-          colour: matchingCourse.colour || '#00004E',
-        } : {
-          id: 'official',
-          course_code: courseCode,
+      // No banked row and no KLOK fallback: be honest instead of returning a
+      // phantom paper whose file can never load.
+      return NextResponse.json(
+        {
+          error: 'not_in_bank',
+          message:
+            'This paper is not in your local bank yet. New papers are added by the daily sync.',
+          id: paperId,
           title: cleanTitle,
-          colour: '#00004E',
+          course_code: courseCode,
         },
-        past_paper_questions: [],
-      });
+        { status: 404 }
+      );
     } catch (parseErr: any) {
       console.error('[API /api/v1/past-questions/[id]] Parsing error:', parseErr);
       return NextResponse.json({ error: 'Past question paper not found' }, { status: 404 });
@@ -343,28 +347,90 @@ export async function PATCH(
         message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
       });
     } else {
-      // Paper is from KLOK external repository -> Ingest directly into target course!
-      const { ensurePaperIngested } = await import('@/lib/past-papers/ingestion');
-      let decodedPath = '';
-      try {
-        decodedPath = Buffer.from(paperId, 'base64').toString('utf-8');
-      } catch (_) {
-        decodedPath = paperId;
+      // External ids are resolved from the local bank only (klok_id). Papers that
+      // are not banked yet arrive with the next scheduled KLOK sync.
+      const { data: bankRow } = await supabase
+        .from('past_papers')
+        .select('id, title')
+        .eq('klok_id', paperId)
+        .limit(1)
+        .maybeSingle();
+
+      if (!bankRow?.id) {
+        return NextResponse.json(
+          {
+            error: 'not_in_bank',
+            message:
+              'This paper is not in your local bank yet, so it cannot be moved. It will arrive with the next daily sync.',
+          },
+          { status: 404 }
+        );
       }
-      const rawName = decodedPath.split(/[\/\\]/).pop() || paperId;
-      const cleanTitle = customTitle || rawName.replace(/\.pdf$/i, '').trim();
 
-      const item = {
-        id: paperId,
-        name: cleanTitle,
-        filename: rawName,
+      const updatePayload: Record<string, any> = {
+        course_id: targetCourse.id,
+        course_code: targetCourse.course_code,
+        normalized_course_code: normalizedCode,
+        user_id: user.id,
       };
+      if (customTitle) updatePayload.title = customTitle;
 
-      const ingested = await ensurePaperIngested(item, targetCourse, user.id);
+      let updatedPaper: any = null;
+      let updateErr: any = null;
+      {
+        const res = await supabase
+          .from('past_papers')
+          .update(updatePayload)
+          .eq('id', bankRow.id)
+          .select(`
+            *,
+            courses(id, course_code, title, colour)
+          `)
+          .maybeSingle();
+        updatedPaper = res.data;
+        updateErr = res.error;
+      }
+
+      // Central bank rows are shared, so an RLS update is blocked. Fall back to
+      // the service role for the legitimate "move to my course" action.
+      if (updateErr || !updatedPaper) {
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (url && key) {
+          try {
+            const { createClient: createServiceClient } = await import('@supabase/supabase-js');
+            const serviceSupabase = createServiceClient(url, key);
+            const res = await serviceSupabase
+              .from('past_papers')
+              .update(updatePayload)
+              .eq('id', bankRow.id)
+              .select(`
+                *,
+                courses(id, course_code, title, colour)
+              `)
+              .maybeSingle();
+            if (!res.error && res.data) {
+              updatedPaper = res.data;
+              updateErr = null;
+            }
+          } catch {
+            // Keep the original error below
+          }
+        }
+      }
+
+      if (updateErr || !updatedPaper) {
+        return NextResponse.json(
+          { error: updateErr?.message || 'Failed to reassign paper course' },
+          { status: 500 }
+        );
+      }
+
       return NextResponse.json({
         ok: true,
-        paperId: ingested.id,
-        message: `External paper successfully imported and moved to ${targetCourse.course_code}: ${targetCourse.title}`,
+        paperId: updatedPaper.id,
+        paper: updatedPaper,
+        message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
       });
     }
   } catch (err: any) {

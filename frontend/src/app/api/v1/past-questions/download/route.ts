@@ -3,8 +3,9 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-const KLOK_BASE_URL = process.env.KLOK_BASE_URL || 'https://kloksearch.vercel.app';
-const KLOK_API_KEY = process.env.KLOK_API_KEY || 'klok_live_ddbeef2ccb5ed98dd45873c1d35060c4';
+// Bank-only: this route never contacts the external KLOK repository. Papers are
+// ingested into the local Supabase bank by the scheduled sync job, and every
+// request here is served from that bank.
 
 function extractCourseCode(name: string): string {
   if (!name) return 'EXAM';
@@ -200,88 +201,95 @@ export async function GET(req: NextRequest) {
     let courseCodeHint = 'EXAM';
     let paperYear = new Date().getFullYear();
     let paperRecord: any = null;
-    let klokIdCandidate: string | null = null;
+    let resolvedPaperId: string | null = isUuid ? paperId : null;
 
-    // 1. If valid UUID, look up in Supabase past_papers database
-    if (isUuid) {
-      try {
-        const { data: paper } = await supabase
-          .from('past_papers')
-          .select('*, past_paper_pages(image_url), past_paper_questions(id, question_number, text_content, marks_available)')
-          .eq('id', paperId)
-          .maybeSingle();
-        paperRecord = paper;
-      } catch (dbErr: any) {
-        console.warn('[download] Supabase user lookup notice:', dbErr.message);
-      }
+    // 1. Resolve the paper from the local bank only. Non-UUID ids are legacy
+    // external ids, so they are matched against the stored klok_id column.
+    const paperSelect =
+      '*, past_paper_pages(image_url), past_paper_questions(id, question_number, text_content, marks_available)';
 
-      // Fall back to service role client if RLS blocked user lookup
-      if (!paperRecord) {
-        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-        const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-        if (serviceKey && supaUrl) {
-          try {
-            const { createClient: createServiceClient } = await import('@supabase/supabase-js');
-            const adminSupa = createServiceClient(supaUrl, serviceKey);
-            const { data: adminPaper } = await adminSupa
-              .from('past_papers')
-              .select('*, past_paper_pages(image_url), past_paper_questions(id, question_number, text_content, marks_available)')
-              .eq('id', paperId)
-              .maybeSingle();
-            if (adminPaper) paperRecord = adminPaper;
-          } catch (adminErr: any) {
-            console.warn('[download] Supabase admin lookup notice:', adminErr.message);
-          }
-        }
-      }
-
-      if (paperRecord) {
-        paperTitle = paperRecord.title || paperRecord.course_code || 'past-question';
-        courseCodeHint = paperRecord.course_code || extractCourseCode(paperTitle);
-        paperYear = paperRecord.year || parseYear(paperTitle);
-        klokIdCandidate = paperRecord.klok_id || null;
-
-        if (paperRecord.file_url) {
-          candidatePdfUrl = paperRecord.file_url;
-        } else if (paperRecord.pdf_url) {
-          candidatePdfUrl = paperRecord.pdf_url;
-        }
-
-        if (!candidatePdfUrl) {
-          const pages = paperRecord.past_paper_pages;
-          if (Array.isArray(pages) && pages.length > 0 && pages[0]?.image_url) {
-            candidatePdfUrl = pages[0].image_url;
-          }
-        }
-
-        // Direct query for pages if relation didn't populate
-        if (!candidatePdfUrl) {
-          try {
-            const { data: pageRows } = await supabase
-              .from('past_paper_pages')
-              .select('image_url')
-              .eq('past_paper_id', paperId)
-              .order('page_number', { ascending: true })
-              .limit(1);
-            if (pageRows && pageRows.length > 0 && pageRows[0]?.image_url) {
-              candidatePdfUrl = pageRows[0].image_url;
-            }
-          } catch (_) {}
-        }
-      }
-    } else {
-      // Decode potential base64 or raw slug
-      let decoded = paperId;
-      try {
-        decoded = Buffer.from(paperId, 'base64').toString('utf-8');
-      } catch (_) {}
-      courseCodeHint = extractCourseCode(decoded);
-      paperTitle = decoded.replace(/\.pdf$/i, '').trim();
-      paperYear = parseYear(decoded);
-      klokIdCandidate = paperId;
+    try {
+      const query = supabase.from('past_papers').select(paperSelect);
+      const { data: paper } = isUuid
+        ? await query.eq('id', paperId).maybeSingle()
+        : await query.eq('klok_id', paperId).limit(1).maybeSingle();
+      paperRecord = paper;
+      if (paperRecord?.id) resolvedPaperId = paperRecord.id;
+    } catch (dbErr: any) {
+      console.warn('[download] Supabase user lookup notice:', dbErr.message);
     }
 
-    // 2. If direct Cloudinary / Storage URL resolved, stream or redirect
+    // Fall back to service role client if RLS blocked the bank lookup.
+    if (!paperRecord) {
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+      if (serviceKey && supaUrl) {
+        try {
+          const { createClient: createServiceClient } = await import('@supabase/supabase-js');
+          const adminSupa = createServiceClient(supaUrl, serviceKey);
+          const baseQuery = adminSupa.from('past_papers').select(paperSelect);
+          const { data: adminPaper } = isUuid
+            ? await baseQuery.eq('id', paperId).maybeSingle()
+            : await baseQuery.eq('klok_id', paperId).limit(1).maybeSingle();
+          if (adminPaper) {
+            paperRecord = adminPaper;
+            if (adminPaper.id) resolvedPaperId = adminPaper.id;
+          }
+        } catch (adminErr: any) {
+          console.warn('[download] Supabase admin lookup notice:', adminErr.message);
+        }
+      }
+    }
+
+    if (!paperRecord) {
+      return NextResponse.json(
+        {
+          error: 'not_in_bank',
+          message:
+            'This paper is not in your local bank yet. New papers are synced automatically once a day.',
+        },
+        { status: 404 }
+      );
+    }
+
+    paperTitle = paperRecord.title || paperRecord.course_code || 'past-question';
+    courseCodeHint = paperRecord.course_code || extractCourseCode(paperTitle);
+    paperYear = paperRecord.year || parseYear(paperTitle);
+
+    if (paperRecord.file_url) {
+      candidatePdfUrl = paperRecord.file_url;
+    } else if (paperRecord.pdf_url) {
+      candidatePdfUrl = paperRecord.pdf_url;
+    }
+
+    if (!candidatePdfUrl) {
+      const pages = paperRecord.past_paper_pages;
+      if (Array.isArray(pages) && pages.length > 0 && pages[0]?.image_url) {
+        candidatePdfUrl = pages[0].image_url;
+      }
+    }
+
+    // Direct query for pages if relation didn't populate
+    if (!candidatePdfUrl && resolvedPaperId) {
+      try {
+        const { data: pageRows } = await supabase
+          .from('past_paper_pages')
+          .select('image_url')
+          .eq('past_paper_id', resolvedPaperId)
+          .order('page_number', { ascending: true })
+          .limit(1);
+        if (pageRows && pageRows.length > 0 && pageRows[0]?.image_url) {
+          candidatePdfUrl = pageRows[0].image_url;
+        }
+      } catch (_) {}
+    }
+
+    // Private for user-owned papers; only the shared central bank is cacheable.
+    const cacheControl = paperRecord.user_id
+      ? 'private, no-store, no-cache, must-revalidate'
+      : 'public, max-age=86400, stale-while-revalidate=604800';
+
+    // 2. If a stored PDF/image URL resolved, stream or redirect
     if (candidatePdfUrl) {
       try {
         const fileRes = await fetch(candidatePdfUrl);
@@ -290,7 +298,7 @@ export async function GET(req: NextRequest) {
           const buffer = await fileRes.arrayBuffer();
           const headers = new Headers();
           headers.set('Content-Type', contentType);
-          headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+          headers.set('Cache-Control', cacheControl);
           headers.set(
             'Content-Disposition',
             `inline; filename="${encodeURIComponent(paperTitle)}.pdf"`
@@ -303,91 +311,14 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(candidatePdfUrl);
     }
 
-    // 3. Try KLOK Gateway using candidate KLOK ID
-    const targetKlokId = klokIdCandidate || (!isUuid ? paperId : null);
-    if (targetKlokId) {
-      try {
-        const klokDownloadUrl = `${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(targetKlokId)}&download=1`;
-        const klokRes = await fetch(klokDownloadUrl, {
-          headers: {
-            'x-klok-api-key': KLOK_API_KEY,
-          },
-        });
+    // 3. Fallback: render a printable HTML paper from banked questions.
+    const questions = Array.isArray(paperRecord.past_paper_questions)
+      ? [...paperRecord.past_paper_questions].sort((a: any, b: any) =>
+          String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
+        )
+      : [];
 
-        if (klokRes.ok) {
-          const contentType = klokRes.headers.get('content-type') || 'application/pdf';
-          const arrayBuffer = await klokRes.arrayBuffer();
-          const headers = new Headers();
-          headers.set('Content-Type', contentType);
-          headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-          headers.set(
-            'Content-Disposition',
-            `inline; filename="${encodeURIComponent(paperTitle || 'past-question')}.pdf"`
-          );
-          return new NextResponse(arrayBuffer, { status: 200, headers });
-        }
-      } catch (klokErr: any) {
-        console.warn('[download] KLOK direct download notice:', klokErr.message);
-      }
-    }
-
-    // 4. Secondary fallback: Search KLOK by course code and year
-    const searchTerms = [
-      courseCodeHint !== 'EXAM' ? courseCodeHint : null,
-      paperTitle !== 'past-question' ? paperTitle : null,
-    ].filter(Boolean) as string[];
-
-    for (const term of searchTerms) {
-      try {
-        const searchUrl = `${KLOK_BASE_URL}/api/v1/past-questions?q=${encodeURIComponent(term)}`;
-        const sRes = await fetch(searchUrl, {
-          headers: { 'x-klok-api-key': KLOK_API_KEY },
-        });
-
-        if (sRes.ok) {
-          const sData = await sRes.json();
-          const items: any[] = sData.items || (Array.isArray(sData) ? sData : []);
-          if (items.length > 0) {
-            const matchingYear = items.find((it: any) => {
-              const itYear = parseYear(it.name || it.year || '');
-              return itYear === paperYear;
-            });
-            const bestItem = matchingYear || items[0];
-
-            if (bestItem?.id) {
-              const klokItemDownloadUrl = `${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(bestItem.id)}&download=1`;
-              const dRes = await fetch(klokItemDownloadUrl, {
-                headers: { 'x-klok-api-key': KLOK_API_KEY },
-              });
-
-              if (dRes.ok) {
-                const contentType = dRes.headers.get('content-type') || 'application/pdf';
-                const arrayBuffer = await dRes.arrayBuffer();
-                const headers = new Headers();
-                headers.set('Content-Type', contentType);
-                headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
-                headers.set(
-                  'Content-Disposition',
-                  `inline; filename="${encodeURIComponent(paperTitle || bestItem.name || 'past-question')}.pdf"`
-                );
-                return new NextResponse(arrayBuffer, { status: 200, headers });
-              }
-            }
-          }
-        }
-      } catch (searchErr: any) {
-        console.warn('[download] KLOK search fallback notice:', searchErr.message);
-      }
-    }
-
-    // 5. Ultimate Fallback: If paper exists with questions, render complete printable HTML document (0ms, 200 OK)
-    if (paperRecord) {
-      const questions = Array.isArray(paperRecord.past_paper_questions)
-        ? [...paperRecord.past_paper_questions].sort((a: any, b: any) =>
-            String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
-          )
-        : [];
-
+    if (questions.length > 0) {
       const html = generateExamHtmlDocument({
         title: paperTitle,
         course_code: courseCodeHint,
@@ -398,12 +329,15 @@ export async function GET(req: NextRequest) {
 
       const headers = new Headers();
       headers.set('Content-Type', 'text/html; charset=utf-8');
-      headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      headers.set('Cache-Control', cacheControl);
       return new NextResponse(html, { status: 200, headers });
     }
 
     return NextResponse.json(
-      { error: 'Past question paper document is currently unavailable for direct streaming.' },
+      {
+        error: 'paper_file_missing',
+        message: 'This banked paper has no stored file yet. The daily sync will fill it in.',
+      },
       { status: 404 }
     );
   } catch (err: any) {

@@ -22,7 +22,7 @@ import { authenticateUser } from '../middleware/auth';
 import { withAIQuota } from '../middleware/quotaGuard';
 import { consumeUserQuota } from '../lib/ai/quota';
 import { AIRequest, routeRequest } from '../lib/ai/router';
-import { ensurePastPapersForUserCourses } from '../services/courseQuestionBanks';
+import { ensurePastPapersForUserCourses, normalizeCourseCode } from '../services/courseQuestionBanks';
 router.use(authenticateUser);
 
 router.get('/', async (req: any, res) => {
@@ -142,33 +142,30 @@ router.get('/download', async (req: any, res) => {
             return res.status(400).json({ error: 'Missing past question paper id (?id=...)' });
         }
 
-        // KLOK stream support for official campus past questions
-        const isKlokId = paperId.startsWith('L0') || paperId.length > 50 || !paperId.includes('-');
-        if (isKlokId) {
-            try {
-                const KLOK_BASE_URL = process.env.KLOK_BASE_URL || 'https://kloksearch.vercel.app';
-                const KLOK_API_KEY = process.env.KLOK_API_KEY || 'klok_live_ddbeef2ccb5ed98dd45873c1d35060c4';
-                const klokRes = await fetch(`${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}&download=1`, {
-                    headers: { 'x-klok-api-key': KLOK_API_KEY }
+        // Bank-only: legacy external ids resolve through the stored klok_id.
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
+        let resolvedPaperId = paperId;
+        if (!isUuid) {
+            const { data: bankRow } = await supabaseAdmin
+                .from('past_papers')
+                .select('id')
+                .eq('klok_id', paperId)
+                .limit(1)
+                .maybeSingle();
+            if (!bankRow?.id) {
+                return res.status(404).json({
+                    error: 'not_in_bank',
+                    message: 'This paper is not in the local bank yet. New papers sync once a day.',
                 });
-
-                if (klokRes.ok) {
-                    const contentType = klokRes.headers.get('content-type') || 'application/pdf';
-                    const buffer = Buffer.from(await klokRes.arrayBuffer());
-                    res.setHeader('Content-Type', contentType);
-                    res.setHeader('Content-Disposition', `inline; filename="past-question-${encodeURIComponent(paperId)}.pdf"`);
-                    return res.send(buffer);
-                }
-            } catch (kErr: any) {
-                console.warn('[download] KLOK fetch error:', kErr.message);
             }
+            resolvedPaperId = bankRow.id;
         }
 
         const { data: paper, error } = await supabaseAdmin
             .from('past_papers')
             .select('*, courses(id, course_code, title, colour), past_paper_questions(*)')
-            .eq('id', paperId)
-            .eq('user_id', userId)
+            .eq('id', resolvedPaperId)
+            .or(`user_id.eq.${userId},user_id.is.null`)
             .maybeSingle();
 
         if (error || !paper) {
@@ -237,92 +234,36 @@ router.get('/download', async (req: any, res) => {
     }
 });
 
-function extractCourseCodeFromName(name: string): string {
-    if (!name) return 'EXAM';
-    const m = name.match(/([A-Z]{3,4}\s*\d{3})/i);
-    return m ? m[1].toUpperCase().replace(/\s+/, ' ') : 'EXAM';
-}
-
-function parseYearFromName(val: any): number {
-    if (typeof val === 'number') return val;
-    if (!val) return new Date().getFullYear();
-    const m = String(val).match(/(\d{4})/);
-    return m ? parseInt(m[1], 10) : new Date().getFullYear();
-}
-
 router.get('/:id', async (req: any, res) => {
     try {
         const paperId = req.params.id;
         const userId = req.user!.id;
 
-        // 1. If paperId is a base64 encoded KLOK paper ID
-        const isKlokId = paperId.startsWith('L0') || paperId.length > 50 || !paperId.includes('-');
-        if (isKlokId) {
-            try {
-                let decodedPath = '';
-                try {
-                    decodedPath = Buffer.from(paperId, 'base64').toString('utf-8');
-                } catch (_) {
-                    decodedPath = paperId;
-                }
-
-                const pathParts = decodedPath.split(/[\/\\]/);
-                const filename = pathParts[pathParts.length - 1] || 'Past Examination Paper';
-                const cleanTitle = filename.replace(/\.pdf$/i, '').trim();
-                const detectedCode = extractCourseCodeFromName(cleanTitle);
-
-                // Fetch user courses to find match
-                const { data: userCourses } = await supabaseAdmin
-                    .from('courses')
-                    .select('id, course_code, title, colour')
-                    .eq('user_id', userId);
-
-                const cleanCodeOnly = detectedCode.replace(/\s+/g, '').toUpperCase();
-                const matchingCourse = (userCourses || []).find((c: any) => {
-                    const cCodeClean = (c.course_code || '').replace(/\s+/g, '').toUpperCase();
-                    return cCodeClean && (cCodeClean === cleanCodeOnly || cleanTitle.toUpperCase().includes(cCodeClean));
+        // 1. Legacy external ids resolve against the local bank only (klok_id).
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
+        let resolvedPaperId = paperId;
+        if (!isUuid) {
+            const { data: bankRow } = await supabaseAdmin
+                .from('past_papers')
+                .select('id')
+                .eq('klok_id', paperId)
+                .limit(1)
+                .maybeSingle();
+            if (!bankRow?.id) {
+                return res.status(404).json({
+                    error: 'not_in_bank',
+                    message: 'This paper is not in the local bank yet. New papers sync once a day.',
                 });
-
-                const isMidterm = cleanTitle.toLowerCase().includes('mid') || cleanTitle.toLowerCase().includes('interim');
-                const courseCode = matchingCourse?.course_code || detectedCode;
-
-                return res.json({
-                    id: paperId,
-                    course_id: matchingCourse ? matchingCourse.id : null,
-                    course_code: courseCode,
-                    normalized_course_code: courseCode.replace(/[^A-Z0-9]/g, ''),
-                    title: cleanTitle,
-                    year: parseYearFromName(cleanTitle),
-                    exam_type: isMidterm ? 'mid-semester' : 'end-semester',
-                    status: 'ready',
-                    created_at: new Date().toISOString(),
-                    download_url: `/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}`,
-                    source: 'klok',
-                    courses: matchingCourse ? {
-                        id: matchingCourse.id,
-                        course_code: matchingCourse.course_code,
-                        title: matchingCourse.title,
-                        colour: matchingCourse.colour || '#00004E',
-                    } : {
-                        id: 'official',
-                        course_code: courseCode,
-                        title: cleanTitle,
-                        colour: '#00004E',
-                    },
-                    past_paper_questions: [],
-                    questions: [],
-                });
-            } catch (kErr: any) {
-                console.warn('[Past Papers GET /:id] KLOK resolution error:', kErr.message);
             }
+            resolvedPaperId = bankRow.id;
         }
 
-        // 2. Query Supabase for custom uploaded past papers
+        // 2. Query Supabase for the banked or uploaded paper
         const { data: paper, error } = await supabaseAdmin
             .from('past_papers')
             .select('*, courses(id, course_code, title, colour), past_paper_questions(*)')
-            .eq('id', paperId)
-            .eq('user_id', userId)
+            .eq('id', resolvedPaperId)
+            .or(`user_id.eq.${userId},user_id.is.null`)
             .maybeSingle();
 
         if (error) throw error;
@@ -474,17 +415,9 @@ Return EXACTLY ONE valid JSON object with a single root key called "questions", 
         console.error('[Past Papers] Unexpected error in extractQuestionsFromPdfBuffer:', unexpectedErr);
     }
 
-    // 3. Fallback: If all else fails, create a default question so the paper remains usable without 500
-    console.warn('[Past Papers] Fallback: Could not automatically detect individual questions from PDF. Creating initial document question.');
-    return [
-        {
-            question_number: '1',
-            question_type: 'theory',
-            text_content: 'Exam Paper (Scanned / Image Document)\n\nThis past paper was uploaded as a scanned or image document. You can review the document and practice answering questions with the AI tutor.',
-            extracted_topic: 'GENERAL|Full Exam',
-            marks_available: 0
-        }
-    ];
+    // 3. No synthetic fabrication when automatic extraction yields 0 questions
+    console.warn('[Past Papers] Could not automatically detect individual questions from PDF.');
+    return [];
 }
 
 // Upload and OCR extraction
@@ -561,19 +494,26 @@ router.post('/upload', upload.single('file'), withAIQuota('handwriting_scan'), a
         const paperYear = parseInt(year) || new Date().getFullYear();
         const paperTitle = `${resolvedCourseCode} - ${paperYear} ${examTypeLabel} Exam`;
 
-        // 0. Deduplication check: prevent creating duplicate past papers per course
+        // 0. Deduplication check: prevent creating duplicate past papers per course.
+        // Scoped strictly to the requesting user — central-bank papers ingested for
+        // other students share the same course code/year/exam type and must not block
+        // this upload.
         const normalizedCode = resolvedCourseCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
         const { data: existingPaper } = await supabaseAdmin
             .from('past_papers')
             .select('id, title')
+            .eq('user_id', req.user!.id)
             .or(`course_id.eq.${courseId},normalized_course_code.eq.${normalizedCode}`)
             .eq('year', paperYear)
             .eq('exam_type', normalizedExamType)
+            .order('created_at', { ascending: false })
+            .limit(1)
             .maybeSingle();
 
         if (existingPaper) {
             return res.status(409).json({
-                error: `A past paper for ${resolvedCourseCode} (${paperYear} ${examTypeLabel} Exam) already exists in your course bank.`
+                error: `A past paper for ${resolvedCourseCode} (${paperYear} ${examTypeLabel} Exam) already exists in your course bank.`,
+                paperId: existingPaper.id
             });
         }
 
@@ -638,11 +578,13 @@ router.post('/upload', upload.single('file'), withAIQuota('handwriting_scan'), a
             };
         });
 
-        const { error: qErr } = await supabaseAdmin
-            .from('past_paper_questions')
-            .insert(dbQuestions);
-            
-        if (qErr) throw qErr;
+        if (dbQuestions.length > 0) {
+            const { error: qErr } = await supabaseAdmin
+                .from('past_paper_questions')
+                .insert(dbQuestions);
+
+            if (qErr) throw qErr;
+        }
 
         try {
             await consumeUserQuota(req.user!.id, 'handwriting_scan');
@@ -1009,6 +951,40 @@ router.post('/delete-batch', async (req, res) => {
     } catch (err: any) {
         console.error('Error deleting batch papers:', err);
         res.status(500).json({ error: err.message || 'Failed to delete past papers', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+
+/**
+ * Check count and details of available past papers matching a normalized course code.
+ */
+router.get('/match', async (req: any, res) => {
+    try {
+        const rawCode = typeof req.query.code === 'string' ? req.query.code : '';
+        if (!rawCode.trim()) {
+            return res.json({ success: true, count: 0, papers: [] });
+        }
+
+        const normalizedCode = normalizeCourseCode(rawCode);
+        const { data: papers, error } = await supabaseAdmin
+            .from('past_papers')
+            .select('id, title, year, exam_type, status, course_code, institution_id, shared_to_community')
+            .eq('normalized_course_code', normalizedCode)
+            .order('year', { ascending: false });
+
+        if (error) {
+            throw error;
+        }
+
+        res.json({
+            success: true,
+            courseCode: rawCode.toUpperCase().trim(),
+            normalizedCode,
+            count: papers ? papers.length : 0,
+            papers: papers || [],
+        });
+    } catch (err: any) {
+        console.error('[Past Papers] Error matching course past papers:', err);
+        res.status(500).json({ error: 'Failed to match course past papers' });
     }
 });
 

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -43,6 +44,7 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
   const [filesData, setFilesData] = useState<FileUploadData[]>([])
   const [courses, setCourses] = useState<CourseOption[]>([])
   const [loadingCourses, setLoadingCourses] = useState(false)
+  const [copyrightAttested, setCopyrightAttested] = useState(false)
   const supabase = createClient()
 
   // Fetch courses when modal is opened
@@ -163,8 +165,10 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
               cloudForm.append('folder', signedData?.folder || 'unistudy_past_papers')
             }
 
+            const resourcePath =
+              fData.file.size <= 9.5 * 1024 * 1024 ? 'image' : 'raw'
             const cloudRes = await axios.post(
-              `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/raw/upload`,
+              `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${resourcePath}/upload`,
               cloudForm,
               {
                 onUploadProgress: (progressEvent) => {
@@ -192,6 +196,7 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
             '/api/past-papers/upload',
             {
               fileUrl: directFileUrl,
+              mimeType: fData.file.type || 'application/pdf',
               courseId: fData.courseId && fData.courseId !== 'new' ? fData.courseId : undefined,
               courseCode: courseCodeNormalized,
               courseName: courseNameTrimmed,
@@ -261,6 +266,7 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
 
   const handleClose = () => {
     setFilesData([])
+    setCopyrightAttested(false)
     onClose()
   }
 
@@ -440,17 +446,38 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
           {/* Add file dropzone */}
           <div className="border-2 border-dashed border-border rounded-xl p-6 flex flex-col items-center justify-center bg-muted/10 relative group hover:bg-muted/30 transition-colors cursor-pointer">
             <UploadCloud className="w-8 h-8 text-muted-foreground mb-2 group-hover:text-primary transition-colors" />
-            <span className="text-sm text-foreground font-medium">Click or drag to add past exam PDFs</span>
-            <span className="text-xs text-muted-foreground mt-0.5">Supports single or multi-page examination PDFs</span>
+            <span className="text-sm text-foreground font-medium">Click or drag to add past exam PDFs or page photos</span>
+            <span className="text-xs text-muted-foreground mt-0.5">Supports typed PDFs, scanned PDFs, and photographed exam pages</span>
             <input
               type="file"
               multiple
-              accept="application/pdf"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               onChange={handleFileSelect}
               disabled={isUploading}
             />
           </div>
+          {!allSuccess && filesData.length > 0 && (
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={copyrightAttested}
+                onChange={(e) => setCopyrightAttested(e.target.checked)}
+                disabled={isUploading}
+                className="mt-0.5 h-4 w-4 rounded border-border accent-[#00004E] dark:accent-[#D89A06] cursor-pointer shrink-0"
+              />
+              <span className="leading-relaxed">
+                I confirm I hold lawful access to study these past papers and that they are not confidential, leaked, or active exam papers under our{' '}
+                <Link href="/academic-integrity" target="_blank" className="font-semibold text-foreground underline hover:text-[#D89A06]">
+                  Academic Integrity Policy
+                </Link>{' '}
+                and{' '}
+                <Link href="/dmca" target="_blank" className="font-semibold text-foreground underline hover:text-[#D89A06]">
+                  Copyright Policy
+                </Link>.
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="flex justify-end gap-3 pt-4 border-t border-border mt-auto">
@@ -461,7 +488,10 @@ export function UploadModal({ isOpen, onClose, onSuccess, preselectedCourseId }:
               <Button variant="outline" onClick={handleClose} disabled={isUploading}>
                 Cancel
               </Button>
-              <Button onClick={handleUploadAll} disabled={isUploading || filesData.length === 0}>
+              <Button
+                onClick={handleUploadAll}
+                disabled={isUploading || filesData.length === 0 || !copyrightAttested}
+              >
                 {isUploading ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Processing OCR...

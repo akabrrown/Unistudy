@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import pdfParse from 'pdf-parse';
+import { z } from 'zod';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { authenticateUser } from '../middleware/auth';
 import { protectExpensiveEndpoint, deduplicateInFlightRequests } from '../middleware/expensiveGuard';
@@ -22,13 +23,27 @@ import {
   buildAreasOcrPrompt,
   buildDeterministicExamFocusSummary,
   buildDeterministicGapPracticeQuestions,
+  buildDeterministicMockExam,
   buildExamFocusSynthesisPrompt,
   buildGapPracticeQuestionsPrompt,
+  buildMockExamPrompt,
   computeAreasHash,
+  computeExamReadiness,
+  computeMockSectionScores,
   matchSlidesAndQuestionsToAreas,
+  normalizeAreaKey,
+  normalizeExamBlueprint,
+  parseExamBlueprint,
   parseExamFocusSynthesisJson,
   parseGapPracticeQuestionsJson,
   parseLecturerAreasInput,
+  parseMockExamJson,
+  updateMasteryFromEvidence,
+  type ExamAreaEvidenceInput,
+  type ExamAreaMasteryRecord,
+  type ExamBlueprint,
+  type ExamMockExam,
+  type MockAnswerRecord,
   type ExamFocusAreaSummary,
   type ExamFocusCoverageGap,
   type ExamFocusPracticeQuestion,
@@ -37,6 +52,12 @@ import {
   type ExamFocusSlideInput,
   type ExamFocusSlideMatch,
 } from '../../../shared/lib/examFocus';
+import {
+  buildPastPaperBatchPrompt,
+  normalizeBatchGradingResults,
+  parsePastPaperJsonResults,
+  type PastPaperAnswerInput,
+} from '../../../shared/lib/pastPaperGrader';
 
 const router = Router();
 router.use(authenticateUser);
@@ -59,13 +80,45 @@ const ALLOWED_EXTRACT_MIMES = new Set([
 const coursePacksCache = new TTLCache<any[]>(15_000, 300);
 const ephemeralPackStore = new TTLCache<any>(24 * 60 * 60 * 1000, 200);
 
+const MasteryEvidenceSchema = z.object({
+  area: z.string().trim().min(1).max(240),
+  marks_awarded: z.number().finite().min(0),
+  marks_available: z.number().finite().min(0),
+  graded: z.boolean().optional(),
+});
+
+const MasteryUpdateSchema = z.object({
+  courseId: z.string().uuid(),
+  evidence: z.array(MasteryEvidenceSchema).max(200).optional(),
+  areaTitle: z.string().trim().min(1).max(240).optional(),
+  manualStatus: z.enum(['unstudied', 'reviewing', 'mastered']).optional(),
+});
+
+const MockGenerateSchema = z.object({
+  courseId: z.string().uuid().optional(),
+});
+
+const MockGradeSchema = z.object({
+  attemptId: z.string().uuid(),
+  answers: z
+    .array(
+      z.object({
+        question_id: z.string().trim().min(1).max(120),
+        answer: z.string().max(20000).default(''),
+      })
+    )
+    .max(200),
+});
+
 function isMissingTableError(error: any): boolean {
   const code = String(error?.code || '');
   const msg = String(error?.message || '').toLowerCase();
+  const knownTables = ['exam_focus_packs', 'exam_area_mastery', 'exam_mock_attempts'];
   return (
     code === '42P01' ||
     code === 'PGRST205' ||
-    msg.includes('exam_focus_packs') && (msg.includes('does not exist') || msg.includes('schema cache'))
+    (knownTables.some((table) => msg.includes(table)) &&
+      (msg.includes('does not exist') || msg.includes('schema cache')))
   );
 }
 
@@ -75,9 +128,194 @@ function normalizeCode(value: string | null | undefined): string {
     .replace(/[^A-Z0-9]/g, '');
 }
 
+function toMasteryRecord(row: any): ExamAreaMasteryRecord {
+  return {
+    area_key: String(row.area_key || normalizeAreaKey(row.area_title || '')),
+    area_title: String(row.area_title || row.area_key || 'Exam area'),
+    status:
+      row.status === 'mastered' || row.status === 'reviewing' ? row.status : 'unstudied',
+    evidence_score: Number(row.evidence_score) || 0,
+    attempts: Number(row.attempts) || 0,
+    marks_awarded: Number(row.marks_awarded) || 0,
+    marks_available: Number(row.marks_available) || 0,
+    ease_factor: Number(row.ease_factor) || 2.5,
+    interval_days: Number(row.interval_days) || 0,
+    repetitions: Number(row.repetitions) || 0,
+    last_reviewed_at: row.last_reviewed_at || null,
+    next_review_at: row.next_review_at || null,
+  };
+}
+
+function masteryToRow(
+  userId: string,
+  courseId: string,
+  record: ExamAreaMasteryRecord
+): Record<string, unknown> {
+  return {
+    user_id: userId,
+    course_id: courseId,
+    area_key: record.area_key,
+    area_title: record.area_title,
+    status: record.status,
+    evidence_score: record.evidence_score,
+    attempts: record.attempts,
+    marks_awarded: record.marks_awarded,
+    marks_available: record.marks_available,
+    ease_factor: record.ease_factor,
+    interval_days: record.interval_days,
+    repetitions: record.repetitions,
+    last_reviewed_at: record.last_reviewed_at,
+    next_review_at: record.next_review_at,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+async function loadMasteryRecords(
+  userId: string,
+  courseId: string
+): Promise<ExamAreaMasteryRecord[]> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('exam_area_mastery')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('course_id', courseId)
+      .order('area_title', { ascending: true });
+    if (error) {
+      if (!isMissingTableError(error)) {
+        console.warn('[ExamFocus] Mastery load notice:', error.message);
+      }
+      return [];
+    }
+    return (data || []).map(toMasteryRecord);
+  } catch {
+    return [];
+  }
+}
+
+async function saveMasteryRecords(
+  userId: string,
+  courseId: string,
+  records: ExamAreaMasteryRecord[]
+): Promise<void> {
+  if (records.length === 0) return;
+  const rows = records.map((record) => masteryToRow(userId, courseId, record));
+  const { error } = await supabaseAdmin
+    .from('exam_area_mastery')
+    .upsert(rows, { onConflict: 'user_id,course_id,area_key' });
+  if (error && !isMissingTableError(error)) {
+    console.warn('[ExamFocus] Mastery save notice:', error.message);
+  }
+}
+
+async function resolvePackBlueprint(pack: any): Promise<ExamBlueprint | null> {
+  if (!pack) return null;
+  if (pack.blueprint) {
+    try {
+      return normalizeExamBlueprint(pack.blueprint);
+    } catch {
+      // Fall through to re-deriving from the raw input.
+    }
+  }
+  if (pack.raw_areas_input) {
+    return parseExamBlueprint(pack.raw_areas_input);
+  }
+  return null;
+}
+
+async function latestCourseBlueprint(courseId: string, userId: string): Promise<ExamBlueprint | null> {
+  try {
+    const { data } = await supabaseAdmin
+      .from('exam_focus_packs')
+      .select('blueprint, raw_areas_input')
+      .eq('user_id', userId)
+      .eq('course_id', courseId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!data) return null;
+    return resolvePackBlueprint(data);
+  } catch {
+    return null;
+  }
+}
+
+function manualStatusMap(
+  records: ExamAreaMasteryRecord[]
+): Record<string, 'unstudied' | 'reviewing' | 'mastered'> {
+  const manual: Record<string, 'unstudied' | 'reviewing' | 'mastered'> = {};
+  for (const record of records) {
+    if (record.attempts === 0) {
+      manual[record.area_title] = record.status;
+    }
+  }
+  return manual;
+}
+
+function extractChoiceLetter(value: string): string {
+  const clean = String(value || '').trim();
+  if (!clean) return '';
+  if (/^[A-E]$/i.test(clean)) return clean.toUpperCase();
+  const match = clean.match(/(?:^|[\s(])([A-E])[.)\s]/i) || clean.match(/^([A-E])/i);
+  return match ? match[1].toUpperCase() : '';
+}
+
+/**
+ * Transparent fallback when theory grading AI is unavailable. It is clearly
+ * labelled as an estimate in the feedback so students never see it as a real grade.
+ */
+function heuristicTheoryGrade(
+  studentAnswer: string,
+  expectedAnswer: string,
+  marksAvailable: number
+): number {
+  const answer = String(studentAnswer || '').trim();
+  if (!answer) return 0;
+  const expectedWords = new Set(
+    (String(expectedAnswer || '').toLowerCase().match(/[a-z]{4,}/g) || []).slice(0, 40)
+  );
+  const answerWords = new Set(answer.toLowerCase().match(/[a-z]{4,}/g) || []);
+  let overlap = 0;
+  for (const word of expectedWords) {
+    if (answerWords.has(word)) overlap += 1;
+  }
+  const coverage = expectedWords.size > 0 ? overlap / expectedWords.size : 0;
+  const lengthFactor = Math.min(1, answer.split(/\s+/).length / 80);
+  const percentage = Math.min(1, coverage * 0.7 + lengthFactor * 0.3);
+  return Math.round(marksAvailable * percentage * 2) / 2;
+}
+
+async function gradeMockTheoryAnswers(params: {
+  courseCode: string;
+  courseTitle: string;
+  answers: PastPaperAnswerInput[];
+}): Promise<Map<string, { marks_awarded: number; feedback: string; model_answer: string }>> {
+  const graded = new Map<string, { marks_awarded: number; feedback: string; model_answer: string }>();
+  if (params.answers.length === 0) return graded;
+
+  try {
+    const prompt = buildPastPaperBatchPrompt(params.answers, false);
+    const raw = await generateJsonWithGeminiOrFallback(prompt, 0.1, 8000);
+    if (!raw) return graded;
+    const parsed = normalizeBatchGradingResults(params.answers, parsePastPaperJsonResults(raw));
+    for (const item of parsed.results) {
+      graded.set(item.id, {
+        marks_awarded: item.marks_awarded,
+        feedback: item.feedback,
+        model_answer: item.model_answer,
+      });
+    }
+  } catch (err: any) {
+    console.warn('[ExamFocus] Mock theory grading notice:', err?.message || err);
+  }
+
+  return graded;
+}
+
 async function generateJsonWithGeminiOrFallback(
   prompt: string,
-  temperature: number
+  temperature: number,
+  maxTokens = 2400
 ): Promise<string | null> {
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
@@ -113,7 +351,7 @@ async function generateJsonWithGeminiOrFallback(
       ],
       response_format: { type: 'json_object' },
       temperature,
-      max_tokens: 2400,
+      max_tokens: maxTokens,
     });
     if (groqOut && groqOut.trim()) return groqOut;
   } catch (err: any) {
@@ -367,11 +605,18 @@ router.post(
       if (file.mimetype === 'application/pdf') {
         try {
           const parsedPdf = await pdfParse(file.buffer);
-          const textAreas = parseLecturerAreasInput(parsedPdf.text || '');
+          const pdfText = parsedPdf.text || '';
+          const textAreas = parseLecturerAreasInput(pdfText);
           if (textAreas.length > 0) {
+            const blueprint = parseExamBlueprint(pdfText);
+            const areas =
+              blueprint && blueprint.areas.length > 0
+                ? blueprint.areas.map((area) => area.title)
+                : textAreas;
             return res.json({
-              rawText: textAreas.join('\n'),
-              areas: textAreas,
+              rawText: pdfText.trim(),
+              areas,
+              blueprint,
               source: 'pdf_text',
             });
           }
@@ -506,7 +751,11 @@ router.post(
         });
       }
 
-      const areas = parseLecturerAreasInput(extractedText);
+      const blueprint = parseExamBlueprint(extractedText);
+      const areas =
+        blueprint && blueprint.areas.length > 0
+          ? blueprint.areas.map((area) => area.title)
+          : parseLecturerAreasInput(extractedText);
       if (areas.length === 0) {
         return res.status(422).json({
           error: 'No exam topics found in the uploaded file.',
@@ -515,8 +764,9 @@ router.post(
 
       void consumeUserQuota(req.user!.id, 'handwriting_scan', 'default').catch(() => {});
       return res.json({
-        rawText: areas.join('\n'),
+        rawText: extractedText.trim(),
         areas,
+        blueprint,
         source: 'vision_ocr',
       });
     } catch (err: any) {
@@ -552,7 +802,14 @@ router.post(
       }
 
       const targetCourseId = course.id;
-      const areas = parseLecturerAreasInput(rawAreasInput);
+      const blueprint = parsedBody.data.blueprint
+        ? normalizeExamBlueprint(parsedBody.data.blueprint)
+        : parseExamBlueprint(rawAreasInput);
+      const parsedAreas = parseLecturerAreasInput(rawAreasInput);
+      const areas =
+        blueprint && blueprint.areas.length > 0
+          ? blueprint.areas.map((area) => area.title)
+          : parsedAreas;
       if (areas.length === 0) {
         return res.status(400).json({ error: 'Enter at least one valid exam area or topic.' });
       }
@@ -567,7 +824,7 @@ router.post(
           const { data: existingPack, error: existingErr } = await supabaseAdmin
             .from('exam_focus_packs')
             .select(
-              'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
+              'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, blueprint, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
             )
             .eq('user_id', userId)
             .in('course_id', Array.from(new Set([targetCourseId, courseId])))
@@ -608,6 +865,7 @@ router.post(
         raw_areas_input: rawAreasInput,
         areas,
         areas_hash: areasHash,
+        blueprint: blueprint || null,
         matched_slides: matchedSlides,
         matched_questions: matchedQuestions,
         generated_questions: [] as Array<{ area: string; questions: ExamFocusPracticeQuestion[]; created_at: string }>,
@@ -621,7 +879,7 @@ router.post(
         .from('exam_focus_packs')
         .insert(baseRecord)
         .select(
-          'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
+          'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, blueprint, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
         )
         .single();
 
@@ -653,6 +911,436 @@ router.post(
 );
 
 /**
+ * GET /api/exam-focus/mastery?courseId=...
+ * Returns evidence-based mastery records, exam readiness and the active blueprint.
+ */
+router.get('/mastery', async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const courseId = String(req.query.courseId || '').trim();
+    if (!courseId) {
+      return res.status(400).json({ error: 'courseId query parameter is required.' });
+    }
+
+    const course = await verifyCourseOwnership(userId, courseId);
+    if (!course) {
+      return res.json({ records: [], readiness: null, blueprint: null });
+    }
+
+    const records = await loadMasteryRecords(userId, course.id);
+    const blueprint = await latestCourseBlueprint(course.id, userId);
+    const readiness = computeExamReadiness({
+      blueprint,
+      records,
+      manual: manualStatusMap(records),
+    });
+
+    return res.json({ records, readiness, blueprint });
+  } catch (err: any) {
+    console.error('[ExamFocus] Load mastery error:', err);
+    return res.status(500).json({ error: 'Failed to load exam mastery.' });
+  }
+});
+
+/**
+ * POST /api/exam-focus/mastery
+ * Records graded evidence or a manual status for an exam area.
+ */
+router.post(
+  '/mastery',
+  protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 10 }),
+  async (req: Request, res: Response) => {
+    try {
+      const parsedBody = MasteryUpdateSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        return res.status(400).json({
+          error: 'Invalid mastery payload',
+          details: parsedBody.error.format(),
+        });
+      }
+
+      const userId = req.user!.id;
+      const { courseId, evidence, areaTitle, manualStatus } = parsedBody.data;
+
+      const course = await verifyCourseOwnership(userId, courseId);
+      if (!course) {
+        return res.status(404).json({ error: 'Course not found or access denied.' });
+      }
+
+      let records = await loadMasteryRecords(userId, course.id);
+
+      if (Array.isArray(evidence) && evidence.length > 0) {
+        records = updateMasteryFromEvidence({
+          existing: records,
+          evidence: evidence as ExamAreaEvidenceInput[],
+        });
+        await saveMasteryRecords(userId, course.id, records);
+      }
+
+      if (areaTitle && manualStatus) {
+        const key = normalizeAreaKey(areaTitle);
+        const existing = records.find((record) => record.area_key === key);
+        // Once an area has graded evidence, the evidence decides the status so a
+        // manual tap cannot inflate readiness. Manual status only applies to
+        // areas the student has not attempted yet.
+        const effectiveStatus =
+          existing && existing.attempts > 0 ? existing.status : manualStatus;
+        const manualRecord: ExamAreaMasteryRecord = existing
+          ? { ...existing, status: effectiveStatus }
+          : {
+              area_key: key,
+              area_title: areaTitle,
+              status: manualStatus,
+              evidence_score: 0,
+              attempts: 0,
+              marks_awarded: 0,
+              marks_available: 0,
+              ease_factor: 2.5,
+              interval_days: 0,
+              repetitions: 0,
+              last_reviewed_at: null,
+              next_review_at: null,
+            };
+        await saveMasteryRecords(userId, course.id, [manualRecord]);
+        records = [
+          ...records.filter((record) => record.area_key !== key),
+          manualRecord,
+        ].sort((a, b) => a.area_title.localeCompare(b.area_title));
+      }
+
+      const blueprint = await latestCourseBlueprint(course.id, userId);
+      const readiness = computeExamReadiness({
+        blueprint,
+        records,
+        manual: manualStatusMap(records),
+      });
+
+      return res.json({ records, readiness, blueprint });
+    } catch (err: any) {
+      console.error('[ExamFocus] Save mastery error:', err);
+      return res.status(500).json({ error: 'Failed to save exam mastery.' });
+    }
+  }
+);
+
+/**
+ * POST /api/exam-focus/:packId/mock
+ * Generates a blueprint-shaped timed mock examination and persists an attempt.
+ */
+router.post(
+  '/:packId/mock',
+  protectExpensiveEndpoint({ maxPerMinute: 10, maxConcurrent: 2 }),
+  async (req: Request, res: Response) => {
+    try {
+      const parsedBody = MockGenerateSchema.safeParse(req.body || {});
+      if (!parsedBody.success) {
+        return res.status(400).json({ error: 'Invalid mock request.' });
+      }
+
+      const userId = req.user!.id;
+      const packId = String(req.params.packId);
+      const hintCourseId = parsedBody.data.courseId;
+
+      let pack: any = null;
+      if (!packId.startsWith('local-')) {
+        const { data, error } = await supabaseAdmin
+          .from('exam_focus_packs')
+          .select(
+            'id, user_id, course_id, title, raw_areas_input, areas, blueprint, matched_slides, matched_questions'
+          )
+          .eq('id', packId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (!error && data) pack = data;
+      } else if (hintCourseId) {
+        pack = ephemeralPackStore.get(`${userId}:${hintCourseId}:${packId}`);
+      }
+
+      if (!pack) {
+        return res.status(404).json({ error: 'Exam Focus Pack not found.' });
+      }
+
+      const resolvedCourseId = pack.course_id || hintCourseId;
+      if (!resolvedCourseId) {
+        return res.status(404).json({ error: 'Course not found for this pack.' });
+      }
+
+      const course = await verifyCourseOwnership(userId, resolvedCourseId);
+      if (!course) {
+        return res.status(404).json({ error: 'Course not found or access denied.' });
+      }
+
+      const blueprint = await resolvePackBlueprint(pack);
+      if (!blueprint || blueprint.sections.length === 0) {
+        return res.status(400).json({
+          error: 'blueprint_required',
+          message:
+            'Add the exam structure first (sections, question counts, marks and answer rules) before starting a timed mock.',
+        });
+      }
+
+      const matchedSlides: ExamFocusSlideMatch[] = Array.isArray(pack.matched_slides)
+        ? pack.matched_slides
+        : [];
+      const matchedQuestions: ExamFocusQuestionMatch[] = Array.isArray(pack.matched_questions)
+        ? pack.matched_questions
+        : [];
+      const courseCode = course.course_code || blueprint.course_code || 'COURSE';
+      const courseTitle = course.title || blueprint.course_title || 'Course';
+
+      let mock: ExamMockExam = buildDeterministicMockExam({
+        blueprint,
+        courseCode,
+        courseTitle,
+        matchedSlides,
+      });
+
+      const quota = await checkUserQuota(userId, 'exam_focus', 'default');
+      if (quota.allowed) {
+        const prompt = buildMockExamPrompt({
+          blueprint,
+          courseCode,
+          courseTitle,
+          matchedSlides,
+          matchedQuestions,
+        });
+        const raw = await generateJsonWithGeminiOrFallback(prompt, 0.15, 8000);
+        if (raw) {
+          mock = parseMockExamJson(raw, {
+            blueprint,
+            courseCode,
+            courseTitle,
+            matchedSlides,
+          });
+          void consumeUserQuota(userId, 'exam_focus', 'default').catch(() => {});
+        }
+      }
+
+      let attemptId: string | null = null;
+      const { data: attemptRow, error: attemptErr } = await supabaseAdmin
+        .from('exam_mock_attempts')
+        .insert({
+          user_id: userId,
+          course_id: course.id,
+          pack_id: pack.id && !String(pack.id).startsWith('local-') ? pack.id : null,
+          blueprint,
+          mock,
+          status: 'in_progress',
+          started_at: new Date().toISOString(),
+        })
+        .select('id')
+        .single();
+
+      if (!attemptErr && attemptRow) {
+        attemptId = attemptRow.id;
+      } else if (attemptErr && !isMissingTableError(attemptErr)) {
+        console.warn('[ExamFocus] Mock attempt persist notice:', attemptErr.message);
+      }
+
+      return res.json({
+        attemptId,
+        mock,
+        blueprint,
+        persisted: Boolean(attemptId),
+      });
+    } catch (err: any) {
+      console.error('[ExamFocus] Mock generation error:', err);
+      return res.status(500).json({ error: 'Failed to generate timed mock examination.' });
+    }
+  }
+);
+
+/**
+ * POST /api/exam-focus/:packId/mock/grade
+ * Deterministic MCQ scoring + AI theory grading, persisted section scores and mastery.
+ */
+router.post(
+  '/:packId/mock/grade',
+  protectExpensiveEndpoint({ maxPerMinute: 10, maxConcurrent: 3 }),
+  async (req: Request, res: Response) => {
+    try {
+      const parsedBody = MockGradeSchema.safeParse(req.body);
+      if (!parsedBody.success) {
+        return res.status(400).json({
+          error: 'Invalid mock answers',
+          details: parsedBody.error.format(),
+        });
+      }
+
+      const userId = req.user!.id;
+      const { attemptId, answers } = parsedBody.data;
+
+      const { data: attempt, error: attemptErr } = await supabaseAdmin
+        .from('exam_mock_attempts')
+        .select('*')
+        .eq('id', attemptId)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (attemptErr || !attempt) {
+        return res.status(404).json({ error: 'Mock attempt not found.' });
+      }
+
+      const mock = attempt.mock as ExamMockExam;
+      if (!mock || !Array.isArray(mock.questions) || mock.questions.length === 0) {
+        return res.status(400).json({ error: 'This mock attempt has no questions to grade.' });
+      }
+
+      const course = await verifyCourseOwnership(userId, attempt.course_id);
+      if (!course) {
+        return res.status(404).json({ error: 'Course not found or access denied.' });
+      }
+
+      const answerMap = new Map(answers.map((entry) => [entry.question_id, entry.answer || '']));
+      const theoryAnswers: PastPaperAnswerInput[] = mock.questions
+        .filter((question) => question.type === 'THEORY')
+        .map((question) => ({
+          id: question.id,
+          question_content: question.question,
+          marks_available: question.marks_available,
+          student_answer: (answerMap.get(question.id) || '').trim() || '[No answer provided]',
+        }));
+
+      const theoryGrades = await gradeMockTheoryAnswers({
+        courseCode: course.course_code || mock.course_code || 'COURSE',
+        courseTitle: course.title || mock.course_title || 'Course',
+        answers: theoryAnswers,
+      });
+
+      const answerRecords: MockAnswerRecord[] = [];
+      const results: Array<{
+        question_id: string;
+        area: string;
+        type: 'MCQ' | 'THEORY';
+        question: string;
+        student_answer: string;
+        marks_awarded: number;
+        marks_available: number;
+        correct_answer: string;
+        feedback: string;
+        model_answer: string;
+        graded: boolean;
+      }> = [];
+
+      for (const question of mock.questions) {
+        const rawAnswer = (answerMap.get(question.id) || '').trim();
+        let marksAwarded = 0;
+        let feedback = '';
+        let modelAnswer = '';
+        let graded = true;
+
+        if (question.type === 'MCQ') {
+          const correct = extractChoiceLetter(question.correct_answer);
+          const chosen = extractChoiceLetter(rawAnswer);
+          marksAwarded = chosen && correct && chosen === correct ? question.marks_available : 0;
+          feedback = chosen
+            ? marksAwarded > 0
+              ? `Correct. ${question.explanation || ''}`.trim()
+              : `Incorrect. The correct answer is ${correct || 'not available'}. ${question.explanation || ''}`.trim()
+            : 'No answer selected.';
+          modelAnswer = question.explanation || question.correct_answer;
+        } else {
+          const gradedItem = theoryGrades.get(question.id);
+          if (gradedItem) {
+            marksAwarded = gradedItem.marks_awarded;
+            feedback = gradedItem.feedback;
+            modelAnswer = gradedItem.model_answer || question.correct_answer;
+          } else {
+            marksAwarded = heuristicTheoryGrade(
+              rawAnswer,
+              `${question.correct_answer} ${question.explanation}`,
+              question.marks_available
+            );
+            feedback =
+              'Automatic examiner grading was unavailable, so this is an estimated mark based on key-point coverage. Review the model answer and mark yourself.';
+            modelAnswer = question.correct_answer;
+            graded = false;
+          }
+        }
+
+        marksAwarded = Math.max(0, Math.min(question.marks_available, marksAwarded));
+        answerRecords.push({
+          question_id: question.id,
+          area: question.area,
+          question_type: question.type,
+          marks_available: question.marks_available,
+          marks_awarded: marksAwarded,
+          graded,
+        });
+        results.push({
+          question_id: question.id,
+          area: question.area,
+          type: question.type,
+          question: question.question,
+          student_answer: rawAnswer,
+          marks_awarded: marksAwarded,
+          marks_available: question.marks_available,
+          correct_answer: question.correct_answer,
+          feedback,
+          model_answer: modelAnswer,
+          graded,
+        });
+      }
+
+      const sectionScores = computeMockSectionScores(mock, answerRecords);
+      const existingMastery = await loadMasteryRecords(userId, course.id);
+      const mastery = updateMasteryFromEvidence({
+        existing: existingMastery,
+        evidence: answerRecords.map((record) => ({
+          area: record.area,
+          marks_awarded: record.marks_awarded,
+          marks_available: record.marks_available,
+          graded: record.graded,
+        })),
+      });
+      await saveMasteryRecords(userId, course.id, mastery);
+
+      const blueprint =
+        (attempt.blueprint as ExamBlueprint | null) || (await resolvePackBlueprint(attempt));
+      const readiness = computeExamReadiness({
+        blueprint,
+        records: mastery,
+        manual: manualStatusMap(mastery),
+      });
+
+      const submittedAt = new Date().toISOString();
+      const { error: updateErr } = await supabaseAdmin
+        .from('exam_mock_attempts')
+        .update({
+          answers: results,
+          section_scores: sectionScores.sections,
+          score_awarded: sectionScores.score_awarded,
+          score_available: sectionScores.score_available,
+          percentage: sectionScores.percentage,
+          status: 'graded',
+          submitted_at: submittedAt,
+        })
+        .eq('id', attemptId)
+        .eq('user_id', userId);
+
+      if (updateErr && !isMissingTableError(updateErr)) {
+        console.warn('[ExamFocus] Mock grade persist notice:', updateErr.message);
+      }
+
+      return res.json({
+        attemptId,
+        submitted_at: submittedAt,
+        score_awarded: sectionScores.score_awarded,
+        score_available: sectionScores.score_available,
+        percentage: sectionScores.percentage,
+        sections: sectionScores.sections,
+        results,
+        mastery,
+        readiness,
+      });
+    } catch (err: any) {
+      console.error('[ExamFocus] Mock grading error:', err);
+      return res.status(500).json({ error: 'Failed to grade timed mock examination.' });
+    }
+  }
+);
+
+/**
  * GET /api/exam-focus/:courseId
  * Lists saved Exam Focus Packs for an owned course.
  */
@@ -679,7 +1367,7 @@ router.get('/:courseId', async (req: Request, res: Response) => {
     const { data, error } = await supabaseAdmin
       .from('exam_focus_packs')
       .select(
-        'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
+        'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, blueprint, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
       )
       .eq('user_id', userId)
       .in('course_id', courseIds)
@@ -843,7 +1531,7 @@ router.post(
 
       const { data: existing, error } = await supabaseAdmin
         .from('exam_focus_packs')
-        .select('id, user_id, course_id, title, raw_areas_input, areas, areas_hash, generated_questions')
+        .select('id, user_id, course_id, title, raw_areas_input, areas, areas_hash, blueprint, generated_questions')
         .eq('id', packId)
         .eq('user_id', userId)
         .maybeSingle();
@@ -882,6 +1570,7 @@ router.post(
         .update({
           matched_slides: matchedSlides,
           matched_questions: matchedQuestions,
+          blueprint: existing.blueprint || parseExamBlueprint(existing.raw_areas_input || ''),
           study_summary: summaries,
           coverage_gaps: coverageGaps,
           updated_at: new Date().toISOString(),
@@ -889,7 +1578,7 @@ router.post(
         .eq('id', packId)
         .eq('user_id', userId)
         .select(
-          'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
+          'id, user_id, course_id, title, raw_areas_input, areas, areas_hash, blueprint, matched_slides, matched_questions, generated_questions, study_summary, coverage_gaps, created_at, updated_at'
         )
         .single();
 

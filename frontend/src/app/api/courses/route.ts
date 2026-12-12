@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 import { cleanLectureTitle, formatCourseCode } from '@/lib/courses/lectureTitle';
-import { getServiceSupabase, syncCoursePapersFromKlok } from '@/lib/past-papers/ingestion';
+import { getServiceSupabase } from '@/lib/past-papers/ingestion';
 
 export const dynamic = 'force-dynamic';
 
@@ -178,8 +178,9 @@ export async function POST(request: Request) {
           console.warn('[Courses POST] Notice linking past papers:', linkErr);
         }
 
-        // Fire-and-forget background sync to ensure central bank has any papers uploaded to KLOK
-        void syncCoursePapersFromKlok(data.course_code, data.id, user.id);
+        // KLOK is never contacted on a user request. This course code is picked
+        // up by the once-a-day /api/cron/sync-past-papers job, which ingests new
+        // papers into the shared bank.
       }
     }
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
+  isKlokIngestEnabled,
   syncAllBankPapers,
   syncCoursePapersFromKlok,
 } from '@/lib/past-papers/ingestion';
@@ -55,6 +56,18 @@ async function handleSync(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const specificCourseCode = searchParams.get('courseCode');
+
+    if (!isKlokIngestEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'klok_credentials_missing',
+          message:
+            'KLOK_API_KEY is not configured, so the bank sync cannot run. Set it in the server environment.',
+        },
+        { status: 503 }
+      );
+    }
 
     // 2. Perform Bank Sync
     if (specificCourseCode) {

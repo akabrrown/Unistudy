@@ -47,6 +47,7 @@ import 'katex/dist/katex.min.css'
 import { MovePaperDialog } from '@/components/past-papers/MovePaperDialog'
 import { StructuredQuestionView } from '@/components/past-papers/StructuredQuestionView'
 import { normalizePastPaperTitle, resolveDisplayCourseCode } from '@/lib/past-papers/titleNormalizer';
+import { filterAuthenticQuestions } from '../../../../../../shared/lib/pastPaperExtractor';
 import { cn } from '@/lib/utils';
 
 const OPTION_LETTER_STYLES: Record<string, string> = {
@@ -189,7 +190,8 @@ export default function PastPaperDetails() {
               ...pData,
               download_url: pData.download_url || `/api/v1/past-questions/download?id=${encodeURIComponent(pData.id)}`,
             });
-            const qData = pData.past_paper_questions || pData.questions || [];
+            const rawQData = pData.past_paper_questions || pData.questions || [];
+            const qData = filterAuthenticQuestions(rawQData);
             if (Array.isArray(qData) && qData.length > 0) {
               let sortedQs = [...qData].sort((a: any, b: any) => 
                 String(a.question_number || a.id).localeCompare(String(b.question_number || b.id), undefined, { numeric: true })
@@ -239,13 +241,14 @@ export default function PastPaperDetails() {
             download_url: pData.file_url || directPdfUrl || `/api/v1/past-questions/download?id=${encodeURIComponent(pData.id)}`,
           });
           
-          const { data: qData } = await supabase
+          const { data: rawQData } = await supabase
             .from('past_paper_questions')
             .select('*')
             .eq('past_paper_id', pData.id)
             .order('question_number', { ascending: true });
-            
-          if (qData && qData.length > 0) {
+
+          const qData = filterAuthenticQuestions(rawQData);
+          if (qData.length > 0) {
             let sortedQs = [...qData].sort((a, b) => 
               String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
             );
@@ -264,23 +267,44 @@ export default function PastPaperDetails() {
           }
         }
       } else {
-        // Fallback for KLOK string IDs
-        const safeFallbackCode = resolveDisplayCourseCode({
-          paperTitle: String(params.id),
-          fallback: 'EXAM',
-        });
-        setPaper({
-          id: params.id,
-          title: String(params.id),
-          course_code: safeFallbackCode,
-          year: new Date().getFullYear(),
-          exam_type: 'end-semester',
-          created_at: new Date().toISOString(),
-          download_url: `/api/v1/past-questions/download?id=${encodeURIComponent(String(params.id))}`,
-          courses: {
-            course_code: safeFallbackCode,
-          },
-        });
+        // Legacy external id: resolve the banked row by klok_id only. The bank
+        // is the single source of truth; unbanked papers arrive via daily sync.
+        const { data: bankRows } = await supabase
+          .from('past_papers')
+          .select('*, courses(course_code, title)')
+          .eq('klok_id', params.id)
+          .limit(1);
+        const bankPaper = Array.isArray(bankRows) ? bankRows[0] : null;
+
+        if (bankPaper) {
+          setPaper({
+            ...bankPaper,
+            download_url: `/api/v1/past-questions/download?id=${encodeURIComponent(bankPaper.id)}`,
+          });
+          const { data: rawQData } = await supabase
+            .from('past_paper_questions')
+            .select('*')
+            .eq('past_paper_id', bankPaper.id)
+            .order('question_number', { ascending: true });
+          const qData = filterAuthenticQuestions(rawQData);
+          if (qData.length > 0) {
+            let sortedQs = [...qData].sort((a, b) =>
+              String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
+            );
+            sortedQs = sortedQs.map((q) => {
+              const hasPrefix = q.extracted_topic && q.extracted_topic.includes('|');
+              const isMcq = hasPrefix
+                ? q.extracted_topic.startsWith('MCQ|')
+                : /(?:^|\n)[ \t]*[A-Ea-e][.)][ \t]+\S/m.test(q.text_content);
+              return isMcq
+                ? { ...q, marks_available: q.marks_available || 1, isMcq: true }
+                : { ...q, isMcq: false };
+            });
+            foundQuestions = sortedQs;
+            setQuestions(sortedQs);
+          }
+        }
+        // No banked row: leave `paper` null so the Not Found state renders.
       }
       
       setLoading(false);

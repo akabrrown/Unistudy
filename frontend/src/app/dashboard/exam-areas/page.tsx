@@ -10,6 +10,7 @@ import 'katex/dist/katex.min.css';
 import {
   AlertTriangle,
   ArrowRight,
+  Award,
   BookOpen,
   Check,
   CheckCircle2,
@@ -21,12 +22,15 @@ import {
   GraduationCap,
   Layers,
   Loader2,
+  Play,
   Plus,
   Printer,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   Target,
+  Timer,
   Trash2,
   WifiOff,
   X,
@@ -36,6 +40,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { apiFetch } from '@/lib/api/client';
 import { getSlideThumbnailUrl } from '@/lib/images';
 import { resolveCourseColor } from '@/lib/constants/courses';
@@ -44,11 +49,16 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { ExamFocusDialog } from '@/components/exam-focus/ExamFocusDialog';
 import type {
+  ExamAreaMasteryRecord,
+  ExamBlueprint,
   ExamFocusAreaSummary,
   ExamFocusCoverageGap,
   ExamFocusPracticeQuestion,
   ExamFocusQuestionMatch,
   ExamFocusSlideMatch,
+  ExamMockExam,
+  ExamReadinessResult,
+  MockSectionScore,
 } from '../../../../../shared/lib/examFocus';
 
 export interface ExamFocusCourseOption {
@@ -77,12 +87,71 @@ export interface ExamFocusPack {
   generated_questions?: GeneratedPracticeGroup[];
   study_summary: ExamFocusAreaSummary[];
   coverage_gaps: ExamFocusCoverageGap[];
+  blueprint?: ExamBlueprint | null;
   created_at?: string;
   updated_at?: string;
   persisted?: boolean;
 }
 
 type MasteryStatus = 'mastered' | 'reviewing' | 'unstudied';
+
+interface MockResultItem {
+  question_id: string;
+  area: string;
+  type: 'MCQ' | 'THEORY';
+  question: string;
+  student_answer: string;
+  marks_awarded: number;
+  marks_available: number;
+  correct_answer: string;
+  feedback: string;
+  model_answer: string;
+  graded: boolean;
+}
+
+interface MockGradeResponse {
+  attemptId: string;
+  score_awarded: number;
+  score_available: number;
+  percentage: number;
+  sections: MockSectionScore[];
+  results: MockResultItem[];
+  mastery: ExamAreaMasteryRecord[];
+  readiness: ExamReadinessResult;
+}
+
+interface MockSession {
+  attemptId: string | null;
+  packId: string;
+  mock: ExamMockExam;
+  answers: Record<string, string>;
+  deadline: number;
+}
+
+function formatClock(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(rest).padStart(2, '0')}`
+    : `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+function sectionCountedMarks(section: ExamBlueprint['sections'][number]): number {
+  const answerable =
+    section.answer_count > 0 && section.item_count > 0
+      ? Math.min(section.answer_count, section.item_count)
+      : section.item_count;
+  return section.marks_per_item > 0
+    ? Math.round(answerable * section.marks_per_item * 100) / 100
+    : section.total_marks;
+}
+
+function optionLetter(option: string, index: number): string {
+  const match = String(option || '').match(/^([A-Ea-e])[.)\s]/);
+  return (match?.[1] || String.fromCharCode(65 + index)).toUpperCase();
+}
 
 const OFFLINE_CACHE_PREFIX = 'unistudy_exam_focus_packs_v1_';
 const MASTERY_STORAGE_PREFIX = 'unistudy_exam_area_mastery_';
@@ -135,14 +204,28 @@ export default function ExamAreasPage() {
   const [loadingPacks, setLoadingPacks] = useState(false);
   const [activePackId, setActivePackId] = useState<string>('');
 
-  const [activeTab, setActiveTab] = useState<'summary' | 'slides' | 'questions' | 'drills'>(
-    (tabParam as any) || 'summary'
-  );
+  const [activeTab, setActiveTab] = useState<
+    'summary' | 'slides' | 'questions' | 'drills' | 'mock'
+  >((tabParam as any) || 'summary');
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | MasteryStatus>('all');
 
   // Mastery checklist: areaName -> 'mastered' | 'reviewing' | 'unstudied'
   const [masteryMap, setMasteryMap] = useState<Record<string, MasteryStatus>>({});
+  const [masteryRecords, setMasteryRecords] = useState<ExamAreaMasteryRecord[]>([]);
+  const [readiness, setReadiness] = useState<ExamReadinessResult | null>(null);
+  const [courseBlueprint, setCourseBlueprint] = useState<ExamBlueprint | null>(null);
+  const [loadingMastery, setLoadingMastery] = useState(false);
+  const [savingManualArea, setSavingManualArea] = useState<string | null>(null);
+
+  // Graded timed mock state
+  const [mockSession, setMockSession] = useState<MockSession | null>(null);
+  const [mockResult, setMockResult] = useState<MockGradeResponse | null>(null);
+  const [startingMock, setStartingMock] = useState(false);
+  const [gradingMock, setGradingMock] = useState(false);
+  const [mockNotice, setMockNotice] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const mockAutoSubmittedRef = React.useRef(false);
 
   // Interactive drills state
   const [mcqSelections, setMcqSelections] = useState<Record<string, string>>({});
@@ -162,7 +245,7 @@ export default function ExamAreasPage() {
       const { state } = await hydrateWorkspaceState<{
         selectedCourseId?: string;
         activePackId?: string;
-        activeTab?: 'summary' | 'slides' | 'questions' | 'drills';
+        activeTab?: 'summary' | 'slides' | 'questions' | 'drills' | 'mock';
         searchFilter?: string;
         statusFilter?: 'all' | MasteryStatus;
       }>({ scope: 'exam_areas_filters' });
@@ -296,62 +379,137 @@ export default function ExamAreasPage() {
     [courses, selectedCourseId]
   );
 
-  // Load mastery checklist from localStorage + user cloud workspace state
-  useEffect(() => {
-    if (!activePack) return;
-    let localMap: Record<string, MasteryStatus> = {};
-    try {
-      const raw = localStorage.getItem(`${MASTERY_STORAGE_PREFIX}${activePack.id}`);
-      if (raw) {
-        localMap = JSON.parse(raw);
-        setMasteryMap(localMap);
-      } else {
-        setMasteryMap({});
-      }
-    } catch {
-      setMasteryMap({});
-    }
+  const examBlueprint = activePack?.blueprint || courseBlueprint;
+  const nextBestArea = readiness?.next_best_area || null;
 
-    let mounted = true;
-    void (async () => {
-      const { state } = await hydrateWorkspaceState<{ packs?: Record<string, Record<string, MasteryStatus>> }>({
-        scope: 'exam_areas_mastery',
+  const applyMasteryResponse = useCallback(
+    (payload: any) => {
+      const records: ExamAreaMasteryRecord[] = Array.isArray(payload?.records)
+        ? payload.records
+        : [];
+      setMasteryRecords(records);
+      if (payload && 'readiness' in payload) setReadiness(payload.readiness ?? null);
+      if (payload && 'blueprint' in payload) setCourseBlueprint(payload.blueprint ?? null);
+      const map: Record<string, MasteryStatus> = {};
+      records.forEach((record) => {
+        map[record.area_title] = record.status;
       });
-      if (!mounted || !state?.packs) return;
-      const remotePackMap = state.packs[activePack.id];
-      if (remotePackMap && Object.keys(remotePackMap).length > 0) {
-        const merged = { ...remotePackMap, ...localMap };
-        setMasteryMap(merged);
+      setMasteryMap(map);
+      if (selectedCourseId) {
         try {
-          localStorage.setItem(`${MASTERY_STORAGE_PREFIX}${activePack.id}`, JSON.stringify(merged));
+          localStorage.setItem(
+            `${MASTERY_STORAGE_PREFIX}${selectedCourseId}`,
+            JSON.stringify(map)
+          );
         } catch {}
       }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [activePack]);
+    },
+    [selectedCourseId]
+  );
 
-  const setAreaStatus = (area: string, status: MasteryStatus) => {
+  const loadMasteryForCourse = useCallback(async (courseId: string) => {
+    if (!courseId) {
+      setMasteryRecords([]);
+      setReadiness(null);
+      setCourseBlueprint(null);
+      setMasteryMap({});
+      return;
+    }
+    setLoadingMastery(true);
+    try {
+      if (typeof window !== 'undefined' && !window.navigator.onLine) {
+        const raw = localStorage.getItem(`${MASTERY_STORAGE_PREFIX}${courseId}`);
+        setMasteryMap(raw ? JSON.parse(raw) : {});
+        return;
+      }
+
+      const res = await apiFetch(`/exam-focus/mastery?courseId=${encodeURIComponent(courseId)}`);
+      const records: ExamAreaMasteryRecord[] = Array.isArray(res?.records) ? res.records : [];
+      setMasteryRecords(records);
+      setReadiness(res?.readiness || null);
+      setCourseBlueprint(res?.blueprint || null);
+      const map: Record<string, MasteryStatus> = {};
+      records.forEach((record) => {
+        map[record.area_title] = record.status;
+      });
+      setMasteryMap(map);
+      try {
+        localStorage.setItem(`${MASTERY_STORAGE_PREFIX}${courseId}`, JSON.stringify(map));
+      } catch {}
+    } catch {
+      try {
+        const raw = localStorage.getItem(`${MASTERY_STORAGE_PREFIX}${courseId}`);
+        if (raw) setMasteryMap(JSON.parse(raw));
+      } catch {}
+    } finally {
+      setLoadingMastery(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMasteryForCourse(selectedCourseId);
+  }, [selectedCourseId, loadMasteryForCourse]);
+
+  const masteryRecordByArea = useMemo(() => {
+    const map: Record<string, ExamAreaMasteryRecord> = {};
+    masteryRecords.forEach((record) => {
+      map[record.area_title.toLowerCase()] = record;
+    });
+    return map;
+  }, [masteryRecords]);
+
+  const setAreaStatus = async (area: string, status: MasteryStatus) => {
     if (!activePack) return;
     setMasteryMap((prev) => {
       const next = { ...prev, [area]: status };
       try {
-        localStorage.setItem(`${MASTERY_STORAGE_PREFIX}${activePack.id}`, JSON.stringify(next));
+        localStorage.setItem(
+          `${MASTERY_STORAGE_PREFIX}${activePack.course_id}`,
+          JSON.stringify(next)
+        );
       } catch {}
-      void (async () => {
-        const { state } = await hydrateWorkspaceState<{ packs?: Record<string, Record<string, MasteryStatus>> }>({
-          scope: 'exam_areas_mastery',
-        });
-        const allPacks = { ...(state?.packs || {}), [activePack.id]: next };
-        await saveWorkspaceState('exam_areas_mastery', { packs: allPacks }, { immediate: true });
-      })();
       return next;
     });
+
+    if (isOffline) return;
+
+    setSavingManualArea(area);
+    try {
+      const res = await apiFetch('/exam-focus/mastery', {
+        method: 'POST',
+        body: JSON.stringify({
+          courseId: activePack.course_id,
+          areaTitle: area,
+          manualStatus: status,
+        }),
+      });
+      applyMasteryResponse(res);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not save mastery status.');
+    } finally {
+      setSavingManualArea(null);
+    }
   };
 
-  // Readiness stats
+  // Readiness stats (weighted, evidence-based when attempts exist)
   const masteryStats = useMemo(() => {
+    if (readiness && readiness.areas.length > 0) {
+      const total = readiness.areas.length;
+      const mastered = readiness.areas.filter(
+        (area) => area.status === 'mastered' && area.evidence >= 75
+      ).length;
+      const reviewing = readiness.areas.filter(
+        (area) => area.status === 'reviewing' || (area.status === 'mastered' && area.evidence < 75)
+      ).length;
+      return {
+        mastered,
+        reviewing,
+        unstudied: Math.max(0, total - mastered - reviewing),
+        percent: readiness.percent,
+        total,
+      };
+    }
+
     if (!activePack || activePack.areas.length === 0) {
       return { mastered: 0, reviewing: 0, unstudied: 0, percent: 0, total: 0 };
     }
@@ -369,7 +527,7 @@ export default function ExamAreasPage() {
 
     const percent = Math.round((mastered / total) * 100);
     return { mastered, reviewing, unstudied, percent, total };
-  }, [activePack, masteryMap]);
+  }, [readiness, activePack, masteryMap]);
 
   // Total marks available in questions
   const totalMarks = useMemo(() => {
@@ -460,6 +618,122 @@ export default function ExamAreasPage() {
       setGeneratingPracticeArea(null);
     }
   };
+
+  const setMockAnswer = (questionId: string, answer: string) => {
+    setMockSession((prev) =>
+      prev
+        ? { ...prev, answers: { ...prev.answers, [questionId]: answer } }
+        : prev
+    );
+  };
+
+  const handleStartMock = async () => {
+    if (!activePack || isOffline) {
+      if (isOffline) toast.error('Reconnect to start a timed mock examination.');
+      return;
+    }
+    setStartingMock(true);
+    setMockNotice(null);
+    try {
+      const res = await apiFetch(`/exam-focus/${activePack.id}/mock`, {
+        method: 'POST',
+        body: JSON.stringify({ courseId: activePack.course_id }),
+      });
+      if (!res?.mock) {
+        throw new Error('Mock examination could not be generated.');
+      }
+      setMockResult(null);
+      setMockSession({
+        attemptId: res.attemptId || null,
+        packId: activePack.id,
+        mock: res.mock as ExamMockExam,
+        answers: {},
+        deadline: Date.now() + Math.max(5, res.mock.duration_minutes || 60) * 60_000,
+      });
+      setNowTick(Date.now());
+      mockAutoSubmittedRef.current = false;
+      if (res.blueprint) setCourseBlueprint(res.blueprint);
+      if (!res.persisted) {
+        setMockNotice(
+          'This attempt will be graded, but it could not be saved for history. Finish it in one sitting.'
+        );
+      }
+      setActiveTab('mock');
+    } catch (err: any) {
+      const msg = err?.message || 'Could not start the timed mock.';
+      setMockNotice(msg);
+      toast.error(msg);
+    } finally {
+      setStartingMock(false);
+    }
+  };
+
+  const handleGradeMock = useCallback(async () => {
+    if (!mockSession || gradingMock) return;
+    if (!mockSession.attemptId) {
+      setMockNotice(
+        'This attempt was not saved by the server, so automatic grading is unavailable. Start a new mock while online to get graded.'
+      );
+      return;
+    }
+
+    setGradingMock(true);
+    try {
+      const answers = Object.entries(mockSession.answers).map(([question_id, answer]) => ({
+        question_id,
+        answer,
+      }));
+      const res = (await apiFetch(`/exam-focus/${mockSession.packId}/mock/grade`, {
+        method: 'POST',
+        body: JSON.stringify({ attemptId: mockSession.attemptId, answers }),
+      })) as MockGradeResponse;
+
+      setMockResult(res);
+      applyMasteryResponse({ records: res.mastery, readiness: res.readiness });
+      toast.success(`Mock graded: ${res.percentage}% (${res.score_awarded}/${res.score_available} marks)`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not grade the mock examination.');
+    } finally {
+      setGradingMock(false);
+    }
+  }, [mockSession, gradingMock, applyMasteryResponse]);
+
+  const resetMock = () => {
+    setMockSession(null);
+    setMockResult(null);
+    setMockNotice(null);
+    mockAutoSubmittedRef.current = false;
+  };
+
+  useEffect(() => {
+    setMockSession(null);
+    setMockResult(null);
+    setMockNotice(null);
+    mockAutoSubmittedRef.current = false;
+  }, [selectedCourseId, activePackId]);
+
+  const mockRemainingSeconds = mockSession
+    ? Math.max(0, Math.floor((mockSession.deadline - nowTick) / 1000))
+    : 0;
+
+  useEffect(() => {
+    if (!mockSession || mockResult) return;
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [mockSession, mockResult]);
+
+  useEffect(() => {
+    if (
+      mockSession &&
+      !mockResult &&
+      !gradingMock &&
+      mockRemainingSeconds <= 0 &&
+      !mockAutoSubmittedRef.current
+    ) {
+      mockAutoSubmittedRef.current = true;
+      void handleGradeMock();
+    }
+  }, [mockSession, mockResult, gradingMock, mockRemainingSeconds, handleGradeMock]);
 
   // Filtered areas for Summary tab
   const filteredAreas = useMemo(() => {
@@ -710,7 +984,121 @@ export default function ExamAreasPage() {
                   title="Reviewing"
                 />
               </div>
+              {loadingMastery ? (
+                <p className="text-[10px] text-muted-foreground font-mono">Syncing graded evidence…</p>
+              ) : null}
             </div>
+
+            {/* Next Best Action */}
+            {nextBestArea ? (
+              <div className="rounded-xl border border-[#D89A06]/40 bg-[#D89A06]/5 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
+                <div className="flex items-start gap-2.5">
+                  <div className="w-7 h-7 rounded-lg bg-[#00004E] text-[#D89A06] flex items-center justify-center shrink-0">
+                    <ArrowRight size={14} />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                      Next best action
+                    </p>
+                    <p className="text-xs font-bold text-foreground">
+                      {nextBestArea.area}{' '}
+                      <span className="font-normal text-muted-foreground">
+                        · {Math.round(nextBestArea.evidence)}% evidence
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Highest-weight area with the lowest evidence. Close this gap first.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearchFilter(nextBestArea.area);
+                      setActiveTab('summary');
+                    }}
+                    className="h-8 text-xs border-border hover:bg-muted cursor-pointer"
+                  >
+                    Review area
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void handleGeneratePractice(nextBestArea.area)}
+                    disabled={generatingPracticeArea === nextBestArea.area || isOffline}
+                    className="h-8 text-xs font-semibold gap-1.5 bg-[#00004E] text-white hover:bg-[#00004E]/90 cursor-pointer border border-[#D89A06]/50"
+                  >
+                    {generatingPracticeArea === nextBestArea.area ? (
+                      <Loader2 size={12} className="animate-spin text-[#D89A06]" />
+                    ) : (
+                      <Target size={12} className="text-[#D89A06]" />
+                    )}
+                    Practice now
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Official Exam Blueprint */}
+            {examBlueprint && examBlueprint.sections.length > 0 ? (
+              <div className="rounded-xl border border-border bg-background p-4 space-y-3 shadow-2xs print:hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <FileText size={14} className="text-primary" />
+                    Official Exam Structure
+                  </h3>
+                  <span className="text-[11px] font-mono text-muted-foreground">
+                    {examBlueprint.total_marks} marks
+                    {examBlueprint.duration_minutes
+                      ? ` · ${examBlueprint.duration_minutes} min`
+                      : ''}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {examBlueprint.sections.map((section) => {
+                    const answered =
+                      section.answer_count > 0 && section.answer_count < section.item_count
+                        ? section.answer_count
+                        : section.item_count;
+                    return (
+                      <div
+                        key={section.id}
+                        className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-foreground truncate">
+                            {section.label}
+                          </span>
+                          <span
+                            className={cn(
+                              'text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border shrink-0',
+                              section.question_type === 'MCQ'
+                                ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'
+                                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                            )}
+                          >
+                            {section.question_type}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          {section.item_count} question{section.item_count === 1 ? '' : 's'} ·{' '}
+                          {section.marks_per_item} mark{section.marks_per_item === 1 ? '' : 's'} each
+                        </p>
+                        <p className="text-[11px] font-semibold text-foreground">
+                          Answer any {answered} · {sectionCountedMarks(section)} marks
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+                {examBlueprint.coverage_rule ? (
+                  <p className="text-[11px] text-muted-foreground border-t border-border/50 pt-2">
+                    {examBlueprint.coverage_rule}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* 4 Stat Metric Tiles */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
@@ -811,6 +1199,25 @@ export default function ExamAreasPage() {
                 <Sparkles size={14} className="text-[#D89A06]" />
                 <span>Targeted Drills ({totalGeneratedQuestions})</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('mock')}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer',
+                  activeTab === 'mock'
+                    ? 'bg-[#00004E] text-white shadow-xs font-bold'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                )}
+              >
+                <Timer size={14} className="text-[#D89A06]" />
+                <span>
+                  Timed Mock
+                  {examBlueprint && examBlueprint.sections.length > 0
+                    ? ` (${examBlueprint.total_marks} mks)`
+                    : ''}
+                </span>
+              </button>
             </div>
 
             {/* Search filter input */}
@@ -880,6 +1287,7 @@ export default function ExamAreasPage() {
                       (q) => q.area.toLowerCase() === area.toLowerCase()
                     ).length;
                     const status = masteryMap[area] || 'unstudied';
+                    const masteryRecord = masteryRecordByArea[area.toLowerCase()];
                     const hasDrills = (activePack.generated_questions || []).some(
                       (g) => g.area.toLowerCase() === area.toLowerCase() && (g.questions?.length || 0) > 0
                     );
@@ -903,6 +1311,19 @@ export default function ExamAreasPage() {
                                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                                   {questionCount} past {questionCount === 1 ? 'question' : 'questions'}
                                 </span>
+                                {masteryRecord ? (
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#D89A06]/10 text-[#8a6204] dark:text-[#D89A06] border border-[#D89A06]/25">
+                                    {Math.round(masteryRecord.evidence_score)}% evidence ·{' '}
+                                    {masteryRecord.attempts} attempt
+                                    {masteryRecord.attempts === 1 ? '' : 's'}
+                                  </span>
+                                ) : null}
+                                {masteryRecord?.next_review_at ? (
+                                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border">
+                                    Next review{' '}
+                                    {new Date(masteryRecord.next_review_at).toLocaleDateString()}
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           </div>
@@ -912,9 +1333,15 @@ export default function ExamAreasPage() {
                             <div className="flex items-center p-0.5 rounded-lg border border-border bg-muted/40">
                               <button
                                 type="button"
-                                onClick={() => setAreaStatus(area, 'unstudied')}
+                                onClick={() => void setAreaStatus(area, 'unstudied')}
+                                disabled={savingManualArea === area || (masteryRecord?.attempts || 0) > 0}
+                                title={
+                                  (masteryRecord?.attempts || 0) > 0
+                                    ? 'Status is evidence-based after a graded attempt'
+                                    : 'Mark this area as not yet studied'
+                                }
                                 className={cn(
-                                  'px-2 py-1 rounded-md text-[10px] font-semibold transition-all',
+                                  'px-2 py-1 rounded-md text-[10px] font-semibold transition-all disabled:opacity-60 disabled:cursor-wait',
                                   status === 'unstudied'
                                     ? 'bg-background text-foreground shadow-2xs font-bold'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -924,9 +1351,15 @@ export default function ExamAreasPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setAreaStatus(area, 'reviewing')}
+                                onClick={() => void setAreaStatus(area, 'reviewing')}
+                                disabled={savingManualArea === area || (masteryRecord?.attempts || 0) > 0}
+                                title={
+                                  (masteryRecord?.attempts || 0) > 0
+                                    ? 'Status is evidence-based after a graded attempt'
+                                    : 'Mark this area as in progress'
+                                }
                                 className={cn(
-                                  'px-2 py-1 rounded-md text-[10px] font-semibold transition-all',
+                                  'px-2 py-1 rounded-md text-[10px] font-semibold transition-all disabled:opacity-60 disabled:cursor-wait',
                                   status === 'reviewing'
                                     ? 'bg-[#D89A06] text-white shadow-2xs font-bold'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -936,9 +1369,15 @@ export default function ExamAreasPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setAreaStatus(area, 'mastered')}
+                                onClick={() => void setAreaStatus(area, 'mastered')}
+                                disabled={savingManualArea === area || (masteryRecord?.attempts || 0) > 0}
+                                title={
+                                  (masteryRecord?.attempts || 0) > 0
+                                    ? 'Status is evidence-based after a graded attempt'
+                                    : 'Mark this area as mastered'
+                                }
                                 className={cn(
-                                  'px-2 py-1 rounded-md text-[10px] font-semibold transition-all',
+                                  'px-2 py-1 rounded-md text-[10px] font-semibold transition-all disabled:opacity-60 disabled:cursor-wait',
                                   status === 'mastered'
                                     ? 'bg-emerald-600 text-white shadow-2xs font-bold'
                                     : 'text-muted-foreground hover:text-foreground'
@@ -1401,6 +1840,356 @@ export default function ExamAreasPage() {
               )}
             </div>
           )}
+
+          {/* TAB 5: Graded Timed Mock */}
+          {activeTab === 'mock' && (
+            <div className="space-y-4">
+              {mockNotice ? (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+                  {mockNotice}
+                </div>
+              ) : null}
+
+              {!mockSession && !mockResult ? (
+                !examBlueprint || examBlueprint.sections.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border bg-card/50 p-10 text-center space-y-3">
+                    <Timer className="w-10 h-10 text-[#D89A06] mx-auto opacity-75" />
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-bold text-foreground">Add the exam structure first</h3>
+                      <p className="text-xs text-muted-foreground max-w-lg mx-auto">
+                        A timed mock mirrors the official paper only when the blueprint has sections,
+                        question counts, marks and answer rules. Upload or paste the lecturer&apos;s
+                        blueprint in the builder.
+                      </p>
+                    </div>
+                    <Button
+                      onClick={() => setIsBuilderOpen(true)}
+                      className="h-9 px-4 text-xs font-semibold gap-1.5 bg-[#00004E] text-white hover:bg-[#00004E]/90 cursor-pointer border border-[#D89A06]/50"
+                    >
+                      <Plus size={14} className="text-[#D89A06]" />
+                      Open blueprint builder
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-border bg-card p-6 space-y-5 shadow-2xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
+                          <Timer size={16} className="text-[#D89A06]" />
+                          Graded timed mock
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-1 max-w-xl">
+                          Exact section counts, marks and answer rules from the blueprint. MCQ
+                          answers are scored deterministically and theory answers are graded against
+                          the marking scheme, then written to your mastery record.
+                        </p>
+                      </div>
+                      <Button
+                        onClick={() => void handleStartMock()}
+                        disabled={startingMock || isOffline}
+                        className="h-9 px-4 text-xs font-semibold gap-1.5 bg-[#00004E] text-white hover:bg-[#00004E]/90 cursor-pointer border border-[#D89A06]/50 shrink-0"
+                      >
+                        {startingMock ? (
+                          <Loader2 size={14} className="animate-spin text-[#D89A06]" />
+                        ) : (
+                          <Play size={14} className="text-[#D89A06]" />
+                        )}
+                        {startingMock ? 'Building exam…' : 'Start timed mock'}
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {examBlueprint.sections.map((section) => (
+                        <div key={section.id} className="rounded-xl border border-border/70 bg-muted/20 p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-foreground">{section.label}</span>
+                            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border border-border bg-background">
+                              {section.question_type}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            {section.item_count} questions · {section.marks_per_item} marks each
+                          </p>
+                          <p className="text-[11px] font-semibold text-foreground">
+                            {sectionCountedMarks(section)} marks · answer any{' '}
+                            {section.answer_count > 0 && section.answer_count < section.item_count
+                              ? section.answer_count
+                              : section.item_count}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="rounded-xl bg-muted/30 border border-border/60 p-3 text-[11px] text-muted-foreground space-y-1">
+                      <p className="font-semibold text-foreground">How the mock is graded</p>
+                      <p>· MCQs are scored instantly against the stored correct option.</p>
+                      <p>· Theory answers are graded against the marking scheme with a model answer.</p>
+                      <p>· Every area you answer becomes evidence for mastery and readiness.</p>
+                      <p>
+                        · Time limit: {examBlueprint.duration_minutes || 60} minutes. The attempt
+                        auto-submits when time runs out.
+                      </p>
+                    </div>
+                  </div>
+                )
+              ) : null}
+
+              {mockSession && !mockResult ? (
+                <div className="space-y-4">
+                  <div className="sticky top-0 z-10 rounded-2xl border border-[#D89A06]/50 bg-card/95 backdrop-blur px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                    <div>
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                        {mockSession.mock.course_code} · Timed mock
+                      </p>
+                      <p className="text-xs font-bold text-foreground">
+                        {mockSession.mock.title}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground font-mono">
+                        {mockSession.mock.total_marks} marks · {mockSession.mock.questions.length} questions
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={cn(
+                          'font-mono text-xl font-bold tabular-nums flex items-center gap-1.5',
+                          mockRemainingSeconds <= 60
+                            ? 'text-destructive'
+                            : mockRemainingSeconds <= 300
+                              ? 'text-[#D89A06]'
+                              : 'text-foreground'
+                        )}
+                      >
+                        <Clock size={16} />
+                        {formatClock(mockRemainingSeconds)}
+                      </div>
+                      <Button
+                        onClick={() => void handleGradeMock()}
+                        disabled={gradingMock}
+                        className="h-8 text-xs font-semibold gap-1.5 bg-[#00004E] text-white hover:bg-[#00004E]/90 cursor-pointer border border-[#D89A06]/50"
+                      >
+                        {gradingMock ? (
+                          <Loader2 size={12} className="animate-spin text-[#D89A06]" />
+                        ) : (
+                          <CheckCircle2 size={12} className="text-[#D89A06]" />
+                        )}
+                        {gradingMock ? 'Grading…' : 'Submit & grade'}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {mockSession.mock.sections.map((section) => {
+                    const sectionQuestions = mockSession.mock.questions.filter(
+                      (question) => question.section_id === section.id
+                    );
+                    return (
+                      <div key={section.id} className="rounded-2xl border border-border bg-card overflow-hidden shadow-2xs">
+                        <div className="border-b border-border/60 bg-muted/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold text-foreground">{section.label}</h4>
+                          <span className="text-[10px] font-mono text-muted-foreground">
+                            {section.question_type} · {section.item_count} questions ·{' '}
+                            {section.marks_per_item} marks each · answer any{' '}
+                            {section.answer_count > 0 && section.answer_count < section.item_count
+                              ? section.answer_count
+                              : section.item_count}
+                          </span>
+                        </div>
+                        <div className="p-4 space-y-3">
+                          {sectionQuestions.map((question, qIdx) => {
+                            const current = mockSession.answers[question.id] || '';
+                            return (
+                              <div key={question.id} className="rounded-xl border border-border/70 bg-background p-4 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-muted-foreground">
+                                  <span className="font-bold text-foreground">
+                                    Q{qIdx + 1} · {question.marks_available} mark
+                                    {question.marks_available === 1 ? '' : 's'}
+                                  </span>
+                                  <span className="truncate max-w-[220px]">{question.area}</span>
+                                </div>
+                                <div className="text-xs leading-relaxed text-foreground prose prose-sm dark:prose-invert max-w-none">
+                                  <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                                    {question.question}
+                                  </ReactMarkdown>
+                                </div>
+                                {question.type === 'MCQ' && question.options.length > 0 ? (
+                                  <div className="space-y-1.5">
+                                    {question.options.map((option, oIdx) => {
+                                      const letter = optionLetter(option, oIdx);
+                                      const selected = current === letter;
+                                      return (
+                                        <label
+                                          key={`${question.id}-${oIdx}`}
+                                          className={cn(
+                                            'flex items-start gap-2 rounded-lg border p-2.5 text-xs cursor-pointer transition-colors',
+                                            selected
+                                              ? 'border-[#D89A06] bg-[#D89A06]/10 font-semibold'
+                                              : 'border-border hover:bg-muted/40'
+                                          )}
+                                        >
+                                          <input
+                                            type="radio"
+                                            name={`mock-${question.id}`}
+                                            checked={selected}
+                                            onChange={() => setMockAnswer(question.id, letter)}
+                                            className="mt-0.5 accent-[#00004E]"
+                                          />
+                                          <span>{option}</span>
+                                        </label>
+                                      );
+                                    })}
+                                  </div>
+                                ) : question.type === 'MCQ' ? (
+                                  <Input
+                                    value={current}
+                                    onChange={(e) => setMockAnswer(question.id, e.target.value)}
+                                    placeholder="Type the correct option letter (A, B, C, D…)"
+                                    className="h-8 text-xs bg-background"
+                                  />
+                                ) : (
+                                  <Textarea
+                                    value={current}
+                                    onChange={(e) => setMockAnswer(question.id, e.target.value)}
+                                    rows={4}
+                                    placeholder="Write your full answer. Include definitions, steps and examples."
+                                    className="text-xs bg-background"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  <div className="flex justify-end">
+                    <Button
+                      onClick={() => void handleGradeMock()}
+                      disabled={gradingMock}
+                      className="h-9 px-5 text-xs font-semibold gap-1.5 bg-[#00004E] text-white hover:bg-[#00004E]/90 cursor-pointer border border-[#D89A06]/50"
+                    >
+                      {gradingMock ? (
+                        <Loader2 size={14} className="animate-spin text-[#D89A06]" />
+                      ) : (
+                        <CheckCircle2 size={14} className="text-[#D89A06]" />
+                      )}
+                      {gradingMock ? 'Grading your answers…' : 'Submit & grade mock'}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {mockResult ? (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-[#D89A06]/50 bg-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+                    <div className="flex items-center gap-4">
+                      <div className="w-14 h-14 rounded-2xl bg-[#00004E] text-[#D89A06] flex flex-col items-center justify-center shrink-0">
+                        <Award size={20} />
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
+                          Mock result
+                        </p>
+                        <p className="text-2xl font-bold text-foreground tabular-nums">
+                          {mockResult.percentage}%
+                        </p>
+                        <p className="text-[11px] text-muted-foreground font-mono">
+                          {mockResult.score_awarded} / {mockResult.score_available} marks
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={resetMock}
+                        className="h-8 text-xs gap-1.5 border-border hover:bg-muted cursor-pointer"
+                      >
+                        <RotateCcw size={12} />
+                        New mock
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => setActiveTab('summary')}
+                        className="h-8 text-xs font-semibold gap-1.5 bg-[#00004E] text-white hover:bg-[#00004E]/90 cursor-pointer border border-[#D89A06]/50"
+                      >
+                        Review mastery
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {mockResult.sections.map((section) => (
+                      <div key={section.section_id} className="rounded-xl border border-border bg-card p-3 space-y-1 shadow-2xs">
+                        <p className="text-xs font-bold text-foreground">{section.section_label}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {section.marks_awarded} / {section.marks_available} marks · {section.percentage}%
+                        </p>
+                        <p className="text-[10px] font-mono text-muted-foreground">
+                          {section.answered_count} answered · best {section.counted_count} counted
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3">
+                    {mockResult.results.map((result) => (
+                      <div
+                        key={result.question_id}
+                        className="rounded-2xl border border-border bg-card p-4 space-y-2.5 shadow-2xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
+                          <div className="flex items-center gap-2 flex-wrap text-[10px] font-mono">
+                            <span className="px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-bold">
+                              {result.type}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                              {result.area}
+                            </span>
+                            {result.graded === false ? (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                                estimated
+                              </span>
+                            ) : null}
+                          </div>
+                          <span
+                            className={cn(
+                              'text-xs font-mono font-bold',
+                              result.marks_awarded >= result.marks_available * 0.5
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-destructive'
+                            )}
+                          >
+                            {result.marks_awarded} / {result.marks_available} marks
+                          </span>
+                        </div>
+                        <div className="text-xs leading-relaxed text-foreground prose prose-sm dark:prose-invert max-w-none">
+                          <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                            {result.question}
+                          </ReactMarkdown>
+                        </div>
+                        {result.feedback ? (
+                          <div className="rounded-xl bg-muted/30 border border-border/60 p-3 text-[11px] text-foreground">
+                            <span className="font-bold">Examiner feedback: </span>
+                            {result.feedback}
+                          </div>
+                        ) : null}
+                        <details className="rounded-xl border border-border/60 bg-background p-3 text-xs">
+                          <summary className="cursor-pointer font-semibold text-primary">
+                            Model answer &amp; marking scheme
+                          </summary>
+                          <div className="pt-2 text-foreground prose prose-sm dark:prose-invert max-w-none">
+                            <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                              {result.model_answer || result.correct_answer}
+                            </ReactMarkdown>
+                          </div>
+                        </details>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
       ) : (
         /* Empty State: No pack created yet for this course */
@@ -1429,6 +2218,7 @@ export default function ExamAreasPage() {
           setIsBuilderOpen(open);
           if (!open && selectedCourseId) {
             void loadCoursePacks(selectedCourseId);
+            void loadMasteryForCourse(selectedCourseId);
           }
         }}
         courses={courses}

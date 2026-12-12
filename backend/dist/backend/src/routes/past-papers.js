@@ -436,17 +436,9 @@ Return EXACTLY ONE valid JSON object with a single root key called "questions", 
     catch (unexpectedErr) {
         console.error('[Past Papers] Unexpected error in extractQuestionsFromPdfBuffer:', unexpectedErr);
     }
-    // 3. Fallback: If all else fails, create a default question so the paper remains usable without 500
-    console.warn('[Past Papers] Fallback: Could not automatically detect individual questions from PDF. Creating initial document question.');
-    return [
-        {
-            question_number: '1',
-            question_type: 'theory',
-            text_content: 'Exam Paper (Scanned / Image Document)\n\nThis past paper was uploaded as a scanned or image document. You can review the document and practice answering questions with the AI tutor.',
-            extracted_topic: 'GENERAL|Full Exam',
-            marks_available: 0
-        }
-    ];
+    // 3. No synthetic fabrication when automatic extraction yields 0 questions
+    console.warn('[Past Papers] Could not automatically detect individual questions from PDF.');
+    return [];
 }
 // Upload and OCR extraction
 router.post('/upload', upload.single('file'), (0, quotaGuard_1.withAIQuota)('handwriting_scan'), async (req, res) => {
@@ -586,11 +578,13 @@ router.post('/upload', upload.single('file'), (0, quotaGuard_1.withAIQuota)('han
                 embedding: hasValidVector ? `[${emb.join(',')}]` : null
             };
         });
-        const { error: qErr } = await supabase_1.supabaseAdmin
-            .from('past_paper_questions')
-            .insert(dbQuestions);
-        if (qErr)
-            throw qErr;
+        if (dbQuestions.length > 0) {
+            const { error: qErr } = await supabase_1.supabaseAdmin
+                .from('past_paper_questions')
+                .insert(dbQuestions);
+            if (qErr)
+                throw qErr;
+        }
         try {
             await (0, quota_1.consumeUserQuota)(req.user.id, 'handwriting_scan');
         }
@@ -936,6 +930,37 @@ router.post('/delete-batch', async (req, res) => {
     catch (err) {
         console.error('Error deleting batch papers:', err);
         res.status(500).json({ error: err.message || 'Failed to delete past papers', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+/**
+ * Check count and details of available past papers matching a normalized course code.
+ */
+router.get('/match', async (req, res) => {
+    try {
+        const rawCode = typeof req.query.code === 'string' ? req.query.code : '';
+        if (!rawCode.trim()) {
+            return res.json({ success: true, count: 0, papers: [] });
+        }
+        const normalizedCode = (0, courseQuestionBanks_1.normalizeCourseCode)(rawCode);
+        const { data: papers, error } = await supabase_1.supabaseAdmin
+            .from('past_papers')
+            .select('id, title, year, exam_type, status, course_code, institution_id, shared_to_community')
+            .eq('normalized_course_code', normalizedCode)
+            .order('year', { ascending: false });
+        if (error) {
+            throw error;
+        }
+        res.json({
+            success: true,
+            courseCode: rawCode.toUpperCase().trim(),
+            normalizedCode,
+            count: papers ? papers.length : 0,
+            papers: papers || [],
+        });
+    }
+    catch (err) {
+        console.error('[Past Papers] Error matching course past papers:', err);
+        res.status(500).json({ error: 'Failed to match course past papers' });
     }
 });
 exports.default = router;

@@ -3,7 +3,13 @@ import { createClient } from '@supabase/supabase-js';
 import { normalizePastPaperTitle, extractCourseCode } from '@/lib/past-papers/titleNormalizer';
 
 const KLOK_BASE_URL = process.env.KLOK_BASE_URL || 'https://kloksearch.vercel.app';
-const KLOK_API_KEY = process.env.KLOK_API_KEY || 'klok_live_ddbeef2ccb5ed98dd45873c1d35060c4';
+// Credentials must come from the environment. Never hardcode provider keys.
+const KLOK_API_KEY = process.env.KLOK_API_KEY || '';
+const hasKlokCredentials = Boolean(KLOK_API_KEY);
+
+export function isKlokIngestEnabled(): boolean {
+  return hasKlokCredentials;
+}
 
 cloudinary.config({
   cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_CLOUD_NAME || 'dtauhhlve',
@@ -32,6 +38,7 @@ const KLOK_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
  * Fetches paper metadata from KLOK external gateway with in-memory caching
  */
 export async function fetchKlokPapers(query?: string): Promise<any[]> {
+  if (!hasKlokCredentials) return [];
   const cacheKey = (query || '').toLowerCase().trim();
   const cached = klokCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
@@ -68,6 +75,7 @@ export async function fetchKlokPapers(query?: string): Promise<any[]> {
  * Downloads a paper PDF from the external gateway and uploads it directly to Cloudinary
  */
 export async function uploadPaperPdfToCloudinary(paperId: string, publicId: string): Promise<string | null> {
+  if (!hasKlokCredentials) return null;
   try {
     const downloadUrl = `${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}&download=1`;
     const res = await fetch(downloadUrl, {
@@ -159,6 +167,15 @@ export async function ensurePaperIngested(
           void supabase.from('past_papers').update({ course_id: course.id }).eq('id', exact.id);
         }
 
+        // Backfill the external id once so future lookups never need KLOK.
+        if (paperItem.id) {
+          void supabase
+            .from('past_papers')
+            .update({ klok_id: String(paperItem.id) })
+            .eq('id', exact.id)
+            .is('klok_id', null);
+        }
+
         const existingPages = (exact as any).past_paper_pages;
         const existingUrl = Array.isArray(existingPages) && existingPages.length > 0 ? existingPages[0]?.image_url : null;
         return { id: exact.id, file_url: existingUrl };
@@ -182,6 +199,7 @@ export async function ensurePaperIngested(
         course_code: course.course_code || 'EXAM',
         normalized_course_code: normalizedCode || null,
         shared_to_community: true,
+        klok_id: paperItem.id ? String(paperItem.id) : null,
       })
       .select('id')
       .single();
@@ -318,10 +336,17 @@ export async function syncAllBankPapers(): Promise<{
     let totalFound = 0;
     let newlyIngested = 0;
 
-    for (const code of uniqueCodes) {
-      const res = await syncCoursePapersFromKlok(code);
-      totalFound += res.totalFound;
-      newlyIngested += res.newlyIngested;
+    // Daily cron budget is short, so sync a small batch at a time instead of
+    // walking every course code sequentially.
+    const BATCH_SIZE = 5;
+    for (let index = 0; index < uniqueCodes.length; index += BATCH_SIZE) {
+      const batch = uniqueCodes.slice(index, index + BATCH_SIZE);
+      const results = await Promise.allSettled(batch.map((code) => syncCoursePapersFromKlok(code)));
+      for (const result of results) {
+        if (result.status !== 'fulfilled') continue;
+        totalFound += result.value.totalFound;
+        newlyIngested += result.value.newlyIngested;
+      }
     }
 
     return { checkedCodes: uniqueCodes, totalFound, newlyIngested };
