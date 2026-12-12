@@ -5,9 +5,6 @@ export const UPSA_INSTITUTION = {
   abbreviation: 'UPSA',
   country: 'Ghana',
   domain: 'upsamail.edu.gh',
-  moodle_url: 'https://upsavirtual.site',
-  moodle_login_url: 'https://upsavirtual.site/login/index.php',
-  moodle_api_endpoint: 'https://upsavirtual.site/webservice/rest/server.php',
   verified: true,
 } as const;
 

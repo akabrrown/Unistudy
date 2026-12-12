@@ -348,22 +348,11 @@ export default function InstitutionCountsClient({ initialData, initialInstitutio
                   <span>Motto: &ldquo;{UPSA_INSTITUTION.motto}&rdquo;</span>
                   <span>•</span>
                   <span>Location: {UPSA_INSTITUTION.location}</span>
-                  <span>•</span>
-                  <span>Portal: {UPSA_INSTITUTION.portalUrl.replace('https://', '')}</span>
                 </div>
               </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={UPSA_INSTITUTION.portalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-xs font-medium text-foreground transition-colors"
-              >
-                <span>Moodle Portal</span>
-                <ExternalLink className="w-3.5 h-3.5 text-muted-foreground" />
-              </a>
               <a
                 href={UPSA_INSTITUTION.website}
                 target="_blank"

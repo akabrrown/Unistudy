@@ -19,7 +19,6 @@ exports.UPSA_INSTITUTION = {
     established: 1965,
     location: 'Accra, Ghana (Madina - Legon Corridor)',
     domains: ['upsamail.edu.gh', 'st.upsa.edu.gh', 'upsa.edu.gh'],
-    portalUrl: 'https://upsavirtual.site',
     website: 'https://upsa.edu.gh',
 };
 exports.UPSA_LEVELS = [

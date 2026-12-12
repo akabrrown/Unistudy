@@ -51,20 +51,42 @@ export default async function SignupPage(props: { searchParams: Promise<{ error?
           <EmailField />
           <PasswordStrengthField />
 
-          <AuthSubmitButton loadingText="Creating account..." className="mt-4">
+          <div className="space-y-2.5 pt-1 text-xs text-muted-foreground">
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="acceptTerms"
+                required
+                className="mt-0.5 h-4 w-4 rounded border-border accent-[#00004E] dark:accent-[#D89A06] cursor-pointer shrink-0"
+              />
+              <span className="leading-relaxed">
+                I have read and agree to the{' '}
+                <Link href="/terms" target="_blank" className="font-semibold text-foreground hover:text-[#D89A06] underline">
+                  Terms of Service
+                </Link>{' '}
+                and{' '}
+                <Link href="/privacy" target="_blank" className="font-semibold text-foreground hover:text-[#D89A06] underline">
+                  Privacy Policy
+                </Link>.
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                name="confirmAgeOrGuardian"
+                required
+                className="mt-0.5 h-4 w-4 rounded border-border accent-[#00004E] dark:accent-[#D89A06] cursor-pointer shrink-0"
+              />
+              <span className="leading-relaxed">
+                I confirm I am at least 18 years old, or at least 16 with parent/guardian permission for account use and paid credit purchases.
+              </span>
+            </label>
+          </div>
+
+          <AuthSubmitButton loadingText="Creating account..." className="mt-2">
             Create Account
           </AuthSubmitButton>
-
-          <p className="text-[11px] text-muted-foreground text-center leading-relaxed pt-1">
-            By creating an account, you agree to our{' '}
-            <Link href="/terms" target="_blank" className="font-semibold text-foreground hover:text-[#D89A06] underline">
-              Terms of Service
-            </Link>{' '}
-            and{' '}
-            <Link href="/privacy" target="_blank" className="font-semibold text-foreground hover:text-[#D89A06] underline">
-              Privacy Policy
-            </Link>.
-          </p>
         </form>
 
         {/* Footer Toggle */}

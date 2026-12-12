@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   User as UserIcon,
   GraduationCap,
@@ -34,8 +35,11 @@ import {
   Calendar,
   ArrowUpRight,
   SlidersHorizontal,
+  Trash2,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { clearLocalStudyStorage } from '@/lib/localCacheCleanup';
 import { motion } from 'motion/react';
 import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
 import { cn, formatAcademicLevel } from '@/lib/utils';
@@ -165,6 +169,11 @@ export function ProfileStudioClient({
 
   const [copiedId, setCopiedId] = useState(false);
   const [loadingVark, setLoadingVark] = useState(true);
+  const [clearingLocalCache, setClearingLocalCache] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const router = useRouter();
   const reducedMotion = useAppReducedMotion();
 
   useEffect(() => {
@@ -1290,6 +1299,129 @@ export function ProfileStudioClient({
               </button>
             </div>
           </div>
+
+          {/* Offline Cache Wipe (Shared Device Protection) + Act 843 Self-Service Account Erasure */}
+          <div className="lg:col-span-12 rounded-2xl border border-border/80 bg-card p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <h3 className="text-sm font-bold text-foreground">Shared Device Privacy</h3>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Signing out clears session cookies automatically, or you can manually clear locally cached lecture decks, slide notes, and IndexedDB offline vaults on this browser anytime.
+              </p>
+              <button
+                type="button"
+                disabled={clearingLocalCache}
+                onClick={async () => {
+                  setClearingLocalCache(true);
+                  try {
+                    const res = await clearLocalStudyStorage();
+                    toast.success(
+                      `Cleared ${res.clearedLocalStorageKeys} local storage keys and offline IndexedDB caches.`
+                    );
+                  } catch {
+                    toast.error('Failed to clear local device cache.');
+                  } finally {
+                    setClearingLocalCache(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 hover:bg-muted px-3.5 py-2 text-xs font-semibold text-foreground transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={cn('w-3.5 h-3.5', clearingLocalCache && 'animate-spin')} />
+                {clearingLocalCache ? 'Clearing Cache...' : 'Clear Local Study Cache'}
+              </button>
+            </div>
+
+            <div className="space-y-3 md:border-l md:border-border/60 md:pl-6">
+              <div className="flex items-center gap-2 text-destructive">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <h3 className="text-sm font-bold">Permanent Account Erasure (Act 843)</h3>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Exercise your statutory right to erasure: permanently delete your UniStudy AI login, profile, courses, notes, flashcards, and past paper records. This cannot be undone.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmationText('');
+                  setDeleteDialogOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/40 bg-destructive/10 hover:bg-destructive hover:text-destructive-foreground px-3.5 py-2 text-xs font-semibold text-destructive transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete My Account
+              </button>
+            </div>
+          </div>
+
+          {deleteDialogOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+              <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-destructive/10 text-destructive flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-foreground">Permanently delete your account?</h3>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      All courses, slides, notes, flashcards, quiz attempts, and unused credits will be permanently erased. Export your JSON data first if needed.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-foreground block">
+                    Type <span className="font-mono text-destructive">DELETE</span> to confirm
+                  </label>
+                  <input
+                    type="text"
+                    value={deleteConfirmationText}
+                    onChange={(e) => setDeleteConfirmationText(e.target.value)}
+                    placeholder="DELETE"
+                    className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs font-mono focus:outline-hidden focus:ring-2 focus:ring-destructive/40"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={deletingAccount}
+                    onClick={() => setDeleteDialogOpen(false)}
+                    className="rounded-xl border border-border px-3.5 py-2 text-xs font-semibold hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAccount || deleteConfirmationText !== 'DELETE'}
+                    onClick={async () => {
+                      setDeletingAccount(true);
+                      try {
+                        const res = await fetch('/api/account/delete', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ confirmation: deleteConfirmationText }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          throw new Error(data.error || 'Could not delete account.');
+                        }
+                        await clearLocalStudyStorage({ clearAuthCookies: true });
+                        toast.success('Your account and local data have been deleted.');
+                        router.replace('/');
+                        router.refresh();
+                      } catch (err: any) {
+                        toast.error(err?.message || 'Account deletion failed.');
+                      } finally {
+                        setDeletingAccount(false);
+                      }
+                    }}
+                    className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90 px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {deletingAccount ? 'Deleting...' : 'Confirm Permanent Deletion'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
 

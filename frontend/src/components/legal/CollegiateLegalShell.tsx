@@ -159,19 +159,56 @@ export function BrowserStorageInspector() {
     theme: 'system',
     indexedDbSupported: true,
     localStorageReady: true,
+    studyKeyCount: 0,
   });
+  const [clearing, setClearing] = useState(false);
+  const [clearedMessage, setClearedMessage] = useState<string | null>(null);
 
-  useEffect(() => {
+  const refreshCounts = () => {
+    let studyKeyCount = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && (k.startsWith('unistudy_') || k.startsWith('slideNote_') || k.startsWith('slideChat_') || k.startsWith('offline_exp_'))) {
+          studyKeyCount += 1;
+        }
+      }
+    } catch {
+      studyKeyCount = 0;
+    }
+
     setStatus({
       theme: localStorage.getItem('theme') || (document.documentElement.classList.contains('dark') ? 'dark' : 'light'),
       indexedDbSupported: typeof indexedDB !== 'undefined',
       localStorageReady: typeof localStorage !== 'undefined',
+      studyKeyCount,
     });
+  };
+
+  useEffect(() => {
+    refreshCounts();
   }, []);
 
+  const handleClearDeviceData = async () => {
+    setClearing(true);
+    setClearedMessage(null);
+    try {
+      const { clearLocalStudyStorage } = await import('@/lib/localCacheCleanup');
+      const summary = await clearLocalStudyStorage();
+      refreshCounts();
+      setClearedMessage(
+        `Cleared ${summary.clearedLocalStorageKeys} local storage item(s), offline IndexedDB vaults, and ${summary.clearedCaches} cache bucket(s).`
+      );
+    } catch {
+      setClearedMessage('Could not clear some browser caches. Use browser settings to finish clearing.');
+    } finally {
+      setClearing(false);
+    }
+  };
+
   return (
-    <div className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-5 space-y-3 shadow-2xs">
-      <div className="flex items-center justify-between">
+    <div className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-5 space-y-4 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-bold text-[#00004E] dark:text-white">
           Live Browser Storage Diagnostic (This Device)
         </span>
@@ -180,23 +217,47 @@ export function BrowserStorageInspector() {
         </span>
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-3 text-xs">
+      <div className="grid sm:grid-cols-4 gap-3 text-xs">
         <div className="p-3 rounded-xl bg-[#F8F9FD] dark:bg-white/[0.04] border border-border/70">
           <div className="text-[10px] font-mono text-muted-foreground">ACTIVE THEME KEY</div>
           <div className="font-mono font-bold text-foreground mt-1 capitalize">{status.theme}</div>
         </div>
         <div className="p-3 rounded-xl bg-[#F8F9FD] dark:bg-white/[0.04] border border-border/70">
-          <div className="text-[10px] font-mono text-muted-foreground">INDEXEDDB OFFLINE VAULT</div>
+          <div className="text-[10px] font-mono text-muted-foreground">INDEXEDDB VAULTS</div>
           <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{status.indexedDbSupported ? 'Available' : 'Unavailable'}</span>
+            <span>{status.indexedDbSupported ? 'UniStudyDB Ready' : 'Unavailable'}</span>
           </div>
+        </div>
+        <div className="p-3 rounded-xl bg-[#F8F9FD] dark:bg-white/[0.04] border border-border/70">
+          <div className="text-[10px] font-mono text-muted-foreground">LOCAL STUDY KEYS</div>
+          <div className="font-mono font-bold text-foreground mt-1 tabular-nums">{status.studyKeyCount} cached</div>
         </div>
         <div className="p-3 rounded-xl bg-[#F8F9FD] dark:bg-white/[0.04] border border-border/70">
           <div className="text-[10px] font-mono text-muted-foreground">THIRD-PARTY PIXELS</div>
           <div className="font-mono font-bold text-foreground mt-1">0 Loaded</div>
         </div>
       </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-border/60">
+        <p className="text-xs text-muted-foreground">
+          Using a shared or campus computer? Clear cached slides, notes, and offline vaults on this browser in one click.
+        </p>
+        <button
+          type="button"
+          onClick={handleClearDeviceData}
+          disabled={clearing}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-[#F8F9FD] dark:bg-white/[0.06] hover:bg-muted px-3.5 py-2 text-xs font-semibold text-[#00004E] dark:text-white transition-colors cursor-pointer disabled:opacity-60"
+        >
+          {clearing ? 'Clearing...' : 'Clear Local Study Cache'}
+        </button>
+      </div>
+
+      {clearedMessage && (
+        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+          {clearedMessage}
+        </p>
+      )}
     </div>
   );
 }

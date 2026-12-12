@@ -129,7 +129,7 @@ const LOGO_SETS = [
 
 const BRAND_PALETTE = [
   {
-    name: 'UPSA Deep Navy',
+    name: 'Collegiate Deep Navy',
     role: 'Primary Authority & Structural Headers',
     hex: '#00004E',
     rgb: 'rgb(0, 0, 78)',
@@ -137,7 +137,7 @@ const BRAND_PALETTE = [
     lightText: true,
   },
   {
-    name: 'UPSA Heritage Gold',
+    name: 'Collegiate Heritage Gold',
     role: 'Active Accents, Focus Rings & Seals',
     hex: '#D89A06',
     rgb: 'rgb(216, 154, 6)',
@@ -192,7 +192,7 @@ export default function BrandPage() {
             UniStudy Brand System
           </h1>
           <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">
-            Vector crests, wordmarks, click-to-copy color specifications, and clear-space geometry anchored in UPSA collegiate colors.
+            Vector crests, wordmarks, click-to-copy color specifications, and clear-space geometry for UniStudy AI—an independent West African collegiate study workspace (not affiliated with or endorsed by UPSA).
           </p>
         </header>
 

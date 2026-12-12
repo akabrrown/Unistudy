@@ -1,8 +1,15 @@
 import { supabaseAdmin } from '../lib/supabase';
-import { normalizeCourseCode, syncRealMoodlePastPapers } from './moodleCrawler';
 import { TTLCache } from '../../../shared/lib/cpuOptimization';
 
 const seededUserCoursesCache = new TTLCache<boolean>(10 * 60 * 1000, 500);
+
+/**
+ * Normalizes a course code to uppercase alphanumeric form (e.g. "dcit 101" -> "DCIT101").
+ */
+export function normalizeCourseCode(code: string): string {
+  if (!code) return '';
+  return code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 export interface DefaultQuestion {
   question_number: string;
@@ -442,13 +449,6 @@ export async function ensurePastPapersForUserCourses(
   const cacheKey = `${userId}:${[...courseIds].sort().join(',')}`;
   if (seededUserCoursesCache.get(cacheKey)) {
     return;
-  }
-
-  // Trigger Moodle sync once per 10m TTL window for this user+courses set
-  try {
-    await syncRealMoodlePastPapers(userId, userCourses);
-  } catch (moodleErr: any) {
-    console.warn('[ensurePastPapersForUserCourses] Notice syncing Moodle portal:', moodleErr?.message);
   }
 
   // Single batch lookup instead of one SELECT per course (eliminates N+1 query)

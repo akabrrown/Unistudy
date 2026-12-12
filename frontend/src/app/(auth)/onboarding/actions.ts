@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { UPSA_INSTITUTION } from '@/lib/constants/upsa'
+import { LEGAL_POLICY_VERSION } from '../../../../../shared/lib/compliance'
 
 export async function completeOnboarding(formData: FormData) {
   const supabase = await createClient()
@@ -56,6 +57,22 @@ export async function completeOnboarding(formData: FormData) {
   if (error) {
     console.error('Onboarding update failed:', error)
     return { error: 'Failed to update profile' }
+  }
+
+  // Ensure OAuth signups also persist legal consent baseline if not already set
+  try {
+    const acceptedAt = user.user_metadata?.terms_accepted_at || new Date().toISOString()
+    await supabase
+      .from('profiles')
+      .update({
+        terms_accepted_at: acceptedAt,
+        privacy_accepted_at: user.user_metadata?.privacy_accepted_at || acceptedAt,
+        terms_version: user.user_metadata?.terms_version || LEGAL_POLICY_VERSION,
+      })
+      .eq('id', user.id)
+      .is('terms_accepted_at', null)
+  } catch {
+    // Non-blocking if migration columns are pending
   }
 
   // Sync AI tutor settings to user_settings

@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 import { CollegiateLegalShell } from "@/components/legal/CollegiateLegalShell";
 import { UserCheck, Database, Server, ShieldCheck, ArrowRight } from "lucide-react";
 
@@ -13,7 +14,7 @@ const SECTIONS = [
   { id: "scope", label: "1. Act 843 Legal Framework" },
   { id: "collected", label: "2. Data We Collect" },
   { id: "ai-isolation", label: "3. Zero-Training AI Isolation" },
-  { id: "partners", label: "4. Infrastructure Partners" },
+  { id: "partners", label: "4. Infrastructure & Transfers" },
   { id: "rights", label: "5. Your Statutory Rights" },
   { id: "security", label: "6. Encryption & Retention" },
   { id: "dpo", label: "7. Data Protection Office" },
@@ -36,7 +37,7 @@ export default function PrivacyPage() {
           1. Legal framework and scope
         </h2>
         <p>
-          UniStudy AI Ltd. (&ldquo;UniStudy&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) protects student privacy across all web and mobile study tools in accordance with the <strong>Data Protection Act, 2012 (Act 843) of the Republic of Ghana</strong>.
+          UniStudy AI (&ldquo;UniStudy&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) protects student privacy across all web and mobile study tools in accordance with the <strong>Data Protection Act, 2012 (Act 843) of the Republic of Ghana</strong>. UniStudy AI is an independent student study platform and is not affiliated with or endorsed by UPSA.
         </p>
       </section>
 
@@ -129,7 +130,7 @@ export default function PrivacyPage() {
               {[
                 ["Supabase", "Authentication & PostgreSQL Row-Level Security", "SOC 2 Type II, ISO 27001"],
                 ["Cloudinary", "Encrypted slide & document storage", "ISO 27001 certified"],
-                ["Google Gemini & Groq", "Slide analysis, OCR & exam grading", "Zero-retention API endpoints"],
+                ["Google Gemini, Groq & OpenRouter", "Slide analysis, OCR & exam grading", "Zero-retention inference APIs"],
                 ["Paystack", "Mobile Money & card checkout", "PCI-DSS Level 1 certified"],
                 ["Upstash Redis", "Rate limiting & ephemeral caching", "SOC 2 compliant"],
                 ["Resend", "Verification & password recovery emails", "TLS transactional delivery"],
@@ -143,6 +144,9 @@ export default function PrivacyPage() {
             </tbody>
           </table>
         </div>
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          <strong>Cross-border transfers (Act 843):</strong> Several cloud and AI infrastructure providers above host servers outside Ghana (including in the United States and the European Union). All transfers occur over encrypted TLS connections with contractual data-protection safeguards.
+        </p>
       </section>
 
       <section id="rights" className="space-y-3 scroll-mt-24">
@@ -152,17 +156,24 @@ export default function PrivacyPage() {
         <ul className="list-disc pl-6 space-y-1.5">
           <li><strong>Right of access:</strong> Inspect all courses, lectures, flashcards, and credit ledger entries from your dashboard.</li>
           <li><strong>Right to rectification:</strong> Update your academic profile and programme details anytime in Settings.</li>
-          <li><strong>Right to erasure:</strong> Delete individual lecture decks or courses immediately, or request full account deletion.</li>
-          <li><strong>Right to export:</strong> Download your study packs, Markdown notes, and printable revision sheets at any time.</li>
+          <li><strong>Right to erasure:</strong> Delete individual lecture decks immediately, or permanently erase your entire account self-service from{" "}
+            <Link href="/dashboard/settings/profile" className="text-[#00004E] dark:text-[#D89A06] underline font-medium">
+              Profile Security Settings
+            </Link>.
+          </li>
+          <li><strong>Right to export:</strong> Download your account JSON backup, Markdown notes, and printable revision sheets at any time.</li>
         </ul>
       </section>
 
       <section id="security" className="space-y-3 scroll-mt-24">
         <h2 className="text-xl font-bold text-[#00004E] dark:text-white tracking-tight">
-          6. Security and retention
+          6. Security and retention schedule
         </h2>
         <p>
-          All connections enforce HTTPS/TLS 1.3 with HSTS headers. Database tables enforce PostgreSQL Row-Level Security (`auth.uid() = user_id`). Accounts inactive for 18 months receive advance email notice prior to automated archive pruning.
+          All connections enforce HTTPS/TLS 1.3 with HSTS headers. Database tables enforce PostgreSQL Row-Level Security (`auth.uid() = user_id`). Accounts inactive for 18 months receive advance email notice prior to automated archive pruning. When you trigger self-service account deletion, your login credentials and study workspace are purged immediately, while non-identifying payment references are retained only as required for statutory accounting and anti-fraud auditing. Review browser storage rules in our{" "}
+          <Link href="/cookies" className="text-[#00004E] dark:text-[#D89A06] underline font-medium">
+            Cookie &amp; Storage Policy
+          </Link>.
         </p>
       </section>
 

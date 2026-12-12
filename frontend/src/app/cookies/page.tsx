@@ -52,27 +52,45 @@ export default function CookiesPage() {
                 <td className="p-3 font-mono font-semibold text-foreground">
                   <code>sb-*-auth-token</code>
                 </td>
-                <td className="p-3 font-mono text-muted-foreground">HTTP-Only Cookie</td>
+                <td className="p-3 font-mono text-muted-foreground">Session Cookie (Secure, SameSite=Lax)</td>
                 <td className="p-3 text-muted-foreground">
-                  Maintains your authenticated Supabase session securely across page reloads (`SameSite=Lax`).
+                  Maintains your authenticated Supabase SSR session across page reloads (`Secure` over HTTPS in production, `SameSite=Lax`).
                 </td>
               </tr>
               <tr>
                 <td className="p-3 font-mono font-semibold text-foreground">
-                  <code>theme</code> &amp; <code>unistudy_settings_*</code>
+                  <code>theme</code>, <code>unistudy_settings_*</code>, <code>unistudy_storage_notice_ack_v1</code>
                 </td>
                 <td className="p-3 font-mono text-muted-foreground">LocalStorage</td>
                 <td className="p-3 text-muted-foreground">
-                  Saves light/dark mode, accessibility font scale, and reading ruler preferences.
+                  Saves light/dark mode, accessibility preferences, and notice dismissal on this browser.
                 </td>
               </tr>
               <tr>
                 <td className="p-3 font-mono font-semibold text-foreground">
-                  <code>UniStudyOfflineDB</code>
+                  <code>slideNote_*</code>, <code>slideChat_*</code>, <code>offline_exp_*</code>, <code>unistudy_ws_v1:*</code>
+                </td>
+                <td className="p-3 font-mono text-muted-foreground">LocalStorage (Study Cache)</td>
+                <td className="p-3 text-muted-foreground">
+                  Mirrors active slide notes, slide chats, math/graph workspace states, and offline explanations for instant load; automatically cleared when you click Sign Out.
+                </td>
+              </tr>
+              <tr>
+                <td className="p-3 font-mono font-semibold text-foreground">
+                  <code>UniStudyDB</code> &amp; <code>UniStudyChatDB</code>
                 </td>
                 <td className="p-3 font-mono text-muted-foreground">IndexedDB (Dexie)</td>
                 <td className="p-3 text-muted-foreground">
-                  Caches active lecture decks, slide notes, and flashcards so revision continues during Wi-Fi drops.
+                  Caches lecture decks, past question packs, tutor conversations, and workspace snapshots so study continues offline; cleared on Sign Out or via the button above.
+                </td>
+              </tr>
+              <tr>
+                <td className="p-3 font-mono font-semibold text-foreground">
+                  Service Worker App Shell Cache
+                </td>
+                <td className="p-3 font-mono text-muted-foreground">Cache Storage API</td>
+                <td className="p-3 text-muted-foreground">
+                  Stores static application bundles and offline fallback views so pages open reliably during unstable campus Wi-Fi.
                 </td>
               </tr>
             </tbody>

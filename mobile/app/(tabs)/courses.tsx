@@ -61,7 +61,7 @@ export default function CoursesScreen() {
 
     const timer = setTimeout(async () => {
       try {
-        const res: any = await apiFetch(`/moodle/match-course?code=${encodeURIComponent(code)}`);
+        const res: any = await apiFetch(`/past-papers/match?code=${encodeURIComponent(code)}`);
         if (res && typeof res.count === 'number') {
           setMatchedPapersCount(res.count);
         } else {

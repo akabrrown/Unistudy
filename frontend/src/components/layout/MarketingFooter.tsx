@@ -76,6 +76,11 @@ export function MarketingFooter() {
                 </Link>
               </li>
               <li>
+                <Link href="/dmca" className="hover:text-[#00004E] dark:hover:text-white transition-colors">
+                  Copyright &amp; Takedown
+                </Link>
+              </li>
+              <li>
                 <Link href="/brand" className="hover:text-[#00004E] dark:hover:text-white transition-colors">
                   Brand Guidelines
                 </Link>
@@ -104,9 +109,9 @@ export function MarketingFooter() {
         </div>
 
         <div className="pt-6 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-[#4B526B] dark:text-[#A3A8C2]">
-          <p>© {new Date().getFullYear()} UniStudy AI Ltd. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} UniStudy AI. All rights reserved.</p>
           <p className="text-center sm:text-right">
-            Built for university students at UPSA and across West Africa
+            Independent student companion for West Africa · Not affiliated with or endorsed by UPSA
           </p>
         </div>
       </div>

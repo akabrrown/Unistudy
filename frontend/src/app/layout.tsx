@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { SettingsProvider } from "@/contexts/SettingsContext";
 import { PwaManager } from "@/components/pwa/PwaManager";
 import { AppSplashScreen } from "@/components/layout/AppSplashScreen";
+import { StorageNoticeBanner } from "@/components/legal/StorageNoticeBanner";
 import { Toaster } from 'sonner';
 import "./globals.css";
 
@@ -102,6 +103,7 @@ export default function RootLayout({
           <SettingsProvider>
             <AppSplashScreen />
             {children}
+            <StorageNoticeBanner />
             <PwaManager />
             <Toaster position="bottom-right" richColors />
           </SettingsProvider>

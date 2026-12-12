@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import Link from 'next/link'
 import { UploadCloud, FileText, Trash2, Loader2, Plus, CheckCircle2, AlertCircle, RefreshCw, ArrowUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -68,6 +69,7 @@ export function UploadLectureDialog({
 
   const [uploadFiles, setUploadFiles] = useState<UploadFileItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [copyrightAttested, setCopyrightAttested] = useState(false);
 
   const supabase = createClient();
   const router = useRouter();
@@ -81,6 +83,7 @@ export function UploadLectureDialog({
     if (!newOpen) {
       // Clear out on modal close
       setUploadFiles([]);
+      setCopyrightAttested(false);
     }
   };
 
@@ -598,6 +601,23 @@ export function UploadLectureDialog({
                 </div>
               </div>
             )}
+            {hasItems && (hasPendingItems || hasFailedItems) && (
+              <label className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-muted/20 p-3 text-xs text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={copyrightAttested}
+                  onChange={(e) => setCopyrightAttested(e.target.checked)}
+                  disabled={isUploading}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-[#00004E] dark:accent-[#D89A06] cursor-pointer shrink-0"
+                />
+                <span className="leading-relaxed">
+                  I confirm I have educational permission to upload these slides for personal study and will abide by our{' '}
+                  <Link href="/dmca" target="_blank" className="font-semibold text-foreground underline hover:text-[#D89A06]">
+                    Copyright &amp; Takedown Policy
+                  </Link>.
+                </span>
+              </label>
+            )}
           </div>
           
           {/* Pinned Dialog Footer */}
@@ -628,7 +648,7 @@ export function UploadLectureDialog({
               {(hasPendingItems || hasFailedItems) && (
                 <Button
                   onClick={handleUpload}
-                  disabled={!hasItems || isUploading}
+                  disabled={!hasItems || isUploading || !copyrightAttested}
                   className={hasFailedItems && !hasPendingItems ? 'bg-destructive hover:bg-destructive/90 text-destructive-foreground' : ''}
                 >
                   {isUploading ? (

@@ -2,10 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AGENTROUTER_CANDIDATE_MODELS = exports.OPENROUTER_CANDIDATE_MODELS = exports.OPENROUTER_VISION_MODELS = exports.MISTRAL_VISION_MODELS = exports.GROQ_VISION_MODELS = exports.GROQ_SMART_MODELS = exports.GROQ_FAST_MODELS = exports.GEMINI_CANDIDATE_MODELS = void 0;
 exports.GEMINI_CANDIDATE_MODELS = [
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
     'gemini-2.0-flash',
     'gemini-2.0-flash-lite',
     'gemini-1.5-flash',
-    'gemini-1.5-flash-8b',
     'gemini-1.5-pro',
 ];
 exports.GROQ_FAST_MODELS = [
@@ -23,18 +24,21 @@ exports.GROQ_SMART_MODELS = [
     'llama-3.3-70b-versatile',
 ];
 exports.GROQ_VISION_MODELS = [
-    'llama-3.2-11b-vision-preview',
+    'meta-llama/llama-4-scout-17b-16e-instruct',
+    'meta-llama/llama-4-maverick-17b-16e-instruct',
     'llama-3.2-90b-vision-preview',
+    'llama-3.2-11b-vision-preview',
 ];
 exports.MISTRAL_VISION_MODELS = [
     'pixtral-12b-2409',
     'pixtral-large-latest',
 ];
 exports.OPENROUTER_VISION_MODELS = [
+    'google/gemini-2.5-flash',
     'google/gemini-2.0-flash-001',
-    'google/gemini-flash-1.5',
+    'qwen/qwen2.5-vl-72b-instruct',
     'meta-llama/llama-3.2-11b-vision-instruct',
-    'qwen/qwen-2.5-vl-72b-instruct',
+    'openrouter/auto',
 ];
 exports.OPENROUTER_CANDIDATE_MODELS = [
     'google/gemini-2.0-flash-001',

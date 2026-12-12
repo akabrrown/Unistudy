@@ -164,7 +164,7 @@ interface ProtectorBucket {
 const NOOP_RELEASE = () => {};
 
 /**
- * Protects expensive endpoints (AI generation, OCR, translation, Moodle sync)
+ * Protects expensive endpoints (AI generation, OCR, translation, past paper indexing)
  * using both per-key sliding-window rate limits and active concurrency caps.
  */
 export class ExpensiveEndpointProtector {

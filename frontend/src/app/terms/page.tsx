@@ -11,13 +11,13 @@ export const metadata = {
 };
 
 const SECTIONS = [
-  { id: "acceptance", label: "1. Acceptance of Terms" },
+  { id: "acceptance", label: "1. Acceptance & Independence" },
   { id: "services", label: "2. Workspace Services" },
   { id: "accounts", label: "3. Accounts & Eligibility" },
-  { id: "ip", label: "4. Content & Ownership" },
+  { id: "ip", label: "4. Content, IP & Takedowns" },
   { id: "conduct", label: "5. Acceptable Study Use" },
   { id: "ai-limits", label: "6. AI Study Aid Notice" },
-  { id: "billing", label: "7. Credits & Paystack Billing" },
+  { id: "billing", label: "7. Credits, Refunds & Paystack" },
   { id: "liability", label: "8. Limitation of Liability" },
   { id: "law", label: "9. Governing Law (Ghana)" },
 ];
@@ -36,14 +36,17 @@ export default function TermsPage() {
     >
       <section id="acceptance" className="space-y-2.5 scroll-mt-24">
         <h2 className="text-xl font-bold text-[#00004E] dark:text-white tracking-tight">
-          1. Acceptance of terms
+          1. Acceptance of terms and institutional independence
         </h2>
         <p>
-          By registering or using UniStudy AI (&ldquo;UniStudy&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;), you agree to these Terms of Service and our{" "}
+          By creating an account or using UniStudy AI (&ldquo;UniStudy&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;), you agree to these Terms of Service (Effective Version <code>2026-12-07</code>) and our{" "}
           <Link href="/privacy" className="text-[#00004E] dark:text-[#D89A06] font-semibold underline">
             Privacy Policy
           </Link>
           . If you do not agree, discontinue use of the platform.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          <strong>Non-Affiliation Notice:</strong> UniStudy AI is an independent student study platform and is <strong>not affiliated with, endorsed by, or sponsored by the University of Professional Studies, Accra (UPSA)</strong> or any other university. Any references to university programmes or course codes are strictly descriptive for student organization.
         </p>
       </section>
 
@@ -64,7 +67,7 @@ export default function TermsPage() {
           3. Accounts and eligibility
         </h2>
         <p>
-          You must be at least 16 years old or enrolled in a secondary or tertiary institution, maintain accurate registration details, and keep your account credentials confidential. Report unauthorized access immediately to{" "}
+          You must be at least <strong>18 years old</strong>, or between <strong>16 and 17 years old with verifiable parent or guardian permission</strong>, to create an account and purchase study credits. Maintain accurate registration details, keep your account credentials confidential, and report unauthorized access immediately to{" "}
           <a href="mailto:unistudy.ai@gmail.com" className="text-[#00004E] dark:text-[#D89A06] underline">
             unistudy.ai@gmail.com
           </a>
@@ -74,13 +77,16 @@ export default function TermsPage() {
 
       <section id="ip" className="space-y-2.5 scroll-mt-24">
         <h2 className="text-xl font-bold text-[#00004E] dark:text-white tracking-tight">
-          4. User content and intellectual property
+          4. User content, intellectual property, and takedowns
         </h2>
         <p>
-          <strong>Your study materials:</strong> You retain full ownership of personal notes, flashcards, and essays written in your workspace. By uploading course slides, you confirm lawful educational permission to study those materials.
+          <strong>Your study materials:</strong> You retain full ownership of personal notes, flashcards, and essays written in your workspace. By uploading course slides or past questions, you confirm lawful educational permission to study those materials and agree never to upload leaked or confidential examinations.
         </p>
         <p>
-          <strong>Limited hosting license:</strong> You grant UniStudy a revocable license strictly to store, render, and process your uploads for your personal account.
+          <strong>Limited hosting license &amp; takedowns:</strong> You grant UniStudy a revocable license strictly to store, render, and process your uploads for your personal account. Rights holders and university officials may submit removal requests anytime via our{" "}
+          <Link href="/dmca" className="text-[#00004E] dark:text-[#D89A06] underline font-medium">
+            Copyright &amp; Takedown Policy
+          </Link>.
         </p>
       </section>
 
@@ -112,12 +118,13 @@ export default function TermsPage() {
 
       <section id="billing" className="space-y-2.5 scroll-mt-24">
         <h2 className="text-xl font-bold text-[#00004E] dark:text-white tracking-tight">
-          7. Passes, credits, and Paystack billing
+          7. Passes, credits, refunds, and Paystack billing
         </h2>
         <ul className="list-disc pl-6 space-y-1.5">
-          <li><strong>Payment processor:</strong> Mobile Money and card top-ups are processed via <strong>Paystack</strong> (PCI-DSS Level 1).</li>
-          <li><strong>No expiry:</strong> Purchased permanent credits roll over across semesters without expiring.</li>
-          <li><strong>Billing support:</strong> Consumed credits are non-refundable, but any failed or duplicate Paystack debit reported within 7 days is audited and credited promptly.</li>
+          <li><strong>Payment processor &amp; currency:</strong> Mobile Money and card top-ups are priced in Ghanaian Cedis (<code>GHS</code>) and processed securely via <strong>Paystack</strong> (PCI-DSS Level 1).</li>
+          <li><strong>No expiry:</strong> Purchased permanent credits roll over across semesters without expiring while your account remains active.</li>
+          <li><strong>Refunds &amp; duplicate debits:</strong> Consumed AI credits are non-refundable. Unused credit bundles canceled within 48 hours of purchase with zero credit consumption, or any failed/duplicate Paystack debit reported within 7 days, are audited and refunded or credited within <strong>5–10 business days</strong> back to the original payment method.</li>
+          <li><strong>Chargebacks:</strong> Fraudulent chargebacks result in immediate credit reversal and account suspension pending investigation.</li>
         </ul>
       </section>
 
@@ -126,7 +133,7 @@ export default function TermsPage() {
           8. Limitation of liability
         </h2>
         <p>
-          To the maximum extent permitted by law, UniStudy AI Ltd. shall not be liable for indirect or consequential damages arising from platform use, and total aggregate liability shall not exceed the amount paid by you in the preceding twelve (12) months.
+          To the maximum extent permitted by law, UniStudy AI shall not be liable for indirect or consequential damages arising from platform use, and total aggregate liability shall not exceed the amount paid by you in the preceding twelve (12) months.
         </p>
       </section>
 

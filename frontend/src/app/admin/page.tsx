@@ -812,12 +812,6 @@ export default function AdminOverviewPage() {
             </h4>
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Moodle LMS Proxy</span>
-                <span className="font-mono text-emerald-600 font-semibold flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3" /> Enabled
-                </span>
-              </div>
-              <div className="flex items-center justify-between py-1 border-b border-border/40">
                 <span className="text-muted-foreground">Exam AI Evaluator</span>
                 <span className="font-mono text-emerald-600 font-semibold flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3" /> Online (Groq)

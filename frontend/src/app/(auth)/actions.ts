@@ -6,6 +6,7 @@ import { headers } from 'next/headers'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { checkRateLimit } from '@/lib/security/rateLimiter'
+import { LEGAL_POLICY_VERSION, SignupConsentSchema } from '../../../../shared/lib/compliance'
 
 const LoginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address').max(255),
@@ -127,6 +128,17 @@ export async function signup(formData: FormData) {
     redirect(`/signup?error=${encodeURIComponent(errorMsg)}`);
   }
 
+  const consentCheck = SignupConsentSchema.safeParse({
+    acceptTerms: formData.get('acceptTerms') === 'on',
+    confirmAgeOrGuardian: formData.get('confirmAgeOrGuardian') === 'on',
+  });
+
+  if (!consentCheck.success) {
+    const errorMsg = consentCheck.error.issues[0]?.message || 'Please accept the Terms and age confirmation to continue.';
+    redirect(`/signup?error=${encodeURIComponent(errorMsg)}`);
+  }
+
+  const consentTimestamp = new Date().toISOString();
   const { email, password, username, fullName } = parseResult.data;
 
   // Server-side username uniqueness check (bypassing RLS with service role)
@@ -163,6 +175,9 @@ export async function signup(formData: FormData) {
       data: {
         username,
         full_name: fullName,
+        terms_accepted_at: consentTimestamp,
+        privacy_accepted_at: consentTimestamp,
+        terms_version: LEGAL_POLICY_VERSION,
       },
     },
   });
@@ -186,6 +201,21 @@ export async function signup(formData: FormData) {
         username,
         full_name: fullName,
       }).eq('id', authData.user.id);
+
+      // Persist legal consent metadata if columns are present in current schema
+      try {
+        await adminSupabase
+          .from('profiles')
+          .update({
+            terms_accepted_at: consentTimestamp,
+            privacy_accepted_at: consentTimestamp,
+            terms_version: LEGAL_POLICY_VERSION,
+            age_or_guardian_confirmed_at: consentTimestamp,
+          })
+          .eq('id', authData.user.id);
+      } catch {
+        // Non-blocking until legal compliance migration is applied
+      }
       
       const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
       fetch(`${baseUrl}/api/planner/generate-initial`, {

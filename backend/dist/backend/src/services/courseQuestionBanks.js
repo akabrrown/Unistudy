@@ -1,10 +1,18 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.normalizeCourseCode = normalizeCourseCode;
 exports.ensurePastPapersForUserCourses = ensurePastPapersForUserCourses;
 const supabase_1 = require("../lib/supabase");
-const moodleCrawler_1 = require("./moodleCrawler");
 const cpuOptimization_1 = require("../../../shared/lib/cpuOptimization");
 const seededUserCoursesCache = new cpuOptimization_1.TTLCache(10 * 60 * 1000, 500);
+/**
+ * Normalizes a course code to uppercase alphanumeric form (e.g. "dcit 101" -> "DCIT101").
+ */
+function normalizeCourseCode(code) {
+    if (!code)
+        return '';
+    return code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 const COURSE_EXAM_TEMPLATES = {
     BSIT315: {
         title: 'Web Development 2',
@@ -432,13 +440,6 @@ async function ensurePastPapersForUserCourses(userId, userCourses, institutionId
     if (seededUserCoursesCache.get(cacheKey)) {
         return;
     }
-    // Trigger Moodle sync once per 10m TTL window for this user+courses set
-    try {
-        await (0, moodleCrawler_1.syncRealMoodlePastPapers)(userId, userCourses);
-    }
-    catch (moodleErr) {
-        console.warn('[ensurePastPapersForUserCourses] Notice syncing Moodle portal:', moodleErr?.message);
-    }
     // Single batch lookup instead of one SELECT per course (eliminates N+1 query)
     const { data: existingPapers } = await supabase_1.supabaseAdmin
         .from('past_papers')
@@ -448,7 +449,7 @@ async function ensurePastPapersForUserCourses(userId, userCourses, institutionId
     const existingCourseIds = new Set((existingPapers || []).map((p) => p.course_id).filter(Boolean));
     for (const course of userCourses) {
         const rawCode = (course.course_code || course.title || '').trim();
-        const normalizedCode = (0, moodleCrawler_1.normalizeCourseCode)(rawCode);
+        const normalizedCode = normalizeCourseCode(rawCode);
         if (!normalizedCode || existingCourseIds.has(course.id))
             continue;
         // Resolve template if available for specific department course

@@ -45,7 +45,6 @@ const DEFAULT_RECOMMENDED_SETTINGS: Record<string, string> = {
   MAINTENANCE_MESSAGE: 'UniStudy is undergoing scheduled system upgrades. Normal service will resume shortly.',
   REGISTRATIONS_ENABLED: 'true',
   COMMUNITY_BANK_ENABLED: 'true',
-  MOODLE_SYNC_ENABLED: 'true',
   STUDY_GROUPS_ENABLED: 'true',
   AI_TUTOR_ENABLED: 'true',
   WELLBEING_MODULE_ENABLED: 'true',
@@ -192,7 +191,6 @@ export default function SettingsClient({ initialSettings, initialAuditLogs = [] 
   const isMaintenanceActive = settings['MAINTENANCE_MODE'] === 'true';
   const activeFlagsCount = [
     settings['COMMUNITY_BANK_ENABLED'],
-    settings['MOODLE_SYNC_ENABLED'],
     settings['STUDY_GROUPS_ENABLED'],
     settings['AI_TUTOR_ENABLED'],
     settings['WELLBEING_MODULE_ENABLED'],
