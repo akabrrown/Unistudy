@@ -19,6 +19,8 @@ node_modules/
 
 # production
 /build
+/backend/dist
+backend/dist
 
 # misc
 .DS_Store
@@ -56,4 +58,11 @@ test_*.js
 
 # reference materials
 skils and rules/
+
+
+# Local-only repository artefacts / demo media
+/package-lock.json
+.gemini/
+FloatWise_Showcase_Group5.mp4
+UniStudy_Showcase.mp4
 

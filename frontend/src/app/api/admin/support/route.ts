@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { requireAdminApi } from '@/lib/security/adminGuard';
 import { getAdminClient } from '@/lib/supabase/admin';
+
+const SupportUpdateSchema = z.object({
+  id: z.string().uuid(),
+  status: z.enum(['unread', 'in_progress', 'resolved']).optional(),
+  admin_notes: z.string().max(5000).optional(),
+});
 
 export async function GET(req: NextRequest) {
   const { error } = await requireAdminApi();
@@ -43,12 +50,14 @@ export async function PATCH(req: NextRequest) {
   if (error) return error;
 
   try {
-    const body = await req.json();
-    const { id, status, admin_notes } = body;
-
-    if (!id) {
-      return NextResponse.json({ error: 'Submission id is required' }, { status: 400 });
+    const parsedBody = SupportUpdateSchema.safeParse(await req.json());
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: 'Invalid support update payload', details: parsedBody.error.flatten() },
+        { status: 400 }
+      );
     }
+    const { id, status, admin_notes } = parsedBody.data;
 
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     if (status !== undefined) {

@@ -21,10 +21,19 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     
     // We append the secure backend secret from the server environment
-    // without exposing it to the client. Defaults to standard project secret if not set in Vercel.
-    const secret = (process.env.CONVERTER_SECRET || 'zT9xK2mP7vL4wQ8rN5bH1jC6dF3gY0')
+    // without exposing it to the client. There is no fallback: if the secret is
+    // missing the proxy fails closed instead of calling an unauthenticated service.
+    const secret = (process.env.CONVERTER_SECRET || '')
       .trim()
       .replace(/^["']|["']$/g, '');
+
+    if (!secret) {
+      console.error('[Converter Proxy] CONVERTER_SECRET is not configured.');
+      return NextResponse.json(
+        { error: 'Slide conversion is not configured on the server.' },
+        { status: 503 }
+      );
+    }
     
     // Support all common environment variable naming conventions for the Python converter
     const fastapiUrl = (

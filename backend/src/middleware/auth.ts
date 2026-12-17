@@ -72,7 +72,6 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
       });
       userId = payload.sub as string;
       email = (payload.email as string) || '';
-      role = (payload.user_metadata as any)?.role || 'student';
       if (typeof payload.exp === 'number') {
         expMs = payload.exp * 1000;
       }
@@ -84,7 +83,23 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
       }
       userId = data.user.id;
       email = data.user.email || '';
-      role = (data.user.user_metadata as any)?.role || 'student';
+    }
+
+    if (!userId) {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+
+    // Role comes from the authoritative profiles table. `user_metadata` is
+    // writable by the user, so trusting it would allow privilege escalation.
+    try {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('role')
+        .eq('id', userId)
+        .maybeSingle();
+      role = profile?.role || 'student';
+    } catch {
+      role = 'student';
     }
 
     if (expMs && expMs <= now) {

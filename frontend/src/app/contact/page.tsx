@@ -68,7 +68,7 @@ export default function ContactPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] transition-colors flex flex-col">
       <MarketingNavbar />
 
-      <main className="flex-1 py-16 md:py-24 px-6 sm:px-8 max-w-6xl mx-auto w-full">
+      <main id="main-content" className="flex-1 py-16 md:py-24 px-6 sm:px-8 max-w-6xl mx-auto w-full">
         <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left Column: Direct Helpdesk Channels */}
           <div className="lg:col-span-5 space-y-6">

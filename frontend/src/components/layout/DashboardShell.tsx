@@ -670,6 +670,29 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
         </Link>
       )}
 
+      {!collapsed && (
+        <nav
+          aria-label="Legal and policy links"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 pb-1 text-[10px] text-muted-foreground"
+        >
+          <Link href="/privacy" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
+            Privacy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/terms" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
+            Terms
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/cookies" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
+            Cookies
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/academic-integrity" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
+            Integrity
+          </Link>
+        </nav>
+      )}
+
       <div className="px-0.5">
         <ModelSelector isCollapsed={collapsed} />
       </div>
@@ -842,6 +865,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
 
         {/* Main Content Area */}
         <main
+          id="main-content"
           onClick={() => {
             if (isSlidePreviewPage && isHoverExpanded) {
               setIsHoverExpanded(false);

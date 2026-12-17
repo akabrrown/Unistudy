@@ -6,27 +6,72 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
 
+    env:
+      # Placeholders so build-time module evaluation succeeds. No real secrets.
+      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key
+      NEXT_PUBLIC_BACKEND_URL: http://localhost:8005
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Use Node.js 20
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        cache: 'npm'
-        
+
+    - name: Install pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: 11.21.0
+
+    - name: Get pnpm store directory
+      id: pnpm-cache
+      shell: bash
+      run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache pnpm store
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.pnpm-cache.outputs.store }}
+        key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-pnpm-
+
     - name: Install dependencies
-      run: npm ci
-      
-    - name: Type Check
-      run: npm run type-check || echo "Skipping for now if no script exists"
-      
-    - name: Lint
-      run: npm run lint || echo "Linting not configured yet"
-      
-    - name: Test
-      run: npm run test || echo "No tests specified yet"
+      run: pnpm install --frozen-lockfile
+
+    - name: Secret scan
+      shell: bash
+      run: |
+        if git grep -nE '(klok_live_|sk_live_|-----BEGIN (RSA |EC )?PRIVATE KEY-----)' -- . ':!*.lock' ':!pnpm-lock.yaml'; then
+          echo "::error::Potential secret committed to the repository."
+          exit 1
+        fi
+
+    - name: Audit production dependencies
+      run: pnpm audit --prod --audit-level=high
+
+    - name: Type check (frontend)
+      run: pnpm --filter ./frontend exec tsc --noEmit
+
+    - name: Type check (backend)
+      run: pnpm --filter ./backend exec tsc --noEmit
+
+    - name: Lint (frontend)
+      run: pnpm --filter ./frontend run lint
+
+    - name: Shared unit + eval tests
+      run: pnpm --filter ./backend exec tsx --test ../shared/lib/*.test.ts ../shared/evals/evalRunner.test.ts
+
+    - name: Build (frontend)
+      run: pnpm --filter ./frontend run build

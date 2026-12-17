@@ -13,7 +13,6 @@ import {
 } from './pptxFallbackRenderer';
 
 const activeLectures = new Set<string>();
-const DEFAULT_CONVERTER_SECRET = 'zT9xK2mP7vL4wQ8rN5bH1jC6dF3gY0';
 
 export function isLectureProcessingInFlight(lectureId: string): boolean {
   return activeLectures.has(lectureId);
@@ -103,9 +102,13 @@ async function dispatchToRemoteConverter(
     return false;
   }
 
-  const secret = (env.CONVERTER_SECRET || DEFAULT_CONVERTER_SECRET)
+  const secret = (env.CONVERTER_SECRET || '')
     .trim()
     .replace(/^["']|["']$/g, '');
+  if (!secret) {
+    console.error('[SlideProcessor] CONVERTER_SECRET is not configured; refusing to call the converter.');
+    return false;
+  }
   const maxAttempts = 3;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -115,10 +118,9 @@ async function dispatchToRemoteConverter(
       formData.append('user_id', String(userId));
       formData.append('file_url', String(fileUrl));
 
-      const headers: Record<string, string> = {};
-      if (secret) {
-        headers['X-Converter-Secret'] = secret;
-      }
+      const headers: Record<string, string> = {
+        'X-Converter-Secret': secret,
+      };
 
       const convertRes = await fetch(`${converterBase}/convert`, {
         method: 'POST',

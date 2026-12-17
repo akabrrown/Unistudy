@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import hmac
 import threading
 import zipfile
 import xml.etree.ElementTree as ET
@@ -39,7 +40,7 @@ _allowed_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
-    allow_origin_regex=r"^https:\/\/.*\.vercel\.app$",
+    allow_origin_regex=r"^https:\/\/unistudy[a-z0-9-]*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
@@ -54,16 +55,25 @@ _converter_secret = os.getenv("CONVERTER_SECRET", "").strip().strip('"').strip("
 _api_key_header = APIKeyHeader(name="X-Converter-Secret", auto_error=False)
 
 async def verify_converter_secret(api_key: Optional[str] = Security(_api_key_header)):
-    """Reject requests that don't carry the shared converter secret."""
-    if not _converter_secret:
-        # If CONVERTER_SECRET is not configured, allow calls for local development
-        return api_key
+    """Reject requests that don't carry the shared converter secret.
+
+    Fail closed: if the secret is not configured the service refuses to run
+    authenticated endpoints instead of silently allowing every caller.
+    """
+    expected = os.getenv("CONVERTER_SECRET", "").strip().strip('"').strip("'")
+    if not expected:
+        logger.error("CONVERTER_SECRET is not configured; refusing converter calls.")
+        raise HTTPException(
+            status_code=503,
+            detail="Converter authentication is not configured",
+        )
+
     clean_key = (api_key or "").strip().strip('"').strip("'")
-    if clean_key != _converter_secret:
+    if not hmac.compare_digest(clean_key, expected):
         logger.warning(
             "Converter secret mismatch. Received key len=%d, expected len=%d",
             len(clean_key),
-            len(_converter_secret),
+            len(expected),
         )
         raise HTTPException(status_code=401, detail="Invalid converter secret")
     return api_key

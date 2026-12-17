@@ -130,7 +130,8 @@ export async function getDualTierWallet(userId: string): Promise<DualTierWalletI
       }
     }
 
-    // Direct query fallback with lazy 6h math
+    // Read-only fallback when the RPC is unavailable. Balances are only ever
+    // mutated by the SECURITY DEFINER wallet RPCs, never by direct table writes.
     const { data: walletRow } = await (admin.from('credit_wallets') as any)
       .select('balance, free_passes, free_passes_refreshed_at, tier')
       .eq('user_id', userId)
@@ -141,15 +142,6 @@ export async function getDualTierWallet(userId: string): Promise<DualTierWalletI
     const maxFree = tier === 'pro' ? DUAL_TIER_CONFIG.PRO_PASSES_LIMIT : DUAL_TIER_CONFIG.FREE_PASSES_LIMIT
 
     if (!walletRow) {
-      await (admin.from('credit_wallets') as any).upsert({
-        user_id: userId,
-        balance: 20,
-        free_passes: maxFree,
-        free_passes_refreshed_at: new Date(now).toISOString(),
-        tier,
-        updated_at: new Date(now).toISOString(),
-      }, { onConflict: 'user_id' })
-
       return {
         freePasses: maxFree,
         freePassesLimit: maxFree,
@@ -169,11 +161,6 @@ export async function getDualTierWallet(userId: string): Promise<DualTierWalletI
     if (now - refreshedAt >= DUAL_TIER_CONFIG.REFRESH_INTERVAL_MS) {
       freePasses = maxFree
       refreshedAt = now
-      await (admin.from('credit_wallets') as any).update({
-        free_passes: maxFree,
-        free_passes_refreshed_at: new Date(now).toISOString(),
-        updated_at: new Date(now).toISOString(),
-      }).eq('user_id', userId)
     }
 
     const paidCredits = typeof walletRow.balance === 'number' ? walletRow.balance : 0
@@ -357,78 +344,27 @@ export async function deductUserCredits(
       console.warn('[deductUserCredits] RPC call warning, using JS fallback:', rpcCallErr)
     }
 
-    // 3. Fallback JS Dual-Tier deduction
-    const wallet = await getDualTierWallet(userId)
-    if (wallet.totalAvailable < cost) {
-      const hours = Math.floor(wallet.secondsUntilRefill / 3600)
-      const mins = Math.floor((wallet.secondsUntilRefill % 3600) / 60)
-      return {
-        allowed: false,
-        remainingCredits: wallet.totalAvailable,
-        freePasses: wallet.freePasses,
-        paidCredits: wallet.paidCredits,
-        secondsUntilRefill: wallet.secondsUntilRefill,
-        error: `You have exhausted your Free Passes and Paid Credits. Free passes refill in ${hours}h ${mins}m, or top up with a credit bundle to continue immediately.`,
-      }
-    }
-
-    let newFree = wallet.freePasses
-    let newPaid = wallet.paidCredits
-    let deductedFrom: 'free' | 'paid' | 'mixed' = 'free'
-
-    if (newFree >= cost) {
-      newFree -= cost
-      deductedFrom = 'free'
-    } else if (newFree > 0) {
-      const rem = cost - newFree
-      newFree = 0
-      newPaid = Math.max(0, newPaid - rem)
-      deductedFrom = 'mixed'
-    } else {
-      newPaid = Math.max(0, newPaid - cost)
-      deductedFrom = 'paid'
-    }
-
-    await (admin.from('credit_wallets') as any).upsert({
-      user_id: userId,
-      free_passes: newFree,
-      balance: newPaid,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' })
-
-    try {
-      await (admin.from('ai_request_log') as any).insert({
-        user_id: userId,
-        provider,
-        feature,
-        pool_type: deductedFrom === 'free' ? 'free_daily' : 'credit_funded',
-        requests_cost: cost,
-        was_cached: false,
-        drew_from_pool: deductedFrom === 'free',
-        user_plan: 'credit_system',
-      })
-    } catch {
-      // Log failure is non-blocking
-    }
-
-    await safeRedisDel(`user_quota:${userId}`)
-
+    // 3. The atomic RPC is the only safe way to deduct credits. A JS
+    // read-modify-write fallback can race with concurrent requests and mint or
+    // destroy credits, so we fail closed and ask the user to retry instead.
+    console.warn('[deductUserCredits] Atomic wallet RPC unavailable; refusing unsafe fallback deduction.')
     return {
-      allowed: true,
-      remainingCredits: newFree + newPaid,
-      freePasses: newFree,
-      paidCredits: newPaid,
-      secondsUntilRefill: wallet.secondsUntilRefill,
-      deductedFrom,
+      allowed: false,
+      remainingCredits: 0,
+      freePasses: 0,
+      paidCredits: 0,
+      secondsUntilRefill: 5,
+      error: 'Credit service is temporarily unavailable. Please retry in a few seconds.',
     }
   } catch (err: unknown) {
     console.error('[deductUserCredits] Error:', err)
     return {
-      allowed: true,
-      remainingCredits: 1,
-      freePasses: 1,
+      allowed: false,
+      remainingCredits: 0,
+      freePasses: 0,
       paidCredits: 0,
-      secondsUntilRefill: 0,
+      secondsUntilRefill: 5,
+      error: 'We could not verify your credit balance. Please retry in a moment.',
     }
   }
 }

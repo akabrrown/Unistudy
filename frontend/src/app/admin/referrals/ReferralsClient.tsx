@@ -810,7 +810,7 @@ export function ReferralsClient({
 
         {/* Selected Batch Actions Bar */}
         {selectedIds.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs bg-purple-500/5 -mx-4 -mb-4 p-3 rounded-b-lg">
+          <div className="mt-3 pt-3 border-t border-border flex items-center justify-between text-xs bg-[#D89A06]/5 -mx-4 -mb-4 p-3 rounded-b-lg">
             <span className="font-semibold text-foreground">
               {selectedIds.length} referrals selected
             </span>

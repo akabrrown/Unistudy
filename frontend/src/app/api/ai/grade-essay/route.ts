@@ -120,7 +120,7 @@ async function streamTextWithProviders(
           model,
           stream: true,
           max_tokens: 3000,
-          temperature: 0.5,
+          temperature: 0.15,
         });
         let full = '';
         for await (const chunk of stream) {
@@ -152,7 +152,7 @@ async function streamTextWithProviders(
             messages: [{ role: 'user', content: promptText }],
             stream: true,
             max_tokens: 3000,
-            temperature: 0.5,
+            temperature: 0.15,
           }),
         });
         if (orRes.ok && orRes.body) {

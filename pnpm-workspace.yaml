@@ -20,3 +20,7 @@ onlyBuiltDependencies:
   - 'protobufjs'
   - 'sharp'
   - 'unrs-resolver'
+
+overrides:
+  katex: ^0.18.2
+

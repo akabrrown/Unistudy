@@ -21,6 +21,7 @@ import {
   Filter,
   GraduationCap,
   Layers,
+  Lightbulb,
   Loader2,
   Play,
   Plus,
@@ -28,7 +29,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  Sparkles,
   Target,
   Timer,
   Trash2,
@@ -961,7 +961,7 @@ export default function ExamAreasPage() {
             <div className="bg-muted/40 rounded-xl p-4 border border-border/60 space-y-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-foreground flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-[#D89A06]" />
+                  <Lightbulb size={14} className="text-[#D89A06]" />
                   <span>Exam Readiness Mastery:</span>
                   <span className="text-[#00004E] dark:text-[#D89A06] font-bold">
                     {masteryStats.percent}% Ready
@@ -1196,7 +1196,7 @@ export default function ExamAreasPage() {
                     : 'text-muted-foreground hover:text-foreground hover:bg-muted'
                 )}
               >
-                <Sparkles size={14} className="text-[#D89A06]" />
+                <Lightbulb size={14} className="text-[#D89A06]" />
                 <span>Targeted Drills ({totalGeneratedQuestions})</span>
               </button>
 
@@ -1403,7 +1403,7 @@ export default function ExamAreasPage() {
                               {generatingPracticeArea === area ? (
                                 <Loader2 size={12} className="animate-spin text-primary" />
                               ) : (
-                                <Sparkles size={12} className="text-[#D89A06]" />
+                                <Lightbulb size={12} className="text-[#D89A06]" />
                               )}
                               <span>{hasDrills ? 'View Drills' : 'Practice Drills'}</span>
                             </Button>
@@ -1644,7 +1644,7 @@ export default function ExamAreasPage() {
             <div className="space-y-6">
               {(!activePack.generated_questions || activePack.generated_questions.length === 0) ? (
                 <div className="py-16 text-center rounded-2xl border border-dashed border-border p-6 space-y-4">
-                  <Sparkles size={32} className="mx-auto text-[#D89A06] opacity-75" />
+                  <Lightbulb size={32} className="mx-auto text-[#D89A06] opacity-75" />
                   <div className="space-y-1">
                     <h3 className="text-sm font-bold text-foreground">No targeted practice drills generated yet</h3>
                     <p className="text-xs text-muted-foreground max-w-md mx-auto">

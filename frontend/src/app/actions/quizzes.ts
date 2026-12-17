@@ -6,8 +6,13 @@ import { executeWithRotation } from '@/lib/ai/keyManager'
 export async function generateQuiz(lectureId: string, questionCount: number = 5) {
   try {
     const supabase = await createClient()
+    const { data: { user }, error: authError } = await supabase.auth.getUser()
+
+    if (authError || !user) {
+      return { error: 'Unauthorized' }
+    }
+
     const { data: { session } } = await supabase.auth.getSession()
-    
     if (!session?.access_token) {
       return { error: 'Unauthorized' }
     }
@@ -48,8 +53,10 @@ export async function generateQuiz(lectureId: string, questionCount: number = 5)
 export async function getQuizzes(lectureIds: string[]) {
   const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8005'
   const supabase = await createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) return { error: 'Unauthorized' }
+
   const { data: { session } } = await supabase.auth.getSession()
-  
   if (!session?.access_token) return { error: 'Unauthorized' }
   
   try {
@@ -68,8 +75,10 @@ export async function getQuizzes(lectureIds: string[]) {
 export async function submitQuizAttempt(lectureId: string, score: number, total: number, timeTaken: number) {
   const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8005'
   const supabase = await createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) return { error: 'Unauthorized' }
+
   const { data: { session } } = await supabase.auth.getSession()
-  
   if (!session?.access_token) return { error: 'Unauthorized' }
 
   try {

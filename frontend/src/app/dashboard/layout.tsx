@@ -59,31 +59,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
     .limit(1)
     .maybeSingle()
 
-  // Retrieve credit wallet balance with guaranteed 20 Welcome Bonus credits
+  // Retrieve credit wallet balance via the canonical RPC (creates/refills safely).
   let initialWalletBalance = 20
   try {
-    const { data: walletData } = await supabase
-      .from('credit_wallets')
-      .select('balance')
-      .eq('user_id', user.id)
-      .maybeSingle()
-
-    if (walletData && typeof walletData.balance === 'number') {
-      initialWalletBalance = walletData.balance
-    } else {
-      // First time user: initialize with guaranteed 20 welcome bonus credits
-      const { getAdminClient } = await import('@/lib/supabase/admin')
-      const admin = getAdminClient()
-      await (admin.from('credit_wallets') as any).upsert({
-        user_id: user.id,
-        balance: 20,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' })
-      initialWalletBalance = 20
-    }
+    const { data: walletData } = await supabase.rpc('get_or_refill_wallet', { p_user_id: user.id })
+    const paid = Number((walletData as any)?.paid_credits)
+    if (Number.isFinite(paid)) initialWalletBalance = paid
   } catch (err) {
     console.warn('[DashboardLayout] Wallet check notice:', err)
-    initialWalletBalance = 20
   }
 
   return (

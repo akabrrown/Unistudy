@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { requireAdminApi } from '@/lib/security/adminGuard';
+
+const SETTING_KEY = /^[A-Za-z0-9_.-]{1,80}$/;
+const SettingValue = z.union([z.string().max(4000), z.number(), z.boolean()]);
+
+const SettingsPatchSchema = z.object({
+  settings: z.record(z.string().regex(SETTING_KEY), SettingValue).optional(),
+  key: z.string().regex(SETTING_KEY).optional(),
+  value: SettingValue.optional(),
+});
 
 export async function GET() {
   const { error } = await requireAdminApi();
@@ -38,7 +48,14 @@ export async function PATCH(req: NextRequest) {
   if (error) return error;
 
   try {
-    const body = await req.json();
+    const parsedBody = SettingsPatchSchema.safeParse(await req.json());
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: 'Invalid settings payload', details: parsedBody.error.flatten() },
+        { status: 400 }
+      );
+    }
+    const body = parsedBody.data;
     const supabase = await createClient();
 
     const updates: Array<{ key: string; value: string; updated_at: string }> = [];

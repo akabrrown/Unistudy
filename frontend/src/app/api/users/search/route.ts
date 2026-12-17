@@ -10,7 +10,11 @@ export async function GET(req: NextRequest) {
     if (error) return error;
 
     const url = new URL(req.url);
-    const query = url.searchParams.get('q');
+    const rawQuery = (url.searchParams.get('q') || '').trim().slice(0, 50);
+
+    // Strip PostgREST filter syntax (comma/parentheses) and ILIKE wildcards so
+    // user input cannot inject additional filters or match everything.
+    const query = rawQuery.replace(/[,()%_\\]/g, ' ').replace(/\s+/g, ' ').trim();
 
     if (!query) {
       return NextResponse.json({ users: [] });

@@ -195,6 +195,10 @@ export async function GET(req: NextRequest) {
     }
 
     const supabase = await createClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
     let candidatePdfUrl: string | null = null;
     let paperTitle = 'past-question';
@@ -219,7 +223,10 @@ export async function GET(req: NextRequest) {
       console.warn('[download] Supabase user lookup notice:', dbErr.message);
     }
 
-    // Fall back to service role client if RLS blocked the bank lookup.
+    // Fall back to the service role only for shared bank rows (user_id IS NULL).
+    // The authenticated lookup above already covers the caller's own papers
+    // through RLS; a service-role lookup must never expose another student's
+    // private upload.
     if (!paperRecord) {
       const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       const supaUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -227,7 +234,10 @@ export async function GET(req: NextRequest) {
         try {
           const { createClient: createServiceClient } = await import('@supabase/supabase-js');
           const adminSupa = createServiceClient(supaUrl, serviceKey);
-          const baseQuery = adminSupa.from('past_papers').select(paperSelect);
+          const baseQuery = adminSupa
+            .from('past_papers')
+            .select(paperSelect)
+            .is('user_id', null);
           const { data: adminPaper } = isUuid
             ? await baseQuery.eq('id', paperId).maybeSingle()
             : await baseQuery.eq('klok_id', paperId).limit(1).maybeSingle();

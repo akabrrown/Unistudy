@@ -101,7 +101,7 @@ export function CollegiateLegalShell({
         </div>
       </div>
 
-      <main className="flex-1 max-w-6xl mx-auto w-full px-6 sm:px-8 py-12 md:py-16">
+      <main id="main-content" className="flex-1 max-w-6xl mx-auto w-full px-6 sm:px-8 py-12 md:py-16">
         <div className="grid lg:grid-cols-12 gap-10 items-start">
           {/* Left Sticky TOC */}
           <aside className="hidden lg:block lg:col-span-3 sticky top-24 space-y-3">

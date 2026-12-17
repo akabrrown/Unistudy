@@ -1,42 +1,44 @@
-{
-  "expo": {
-    "name": "UniStudy AI",
-    "slug": "unistudy-mobile",
-    "version": "1.0.0",
-    "scheme": "unistudy",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/splash-new.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B0814"
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.unistudy.app"
-    },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#5B2D8E",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "package": "com.unistudy.app"
-    },
-    "web": {
-      "favicon": "./assets/favicon.png",
-      "bundler": "metro"
-    },
-    "plugins": [
-      "expo-router",
-      "expo-secure-store",
-      "expo-asset",
-      "expo-font"
-    ],
-    "extra": {
-      "router": {}
-    }
-  }
+﻿{
+    "expo":  {
+                 "name":  "UniStudy AI",
+                 "slug":  "unistudy-mobile",
+                 "version":  "1.0.0",
+                 "scheme":  "unistudy",
+                 "orientation":  "portrait",
+                 "icon":  "./assets/icon.png",
+                 "userInterfaceStyle":  "automatic",
+                 "splash":  {
+                                "image":  "./assets/splash-new.png",
+                                "resizeMode":  "contain",
+                                "backgroundColor":  "#00004E"
+                            },
+                 "ios":  {
+                             "supportsTablet":  true,
+                             "bundleIdentifier":  "com.unistudy.app"
+                         },
+                 "android":  {
+                                 "adaptiveIcon":  {
+                                                      "backgroundColor":  "#00004E",
+                                                      "foregroundImage":  "./assets/android-icon-foreground.png",
+                                                      "backgroundImage":  "./assets/android-icon-background.png",
+                                                      "monochromeImage":  "./assets/android-icon-monochrome.png"
+                                                  },
+                                 "package":  "com.unistudy.app"
+                             },
+                 "web":  {
+                             "favicon":  "./assets/favicon.png",
+                             "bundler":  "metro"
+                         },
+                 "plugins":  [
+                                 "expo-router",
+                                 "expo-secure-store",
+                                 "expo-asset",
+                                 "expo-font"
+                             ],
+                 "extra":  {
+                               "router":  {
+
+                                          }
+                           }
+             }
 }

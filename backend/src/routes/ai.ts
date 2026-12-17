@@ -694,7 +694,7 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
             { role: 'user', content: prompt }
           ],
           stream: true,
-          temperature: 0.5,
+          temperature: 0.55,
         });
 
         for await (const chunk of groqStream) {
@@ -826,7 +826,7 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
               { role: 'user', content: prompt }
             ],
             stream: true,
-            temperature: 0.5,
+            temperature: 0.55,
           });
 
           for await (const chunk of groqStream) {

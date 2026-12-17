@@ -269,7 +269,7 @@ export async function PATCH(
     const targetCourseId = body.courseId;
     const customTitle = body.title ? String(body.title).trim() : null;
 
-    if (!targetCourseId) {
+    if (!targetCourseId || typeof targetCourseId !== 'string') {
       return NextResponse.json({ error: 'Target courseId is required' }, { status: 400 });
     }
 
@@ -287,76 +287,66 @@ export async function PATCH(
 
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
     const normalizedCode = (targetCourse.course_code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const selection = `
+      *,
+      courses(id, course_code, title, colour)
+    `;
 
+    // 1. Move a paper the caller actually owns. The ownership predicate is part
+    //    of the UPDATE so a user can never seize someone else's paper.
     if (isUuid) {
       const updatePayload: Record<string, any> = {
         course_id: targetCourse.id,
         course_code: targetCourse.course_code,
         normalized_course_code: normalizedCode,
-        user_id: user.id,
       };
       if (customTitle) {
         updatePayload.title = customTitle;
       }
 
-      // First attempt update with user client
       const { data: updatedPaper, error: updateErr } = await supabase
         .from('past_papers')
         .update(updatePayload)
         .eq('id', paperId)
-        .select(`
-          *,
-          courses(id, course_code, title, colour)
-        `)
+        .eq('user_id', user.id)
+        .select(selection)
         .maybeSingle();
 
-      if (updateErr || !updatedPaper) {
-        // Fall back to service role client in case paper was unassigned or uploaded by another user
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-        if (url && key) {
-          const { createClient: createServiceClient } = await import('@supabase/supabase-js');
-          const serviceSupabase = createServiceClient(url, key);
-          const { data: serviceUpdated, error: serviceErr } = await serviceSupabase
-            .from('past_papers')
-            .update(updatePayload)
-            .eq('id', paperId)
-            .select(`
-              *,
-              courses(id, course_code, title, colour)
-            `)
-            .maybeSingle();
-
-          if (!serviceErr && serviceUpdated) {
-            return NextResponse.json({
-              ok: true,
-              paper: serviceUpdated,
-              message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
-            });
-          }
-        }
-        return NextResponse.json(
-          { error: updateErr?.message || 'Failed to reassign paper course' },
-          { status: 500 }
-        );
+      if (updateErr) {
+        console.error('[PATCH] Owned paper update failed:', updateErr);
+        return NextResponse.json({ error: 'Failed to reassign paper course' }, { status: 500 });
       }
 
-      return NextResponse.json({
-        ok: true,
-        paper: updatedPaper,
-        message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
-      });
-    } else {
-      // External ids are resolved from the local bank only (klok_id). Papers that
-      // are not banked yet arrive with the next scheduled KLOK sync.
-      const { data: bankRow } = await supabase
-        .from('past_papers')
-        .select('id, title')
-        .eq('klok_id', paperId)
-        .limit(1)
-        .maybeSingle();
+      if (updatedPaper) {
+        return NextResponse.json({
+          ok: true,
+          paper: updatedPaper,
+          message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
+        });
+      }
+    }
 
-      if (!bankRow?.id) {
+    // 2. Shared central-bank rows are read-only for users. "Moving" one means
+    //    creating a private copy, never re-owning the shared row (which would
+    //    delete it from the bank for every other student).
+    let bankQuery = supabase
+      .from('past_papers')
+      .select('*')
+      .is('user_id', null);
+
+    bankQuery = isUuid
+      ? bankQuery.eq('id', paperId)
+      : bankQuery.eq('klok_id', paperId);
+
+    const { data: bankRow, error: bankErr } = await bankQuery.limit(1).maybeSingle();
+
+    if (bankErr) {
+      console.error('[PATCH] Bank lookup failed:', bankErr);
+      return NextResponse.json({ error: 'Failed to reassign paper course' }, { status: 500 });
+    }
+
+    if (!bankRow) {
+      if (!isUuid) {
         return NextResponse.json(
           {
             error: 'not_in_bank',
@@ -366,73 +356,113 @@ export async function PATCH(
           { status: 404 }
         );
       }
+      // Row belongs to another user, or does not exist. Same response either way.
+      return NextResponse.json({ error: 'Paper not found or unauthorized' }, { status: 404 });
+    }
 
-      const updatePayload: Record<string, any> = {
+    // If the caller already imported this bank paper, move their existing copy
+    // instead of creating duplicates.
+    try {
+      let existingQuery = supabase
+        .from('past_papers')
+        .select(selection)
+        .eq('user_id', user.id);
+
+      existingQuery = bankRow.klok_id
+        ? existingQuery.eq('klok_id', bankRow.klok_id)
+        : existingQuery.eq('title', bankRow.title || '');
+
+      const { data: existing } = await existingQuery.limit(1).maybeSingle();
+
+      if (existing?.id) {
+        const { data: moved } = await supabase
+          .from('past_papers')
+          .update({
+            course_id: targetCourse.id,
+            course_code: targetCourse.course_code,
+            normalized_course_code: normalizedCode,
+            ...(customTitle ? { title: customTitle } : {}),
+          })
+          .eq('id', existing.id)
+          .eq('user_id', user.id)
+          .select(selection)
+          .maybeSingle();
+
+        if (moved) {
+          return NextResponse.json({
+            ok: true,
+            paperId: moved.id,
+            paper: moved,
+            message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
+          });
+        }
+      }
+    } catch (existingErr: any) {
+      console.warn('[PATCH] Existing copy lookup notice:', existingErr?.message);
+    }
+
+    // Create the private copy. Identity/ownership columns are stripped; the
+    // external klok_id is retained so future resolves still work.
+    const {
+      id: _bankId,
+      user_id: _bankUser,
+      created_at: _bankCreatedAt,
+      ...copyable
+    } = bankRow as Record<string, any>;
+
+    const { data: copy, error: copyErr } = await supabase
+      .from('past_papers')
+      .insert({
+        ...copyable,
         course_id: targetCourse.id,
         course_code: targetCourse.course_code,
         normalized_course_code: normalizedCode,
+        title: customTitle || bankRow.title,
         user_id: user.id,
-      };
-      if (customTitle) updatePayload.title = customTitle;
+      })
+      .select(selection)
+      .single();
 
-      let updatedPaper: any = null;
-      let updateErr: any = null;
-      {
-        const res = await supabase
-          .from('past_papers')
-          .update(updatePayload)
-          .eq('id', bankRow.id)
-          .select(`
-            *,
-            courses(id, course_code, title, colour)
-          `)
-          .maybeSingle();
-        updatedPaper = res.data;
-        updateErr = res.error;
-      }
+    if (copyErr || !copy) {
+      console.error('[PATCH] Bank copy failed:', copyErr);
+      return NextResponse.json({ error: 'Failed to copy paper into your library' }, { status: 500 });
+    }
 
-      // Central bank rows are shared, so an RLS update is blocked. Fall back to
-      // the service role for the legitimate "move to my course" action.
-      if (updateErr || !updatedPaper) {
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-        const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-        if (url && key) {
-          try {
-            const { createClient: createServiceClient } = await import('@supabase/supabase-js');
-            const serviceSupabase = createServiceClient(url, key);
-            const res = await serviceSupabase
-              .from('past_papers')
-              .update(updatePayload)
-              .eq('id', bankRow.id)
-              .select(`
-                *,
-                courses(id, course_code, title, colour)
-              `)
-              .maybeSingle();
-            if (!res.error && res.data) {
-              updatedPaper = res.data;
-              updateErr = null;
-            }
-          } catch {
-            // Keep the original error below
-          }
-        }
-      }
+    // Copy the bank paper's pages and extracted questions so the private paper
+    // is self-contained. Failures here are non-blocking.
+    try {
+      const [{ data: bankPages }, { data: bankQuestions }] = await Promise.all([
+        supabase.from('past_paper_pages').select('*').eq('past_paper_id', bankRow.id),
+        supabase.from('past_paper_questions').select('*').eq('past_paper_id', bankRow.id),
+      ]);
 
-      if (updateErr || !updatedPaper) {
-        return NextResponse.json(
-          { error: updateErr?.message || 'Failed to reassign paper course' },
-          { status: 500 }
+      if (bankPages && bankPages.length > 0) {
+        await supabase.from('past_paper_pages').insert(
+          bankPages.map(({ id: _id, past_paper_id: _pid, ...page }: any) => ({
+            ...page,
+            past_paper_id: copy.id,
+          }))
         );
       }
 
-      return NextResponse.json({
-        ok: true,
-        paperId: updatedPaper.id,
-        paper: updatedPaper,
-        message: `Paper successfully moved to ${targetCourse.course_code}: ${targetCourse.title}`,
-      });
+      if (bankQuestions && bankQuestions.length > 0) {
+        await supabase.from('past_paper_questions').insert(
+          bankQuestions.map(({ id: _id, past_paper_id: _pid, ...question }: any) => ({
+            ...question,
+            past_paper_id: copy.id,
+          }))
+        );
+      }
+    } catch (copyChildErr: any) {
+      console.warn('[PATCH] Child copy notice:', copyChildErr?.message);
     }
+
+    return NextResponse.json({
+      ok: true,
+      paperId: copy.id,
+      paper: copy,
+      message: `Paper copied to ${targetCourse.course_code}: ${targetCourse.title}`,
+    });
   } catch (err: any) {
     console.error('[API /api/v1/past-questions/[id] PATCH] Error:', err);
     return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });

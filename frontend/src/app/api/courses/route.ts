@@ -38,7 +38,9 @@ export async function GET(request: Request) {
       query = query.or('is_archived.is.null,is_archived.eq.false').or('archived.is.null,archived.eq.false');
     }
 
-    let { data, error } = await query.order('created_at', { ascending: false });
+    const initial = await query.order('created_at', { ascending: false });
+    const error = initial.error;
+    let data = initial.data;
 
     if (error) {
       console.warn('[Next API Courses] Join query failed, falling back to direct select:', error.message);

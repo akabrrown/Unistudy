@@ -1,27 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { createClient } from '@supabase/supabase-js';
+import { isAuthorizedCron } from '@/lib/security/cronAuth';
 
-// This is meant to be called by Vercel Cron or a similar scheduler
+// Called by Vercel Cron or a similar scheduler.
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: NextRequest) {
-  // In production, we'd verify a secret cron header here
-  // const authHeader = req.headers.get('authorization');
-  // if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-  //   return new Response('Unauthorized', { status: 401 });
-  // }
+  if (!isAuthorizedCron(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
-  const supabase = await createClient();
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) {
+    console.error('[cron/expire-trials] Supabase service credentials are not configured');
+    return NextResponse.json({ error: 'Server not configured' }, { status: 503 });
+  }
+
+  // Service role: cron has no user session, and `plan` is a protected column.
+  const supabase = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
   const now = new Date().toISOString();
 
   try {
-    // Find users whose trial has ended and who do not have an active subscription
     const { data: expiredTrials, error } = await supabase
       .from('profiles')
       .select('id')
       .eq('plan', 'pro')
       .lt('trial_ends_at', now);
-      
-    // In a real database schema we'd also join on subscriptions 
-    // to ensure they haven't actually paid.
 
     if (error) throw error;
 
@@ -36,7 +44,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, downgradedCount });
   } catch (err: any) {
-    console.error("Cron Error:", err);
-    return NextResponse.json({ error: "Failed to process cron job" }, { status: 500 });
+    console.error('Cron Error:', err);
+    return NextResponse.json({ error: 'Failed to process cron job' }, { status: 500 });
   }
 }

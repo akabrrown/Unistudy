@@ -30,7 +30,9 @@ export async function GET(req: NextRequest) {
 
     const searchParams = req.nextUrl.searchParams;
     const queryParam = (searchParams.get('q') || searchParams.get('search') || '').trim();
-    const courseIdParam = searchParams.get('courseId');
+    const rawCourseId = searchParams.get('courseId');
+    const COURSE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const courseIdParam = rawCourseId && COURSE_UUID_RE.test(rawCourseId) ? rawCourseId : null;
     const isGlobalSearch = Boolean(queryParam);
 
     // 1. Fetch user's registered courses from Supabase

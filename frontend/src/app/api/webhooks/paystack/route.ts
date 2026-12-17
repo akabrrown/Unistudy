@@ -48,18 +48,33 @@ export async function POST(req: Request) {
         const userId = metadata.user_id || metadata.userId
         const bundleId = metadata.bundle_id || metadata.bundleId
         const paidAmountPesewas = Number(data?.amount || 0) // Paystack amounts are in pesewas / kobo
+        const reference = String(data?.reference || '')
 
-        if (!userId) {
-          console.error('Paystack webhook missing userId in metadata')
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+        if (!userId || !UUID_RE.test(String(userId))) {
+          console.error('Paystack webhook missing or invalid userId in metadata')
           return NextResponse.json({ error: 'Missing userId' }, { status: 400 })
         }
 
-        // Canonical server-side price check
-        // Find bundle either by bundleId or find the exact bundle that corresponds to this price
-        let bundle = bundleId ? CREDIT_BUNDLES[bundleId] : null
-        if (!bundle) {
-          bundle = Object.values(CREDIT_BUNDLES).find(b => b.price * 100 === paidAmountPesewas) || null
+        if (!reference) {
+          console.error('Paystack webhook missing transaction reference')
+          return NextResponse.json({ error: 'Missing reference' }, { status: 400 })
         }
+
+        if (!Number.isInteger(paidAmountPesewas) || paidAmountPesewas <= 0) {
+          console.error(`Paystack webhook invalid amount: ${data?.amount}`)
+          return NextResponse.json({ error: 'Invalid amount' }, { status: 400 })
+        }
+
+        // Canonical server-side price check. Bundle ids are resolved with an own
+        // property check so prototype keys ("constructor", "__proto__") can never
+        // be treated as bundles. The paid amount must match exactly.
+        const hasBundleId =
+          typeof bundleId === 'string' &&
+          Object.prototype.hasOwnProperty.call(CREDIT_BUNDLES, bundleId)
+        const bundle = hasBundleId
+          ? CREDIT_BUNDLES[bundleId as string]
+          : Object.values(CREDIT_BUNDLES).find((b) => b.price * 100 === paidAmountPesewas) || null
 
         if (!bundle) {
           console.error(`Rejected unauthorized topup: unrecognized bundle or paid amount (${paidAmountPesewas} pesewas)`)
@@ -67,9 +82,29 @@ export async function POST(req: Request) {
         }
 
         const expectedPesewas = bundle.price * 100
-        if (paidAmountPesewas < expectedPesewas) {
-          console.error(`SECURITY ALERT: Price underpayment detected! Expected ${expectedPesewas} pesewas, received ${paidAmountPesewas}`)
-          return NextResponse.json({ error: 'Amount paid does not cover bundle price' }, { status: 400 })
+        if (paidAmountPesewas !== expectedPesewas) {
+          console.error(`SECURITY ALERT: Amount mismatch. Expected ${expectedPesewas} pesewas, received ${paidAmountPesewas}`)
+          return NextResponse.json({ error: 'Amount paid does not match bundle price' }, { status: 400 })
+        }
+
+        // Idempotency: record the delivery before granting anything. A unique
+        // violation means Paystack already delivered this event successfully.
+        const { error: ledgerError } = await adminSupabase.from('payment_events').insert({
+          provider: 'paystack',
+          reference,
+          event_type: String(event.event),
+          amount_pesewas: paidAmountPesewas,
+          user_id: userId,
+          payload: data,
+        })
+
+        if (ledgerError) {
+          if ((ledgerError as any).code === '23505') {
+            console.log(`Duplicate Paystack delivery ignored for reference ${reference}`)
+            return NextResponse.json({ received: true, duplicate: true })
+          }
+          console.error('Failed to record payment event:', ledgerError)
+          return NextResponse.json({ error: 'Payment ledger unavailable' }, { status: 500 })
         }
 
         // Canonical credits granted ONLY from verified server bundle definition
@@ -82,11 +117,18 @@ export async function POST(req: Request) {
         })
 
         if (rpcError) {
+          // Roll the ledger entry back so Paystack's retry can succeed.
+          await adminSupabase
+            .from('payment_events')
+            .delete()
+            .eq('provider', 'paystack')
+            .eq('reference', reference)
+            .eq('event_type', String(event.event))
           console.error('Failed to increment credit wallet via RPC:', rpcError)
           return NextResponse.json({ error: 'Wallet update failed' }, { status: 500 })
         }
 
-        console.log(`Successfully credited ${creditsToGrant} AI credits to user ${userId} for transaction ${data.reference}`)
+        console.log(`Successfully credited ${creditsToGrant} AI credits to user ${userId} for transaction ${reference}`)
 
         // Audit log
         await adminSupabase.from('ai_request_log').insert({

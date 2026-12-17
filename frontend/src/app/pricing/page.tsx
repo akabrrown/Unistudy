@@ -71,7 +71,7 @@ export default function PricingPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] text-foreground transition-colors">
       <MarketingNavbar />
 
-      <main className="py-16 md:py-24 px-6 sm:px-8 max-w-7xl mx-auto">
+      <main id="main-content" className="py-16 md:py-24 px-6 sm:px-8 max-w-7xl mx-auto">
         {/* Header */}
         <div className="max-w-3xl mx-auto text-center space-y-3.5 mb-12">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06]">

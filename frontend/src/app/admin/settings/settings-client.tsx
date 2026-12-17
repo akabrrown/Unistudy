@@ -658,7 +658,7 @@ export default function SettingsClient({ initialSettings, initialAuditLogs = [] 
           <Card className="shadow-sm border-border">
             <CardHeader className="pb-3 border-b border-border/50">
               <CardTitle className="text-base font-bold flex items-center gap-2">
-                <BrainCircuit className="w-4 h-4 text-violet-500" /> AI Gateway, Latency Guards & Model Policies
+                <BrainCircuit className="w-4 h-4 text-[#D89A06]" /> AI Gateway, Latency Guards & Model Policies
               </CardTitle>
               <CardDescription className="text-xs">
                 Configure primary AI inference models, failover triggers, output token bounds, and LaTeX formatting.

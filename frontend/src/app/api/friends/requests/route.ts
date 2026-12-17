@@ -40,8 +40,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { receiverId } = body;
 
-    if (!receiverId) {
-      return NextResponse.json({ error: 'Missing receiverId' }, { status: 400 });
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!receiverId || typeof receiverId !== 'string' || !UUID_RE.test(receiverId)) {
+      return NextResponse.json({ error: 'Missing or invalid receiverId' }, { status: 400 });
     }
 
     const supabase = await createClient();

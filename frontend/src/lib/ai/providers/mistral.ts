@@ -1,18 +1,19 @@
-// @ts-nocheck
-import { MistralClient } from '@mistralai/mistralai'
+import { Mistral } from '@mistralai/mistralai'
 
 export function getMistralClient() {
-  if (!process.env.MISTRAL_API_KEY) throw new Error("MISTRAL_API_KEY is not set")
-  return new MistralClient(process.env.MISTRAL_API_KEY)
+  const apiKey = process.env.MISTRAL_API_KEY
+  if (!apiKey) throw new Error('MISTRAL_API_KEY is not set')
+  return new Mistral({ apiKey })
 }
 
-export async function mistralFallbackText(prompt: string) {
+export async function mistralFallbackText(prompt: string): Promise<string> {
   const client = getMistralClient()
-  
-  const chatResponse = await client.chat({
-    model: 'mistral-small',
-    messages: [{role: 'user', content: prompt}],
+
+  const chatResponse = await client.chat.complete({
+    model: 'mistral-small-latest',
+    messages: [{ role: 'user', content: prompt }],
   })
-  
-  return chatResponse.choices[0].message.content
+
+  const content = chatResponse.choices?.[0]?.message?.content
+  return typeof content === 'string' ? content : ''
 }

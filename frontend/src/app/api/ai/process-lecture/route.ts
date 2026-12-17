@@ -91,9 +91,13 @@ export async function POST(req: NextRequest) {
       base64pdf,
     };
 
-    const secret = (process.env.CONVERTER_SECRET || 'zT9xK2mP7vL4wQ8rN5bH1jC6dF3gY0')
+    const secret = (process.env.CONVERTER_SECRET || '')
       .trim()
       .replace(/^["']|["']$/g, '');
+
+    if (!secret) {
+      throw new Error('CONVERTER_SECRET is not configured; cannot call the vision converter');
+    }
 
     const fastapiBase = (
       process.env.CONVERTER_URL ||

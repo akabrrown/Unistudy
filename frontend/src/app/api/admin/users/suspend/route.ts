@@ -1,33 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { z } from 'zod';
 import { requireAdminApi } from '@/lib/security/adminGuard';
+import { getAdminClient } from '@/lib/supabase/admin';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const SuspendSchema = z.object({
+  userId: z.string().regex(UUID_RE, 'Invalid user id'),
+  reason: z.string().trim().max(500).optional(),
+});
 
 export async function POST(req: NextRequest) {
   const { error, userId: adminId } = await requireAdminApi();
   if (error) return error;
 
   try {
-    const { userId, reason } = await req.json();
-    const supabase = await createClient();
+    const parsed = SuspendSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Invalid request', details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
 
-    // Suspend the user
-    await supabase.from('profiles')
+    const { userId, reason } = parsed.data;
+
+    // `role` is a protected column. Use the service-role client for the admin
+    // action and never allow a caller to target their own suspension bypass.
+    const supabase = getAdminClient() as any;
+
+    const { error: updateError } = await supabase
+      .from('profiles')
       .update({ role: 'suspended' })
       .eq('id', userId);
 
-    // Log the action in audit_logs
-    await supabase.from('audit_logs').insert({
+    if (updateError) {
+      return NextResponse.json({ error: 'Failed to suspend user' }, { status: 500 });
+    }
+
+    await supabase.from('admin_audit_logs').insert({
       admin_id: adminId,
-      action: 'USER_SUSPENDED',
-      target_user_id: userId,
-      details: { reason }
+      action_type: 'USER_SUSPENDED',
+      target_id: userId,
+      target_type: 'profiles',
+      details: { reason: reason || null },
     });
 
-    // In a real app we'd trigger an email to the user via Resend here
-    // await resend.emails.send({...})
-
     return NextResponse.json({ success: true });
-  } catch (e) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  } catch {
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
 }

@@ -183,7 +183,7 @@ export default function BrandPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] text-[#00004E] dark:text-white transition-colors">
       <MarketingNavbar />
 
-      <main className="max-w-7xl mx-auto px-6 sm:px-8 py-16 md:py-20 space-y-16">
+      <main id="main-content" className="max-w-7xl mx-auto px-6 sm:px-8 py-16 md:py-20 space-y-16">
         <header className="max-w-3xl space-y-3.5">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
             Visual Identity &amp; Asset Kit

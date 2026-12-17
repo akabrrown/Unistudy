@@ -29,7 +29,7 @@ export interface FocusTimerRef {
   toggle: () => void;
 }
 
-export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(({ isOpen, onClose, onTick }, ref) => {
+export const FocusTimer = forwardRef<FocusTimerRef, FocusTimerProps>(function FocusTimer({ isOpen, onClose, onTick }, ref) {
   const [focusMinutes, setFocusMinutes] = useState(25);
   const [breakMinutes, setBreakMinutes] = useState(5);
   const [mode, setMode] = useState<'focus' | 'break'>('focus');

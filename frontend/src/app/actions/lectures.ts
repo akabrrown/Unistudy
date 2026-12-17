@@ -6,8 +6,13 @@ import { revalidatePath } from 'next/cache'
 export async function deleteLecture(lectureId: string, courseId: string) {
   const supabase = await createClient()
   
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return { success: false, error: 'Unauthorized' }
+  }
+
   const { data: { session } } = await supabase.auth.getSession()
-  if (!session) {
+  if (!session?.access_token) {
     return { success: false, error: 'Unauthorized' }
   }
 
@@ -36,8 +41,13 @@ export async function deleteLecture(lectureId: string, courseId: string) {
 export async function bulkDeleteLectures(lectureIds: string[], courseId?: string) {
   const supabase = await createClient()
   
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    return { success: false, error: 'Unauthorized' }
+  }
+
   const { data: { session } } = await supabase.auth.getSession()
-  if (!session) {
+  if (!session?.access_token) {
     return { success: false, error: 'Unauthorized' }
   }
 

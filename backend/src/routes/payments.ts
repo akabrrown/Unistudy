@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { supabaseAdmin, supabaseAsUser } from '../lib/supabase';
+import { supabaseAdmin } from '../lib/supabase';
 import { authenticateUser as requireAuth } from '../middleware/auth';
 import { env } from '../config/env';
 import crypto from 'crypto';
@@ -10,7 +10,7 @@ const router = Router();
 import { CREDIT_BUNDLES } from '../../../shared/constants/quota';
 
 const CheckoutSchema = z.object({
-  bundle_id: z.string(),
+  bundle_id: z.string().min(1).max(64),
   type: z.literal('credit_topup').optional().default('credit_topup')
 });
 
@@ -19,14 +19,25 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
     const userId = req.user!.id;
     const email = req.user!.email;
 
+    if (!env.PAYSTACK_SECRET_KEY) {
+      console.error('PAYSTACK_SECRET_KEY is not configured');
+      return res.status(503).json({ error: 'Payments are not configured' });
+    }
+
     const parseResult = CheckoutSchema.safeParse(req.body);
     if (!parseResult.success) {
       return res.status(400).json({ error: 'Invalid payload', details: parseResult.error.format() });
     }
 
     const { bundle_id, type } = parseResult.data;
+
+    // Own-property check keeps prototype keys ("constructor", "__proto__") from
+    // resolving to a non-bundle object.
+    if (!Object.prototype.hasOwnProperty.call(CREDIT_BUNDLES, bundle_id)) {
+      return res.status(400).json({ error: 'Invalid bundle ID' });
+    }
     const bundle = CREDIT_BUNDLES[bundle_id];
-    
+
     if (!bundle) {
       return res.status(400).json({ error: 'Invalid bundle ID' });
     }
@@ -45,6 +56,7 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
       metadata: {
         userId,
         type,
+        bundle_id,
         credits: credits.toString()
       }
     };
@@ -52,7 +64,7 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY || 'sk_test_mock_key'}`,
+        Authorization: `Bearer ${env.PAYSTACK_SECRET_KEY}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(params)
@@ -74,16 +86,10 @@ router.post('/checkout', requireAuth, async (req: Request, res: Response) => {
 router.post('/cancel', requireAuth, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const token = req.headers.authorization?.split(' ')[1];
-    
-    if (!token) {
-      return res.status(401).json({ error: 'Missing token' });
-    }
 
-    const supabase = supabaseAsUser(token);
-    
-    // Simulating cancellation natively in our app
-    const { error: dbError } = await supabase
+    // `plan` is a protected profile column: only the service role may change it.
+    // The user's identity has already been verified by requireAuth above.
+    const { error: dbError } = await supabaseAdmin
       .from('profiles')
       .update({ plan: 'free' })
       .eq('id', userId);
@@ -109,36 +115,18 @@ router.post('/portal', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-// Placeholder for upgrading subscription (future implementation)
-router.post('/upgrade', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const token = req.headers.authorization?.split(' ')[1];
-    if (!token) return res.status(401).json({ error: 'Missing token' });
-    const supabase = supabaseAsUser(token);
-    const UpgradeSchema = z.object({
-      plan: z.enum(['pro', 'ultra', 'starter']).default('pro')
-    });
-    const result = UpgradeSchema.safeParse(req.body);
-    if (!result.success) {
-      return res.status(400).json({ error: 'Invalid payload', details: result.error.format() });
-    }
-    const { plan } = result.data;
-    const { error: dbError } = await supabase
-      .from('profiles')
-      .update({ plan })
-      .eq('id', req.user!.id);
-    if (dbError) throw dbError;
-    res.json({ success: true, message: `Plan upgraded to ${plan}` });
-  } catch (error: any) {
-    console.error('Upgrade Error:', error);
-    res.status(500).json({ error: 'Internal Server Error', details: process.env.NODE_ENV === 'development' ? error.message : undefined });
-  }
-});
+// REMOVED: POST /upgrade
+// Previously wrote `profiles.plan` straight from the request body, letting any
+// signed-in user grant themselves pro/ultra without paying. Plan changes now
+// only happen server-side after a verified payment.
+
+// REMOVED: POST /gift
+// Previously granted a paid plan to any email for `amount: 0`.
 
 // Placeholder for referral rewards endpoint
 router.post('/referral', requireAuth, async (req: Request, res: Response) => {
   try {
-    // Generate a 8‑character alphanumeric referral code
+    // Generate a 8-character alphanumeric referral code
     const code = crypto.randomBytes(4).toString('hex');
     const { error: dbError } = await supabaseAdmin
       .from('referrals')
@@ -147,49 +135,6 @@ router.post('/referral', requireAuth, async (req: Request, res: Response) => {
     res.json({ success: true, referralCode: code });
   } catch (error: any) {
     console.error('Referral Error:', error);
-    res.status(500).json({ error: 'Internal Server Error', details: process.env.NODE_ENV === 'development' ? error.message : undefined });
-  }
-});
-
-// Placeholder for gifting a subscription to another user
-router.post('/gift', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const GiftSchema = z.object({
-      recipientEmail: z.string().email(),
-      plan: z.enum(['pro', 'ultra', 'starter']).default('pro')
-    });
-    const result = GiftSchema.safeParse(req.body);
-    if (!result.success) {
-      return res.status(400).json({ error: 'Invalid payload', details: result.error.format() });
-    }
-    const { recipientEmail, plan } = result.data;
-    // Find recipient user id via admin client
-    const { data: userData, error: userError } = await supabaseAdmin
-      .from('profiles')
-      .select('id')
-      .eq('email', recipientEmail)
-      .single();
-    if (userError || !userData) {
-      return res.status(404).json({ error: 'Recipient not found' });
-    }
-    const recipientId = userData.id;
-    // Update recipient's plan
-    const { error: updateError } = await supabaseAdmin
-      .from('profiles')
-      .update({ plan })
-      .eq('id', recipientId);
-    if (updateError) throw updateError;
-    // Record transaction as a gift
-    await supabaseAdmin.from('payment_transactions').insert({
-      user_id: recipientId,
-      amount: 0,
-      status: 'gift',
-      reference: `gift-${req.user!.id}-${Date.now()}`
-    });
-    // Optionally notify recipient (placeholder)
-    res.json({ success: true, message: `Gifted ${plan} plan to ${recipientEmail}` });
-  } catch (error: any) {
-    console.error('Gift Error:', error);
     res.status(500).json({ error: 'Internal Server Error', details: process.env.NODE_ENV === 'development' ? error.message : undefined });
   }
 });

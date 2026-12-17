@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { requireAdminApi } from '@/lib/security/adminGuard';
 import { getAdminClient } from '@/lib/supabase/admin';
+
+const CourseUpdateSchema = z
+  .object({
+    course_code: z.string().trim().min(1).max(32).optional(),
+    title: z.string().trim().min(1).max(200).optional(),
+    semester: z.string().trim().max(64).nullable().optional(),
+    year: z.union([z.number().int().min(1900).max(2200), z.string().regex(/^\d{4}$/).transform(Number)]).nullable().optional(),
+    colour: z.string().trim().max(32).optional(),
+    is_archived: z.boolean().optional(),
+  })
+  .strict();
 
 export async function GET(req: NextRequest) {
   const { error } = await requireAdminApi();
@@ -180,9 +192,21 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'course_id and updates are required' }, { status: 400 });
       }
 
+      const parsed = CourseUpdateSchema.safeParse(updates);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: 'Invalid course update payload', details: parsed.error.flatten() },
+          { status: 400 }
+        );
+      }
+
+      if (Object.keys(parsed.data).length === 0) {
+        return NextResponse.json({ error: 'No updatable course fields provided' }, { status: 400 });
+      }
+
       const { data, error: updateError } = await supabase
         .from('courses')
-        .update(updates)
+        .update(parsed.data)
         .eq('id', course_id)
         .select()
         .single();

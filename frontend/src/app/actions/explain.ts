@@ -14,9 +14,14 @@ export async function generateSlideExplanation(
 ): Promise<{ explanation: string; error?: string }> {
   try {
     const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { explanation: '', error: 'Unauthorized' };
+    }
+
     const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
+    if (!session?.access_token) {
       return { explanation: '', error: 'Unauthorized' };
     }
 
@@ -39,7 +44,7 @@ export async function generateSlideExplanation(
             { role: 'system', content: systemPrompt },
             { role: 'user', content: prompt }
           ],
-          temperature: 0.5,
+          temperature: 0.55,
         });
         const text = completion.choices[0]?.message?.content?.trim();
         if (text) {
@@ -65,7 +70,7 @@ export async function generateSlideExplanation(
               { role: 'system', content: systemPrompt },
               { role: 'user', content: prompt }
             ],
-            temperature: 0.5,
+            temperature: 0.55,
           }),
           signal: AbortSignal.timeout(5000),
         });
@@ -177,9 +182,9 @@ export async function generateFullLectureExplanation(
 ): Promise<{ explanation: string; error?: string }> {
   try {
     const supabase = await createClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
       return { explanation: '', error: 'Unauthorized' };
     }
 
@@ -246,7 +251,7 @@ Highlight the top 3-5 high-yield concepts most likely to appear on examinations,
             { role: 'system', content: systemPrompt },
             { role: 'user', content: prompt }
           ],
-          temperature: 0.4,
+          temperature: 0.55,
           max_tokens: 4000,
         });
         const text = completion.choices[0]?.message?.content?.trim();
@@ -273,7 +278,7 @@ Highlight the top 3-5 high-yield concepts most likely to appear on examinations,
               { role: 'system', content: systemPrompt },
               { role: 'user', content: prompt }
             ],
-            temperature: 0.4,
+            temperature: 0.55,
             max_tokens: 4000,
           }),
           signal: AbortSignal.timeout(15000),

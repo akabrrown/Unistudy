@@ -238,15 +238,11 @@ export async function signup(formData: FormData) {
       console.warn('Non-fatal referral conversion update error:', refErr);
     }
 
-    // Initialize credit wallet with the promised 20 Free Welcome Bonus AI Credits
+    // Initialize credit wallet with the promised 20 Free Welcome Bonus AI Credits.
+    // Route through the SECURITY DEFINER RPC so balances are never written
+    // directly (and the bonus is idempotent per user).
     try {
-      await adminSupabase.from('credit_wallets').upsert({
-        user_id: authData.user.id,
-        balance: 20,
-        total_earned: 20,
-        welcome_bonus_claimed: true,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id' });
+      await adminSupabase.rpc('claim_welcome_bonus', { p_user_id: authData.user.id });
     } catch (creditErr) {
       console.warn('Initial credit wallet provisioning notice:', creditErr);
     }

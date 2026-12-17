@@ -238,24 +238,12 @@ export default async function DashboardPage() {
     if (walletRes.status === 'fulfilled' && walletRes.value.data) {
       creditBalance = Number((walletRes.value.data as WalletRow).balance ?? 0);
     } else {
-      // Guarantee the promised 20 Free Welcome Bonus AI Credits if wallet is missing
+      // Guarantee the promised 20 Free Welcome Bonus AI Credits through the
+      // canonical wallet RPC instead of writing credit_wallets directly.
       try {
-        const { getAdminClient } = await import('@/lib/supabase/admin');
-        const admin = getAdminClient();
-        const { data: upsertedWallet } = await (admin.from('credit_wallets') as any)
-          .upsert({
-            user_id: user.id,
-            balance: 20,
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'user_id' })
-          .select('balance')
-          .maybeSingle();
-
-        if (upsertedWallet && typeof upsertedWallet.balance === 'number') {
-          creditBalance = upsertedWallet.balance;
-        } else {
-          creditBalance = 20;
-        }
+        const { data: wallet } = await supabase.rpc('get_or_refill_wallet', { p_user_id: user.id })
+        const paid = Number((wallet as any)?.paid_credits)
+        creditBalance = Number.isFinite(paid) ? paid : 20
       } catch (provisionErr) {
         console.warn('[Dashboard] Wallet bonus provision notice:', provisionErr);
         creditBalance = 20;

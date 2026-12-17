@@ -1341,7 +1341,7 @@ export function AnnouncementsClient({
                     </SelectItem>
                     <SelectItem value="faculty:GRAD">
                       <div className="flex items-center gap-2">
-                        <GraduationCap className="w-3.5 h-3.5 text-indigo-500" />
+                        <GraduationCap className="w-3.5 h-3.5 text-[#D89A06]" />
                         <span>School of Graduate Studies (MBA/MSc)</span>
                       </div>
                     </SelectItem>

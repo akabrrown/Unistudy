@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -8,22 +8,22 @@ import { cn } from '@/lib/utils';
 let hasBootedInWindow = false;
 
 const PREP_STEPS = [
-  'COURSE LIBRARY',
-  'STUDY TOOLS',
-  'LOCAL VAULT',
+  'Course library',
+  'Study tools',
+  'Local workspace',
 ] as const;
 
 /**
- * Architectural Meridian Boot Sequence for UniStudy Web & PWA.
- * Fast, calm, brand-true splash shown on cold load/full refresh only.
- * Uses SVG stroke drawing + masked typography (no AI clichés).
+ * UniStudy web/PWA boot splash (cold load/full refresh only).
+ * Human-crafted, brand-true, calm: clear hierarchy, restrained motion,
+ * real loading feedback, and strong light/dark contrast.
  */
 export function AppSplashScreen() {
   const [phase, setPhase] = useState<'active' | 'exiting' | 'done'>(() =>
     hasBootedInWindow ? 'done' : 'active'
   );
   const [stepIdx, setStepIdx] = useState(0);
-  const [progress, setProgress] = useState(8);
+  const [progress, setProgress] = useState(10);
 
   useEffect(() => {
     if (phase === 'done') return;
@@ -35,37 +35,35 @@ export function AppSplashScreen() {
     if (reducedMotion) {
       setStepIdx(PREP_STEPS.length - 1);
       setProgress(100);
-      const exitTimer = window.setTimeout(() => setPhase('exiting'), 120);
+      const exitTimer = window.setTimeout(() => setPhase('exiting'), 80);
       const doneTimer = window.setTimeout(() => {
         hasBootedInWindow = true;
         setPhase('done');
-      }, 220);
+      }, 140);
       return () => {
         window.clearTimeout(exitTimer);
         window.clearTimeout(doneTimer);
       };
     }
 
-    // Staggered preparation states + a smooth perceived-progress rail.
+    // Calm, believable preparation states (no flashy gimmicks).
     const t1 = window.setTimeout(() => {
       setStepIdx(1);
-      setProgress(46);
-    }, 260);
+      setProgress(52);
+    }, 280);
     const t2 = window.setTimeout(() => {
       setStepIdx(2);
-      setProgress(82);
-    }, 560);
-    const t3 = window.setTimeout(() => setProgress(100), 900);
-    const exitTimer = window.setTimeout(() => {
-      setPhase('exiting');
-    }, 1080);
+      setProgress(84);
+    }, 620);
+    const t3 = window.setTimeout(() => setProgress(100), 920);
+    const exitTimer = window.setTimeout(() => setPhase('exiting'), 1120);
     const doneTimer = window.setTimeout(() => {
       hasBootedInWindow = true;
       setPhase('done');
-    }, 1400);
+    }, 1380);
 
-    // Kick the bar off the initial paint so the transition is visible.
-    const kick = window.requestAnimationFrame(() => setProgress(18));
+    // Kick progress after first paint so the bar visibly fills.
+    const kick = window.requestAnimationFrame(() => setProgress(22));
 
     return () => {
       window.cancelAnimationFrame(kick);
@@ -79,8 +77,13 @@ export function AppSplashScreen() {
 
   if (phase === 'done') return null;
 
-  const statusLabel =
-    stepIdx >= 2 ? 'Workspace ready' : 'Preparing your workspace';
+  const statusLabel = stepIdx >= 2 ? 'Workspace ready' : 'Opening your workspace';
+  const statusDetail =
+    stepIdx >= 2
+      ? 'Your study space is ready.'
+      : stepIdx >= 1
+        ? 'Loading study tools and saved content.'
+        : 'Loading your courses and materials.';
 
   return (
     <div
@@ -90,208 +93,149 @@ export function AppSplashScreen() {
       aria-live="polite"
       aria-busy={phase === 'active'}
       className={cn(
-        'fixed inset-0 z-[9999] overflow-hidden select-none flex flex-col justify-between',
-        'px-5 py-5 sm:px-8 sm:py-7',
-        'bg-[#F7F5EE] text-[#00004E] dark:bg-[#000034] dark:text-[#FAF9F6]',
-        'transition-[opacity,transform] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
-        phase === 'exiting'
-          ? 'opacity-0 scale-[1.015] pointer-events-none'
-          : 'opacity-100 scale-100 pointer-events-auto'
+        'fixed inset-0 z-[9999] overflow-hidden select-none',
+        'bg-[#FFFFFF] text-[#00004E] dark:bg-[#040416] dark:text-[#FFFFFF]',
+        'transition-opacity duration-300 ease-out',
+        phase === 'exiting' ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'
       )}
     >
-      {/* Subtle architectural drafting grid */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.04] dark:opacity-[0.07]"
-        style={{
-          backgroundImage:
-            'linear-gradient(to right, currentColor 1px, transparent 1px), linear-gradient(to bottom, currentColor 1px, transparent 1px)',
-          backgroundSize: '48px 48px',
-        }}
-      />
-      {/* Soft top glow for depth (brand navy/gold only) */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#D89A06]/[0.06] to-transparent dark:from-[#D89A06]/[0.08]" />
-
-      {/* Precision corner registration brackets */}
-      <div className="pointer-events-none absolute inset-4 sm:inset-6">
-        <span className="absolute top-0 left-0 h-3.5 w-3.5 border-l border-t border-[#00004E]/25 dark:border-white/25" />
-        <span className="absolute top-0 right-0 h-3.5 w-3.5 border-r border-t border-[#00004E]/25 dark:border-white/25" />
-        <span className="absolute bottom-0 left-0 h-3.5 w-3.5 border-b border-l border-[#00004E]/25 dark:border-white/25" />
-        <span className="absolute bottom-0 right-0 h-3.5 w-3.5 border-b border-r border-[#00004E]/25 dark:border-white/25" />
+      {/* Quiet paper/canvas texture substitute: simple structure, no visual noise */}
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute inset-x-0 top-0 h-px bg-[#00004E]/10 dark:bg-white/10" />
+        <div className="absolute inset-y-0 left-0 w-px bg-[#00004E]/10 dark:bg-white/10" />
+        <div className="absolute inset-y-0 right-0 w-px bg-[#00004E]/10 dark:bg-white/10" />
+        <div className="absolute inset-x-0 bottom-0 h-px bg-[#00004E]/10 dark:bg-white/10" />
+        <div className="absolute left-6 top-6 h-4 w-4 border-l border-t border-[#00004E]/20 dark:border-white/20 sm:left-8 sm:top-8" />
+        <div className="absolute right-6 top-6 h-4 w-4 border-r border-t border-[#00004E]/20 dark:border-white/20 sm:right-8 sm:top-8" />
+        <div className="absolute bottom-6 left-6 h-4 w-4 border-b border-l border-[#00004E]/20 dark:border-white/20 sm:bottom-8 sm:left-8" />
+        <div className="absolute bottom-6 right-6 h-4 w-4 border-b border-r border-[#00004E]/20 dark:border-white/20 sm:bottom-8 sm:right-8" />
       </div>
 
-      {/* Top specification header */}
-      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-4 border-b border-[#00004E]/12 pb-3 text-[10px] font-mono uppercase tracking-[0.22em] text-[#00004E]/65 dark:border-white/12 dark:text-white/60 sm:text-[11px]">
-        <span className="flex items-center gap-2">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#D89A06]" aria-hidden="true" />
-          UNISTUDY WORKSPACE
-        </span>
-        <span className="tabular-nums">ACCRA · GHANA</span>
-      </header>
-
-      {/* Center stage: meridian seal + editorial wordmark */}
-      <main className="relative z-10 mx-auto my-auto flex w-full max-w-3xl flex-col items-center justify-center py-8 text-center">
-        <div className="relative flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48">
-          {/* Outer rotating vernier dial */}
-          <svg
-            viewBox="0 0 180 180"
-            className="absolute inset-0 h-full w-full animate-[unistudyDialSweep_0.9s_cubic-bezier(0.16,1,0.3,1)_forwards]"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle
-              cx="90"
-              cy="90"
-              r="82"
-              stroke="currentColor"
-              strokeOpacity="0.16"
-              strokeWidth="1"
-              strokeDasharray="1.5 5.65"
-            />
-            <line x1="90" y1="2" x2="90" y2="12" stroke="#D89A06" strokeWidth="1.25" />
-            <line x1="90" y1="168" x2="90" y2="178" stroke="#D89A06" strokeWidth="1.25" />
-            <line x1="2" y1="90" x2="12" y2="90" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1" />
-            <line x1="168" y1="90" x2="178" y2="90" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1" />
-          </svg>
-
-          {/* Animated gold meridian ring */}
-          <svg
-            viewBox="0 0 180 180"
-            className="absolute inset-0 h-full w-full -rotate-90"
-            fill="none"
-            aria-hidden="true"
-          >
-            <circle cx="90" cy="90" r="66" stroke="currentColor" strokeOpacity="0.09" strokeWidth="1" />
-            <circle
-              cx="90"
-              cy="90"
-              r="66"
-              stroke="#D89A06"
-              strokeWidth="1.75"
-              strokeLinecap="round"
-              strokeDasharray="415"
-              style={{ ['--stroke-len' as string]: 415 }}
-              className="animate-[unistudyStrokeDraw_0.95s_cubic-bezier(0.22,1,0.36,1)_forwards]"
-            />
-          </svg>
-
-          {/* Geometric seal core */}
-          <div className="relative flex h-24 w-24 items-center justify-center rounded-full border border-[#00004E]/15 bg-white shadow-sm dark:border-white/15 dark:bg-[#07073E]">
-            <svg viewBox="0 0 100 100" className="h-14 w-14" fill="none" aria-hidden="true">
-              <polygon
-                points="50,12 88,28 50,44 12,28"
-                stroke="#D89A06"
-                strokeWidth="2.4"
-                strokeLinejoin="round"
-                fill="#D89A06"
-                fillOpacity="0.18"
-                strokeDasharray="180"
-                style={{ ['--stroke-len' as string]: 180 }}
-                className="animate-[unistudyStrokeDraw_0.65s_ease-out_forwards]"
-              />
-              <path
-                d="M 27,43 L 27,66 C 27,79 37,87 50,87 C 63,87 73,79 73,66 L 73,43"
-                stroke="currentColor"
-                strokeWidth="7.5"
-                strokeLinecap="square"
-                strokeDasharray="150"
-                style={{ ['--stroke-len' as string]: 150 }}
-                className="animate-[unistudyStrokeDraw_0.75s_cubic-bezier(0.22,1,0.36,1)_0.12s_both] text-[#00004E] dark:text-white"
-              />
-              <polygon
-                points="50,48 44,59 50,70 56,59"
-                fill="#D89A06"
-                className="animate-[unistudyFadeSoft_0.45s_ease-out_0.35s_both]"
-              />
-            </svg>
-          </div>
-        </div>
-
-        {/* Masked editorial wordmark reveal */}
-        <div className="mt-6 flex flex-col items-center">
-          <div className="overflow-hidden">
-            <h1 className="animate-[unistudyMaskRise_0.6s_cubic-bezier(0.16,1,0.3,1)_0.12s_both] text-3xl font-black leading-none tracking-[-0.04em] text-[#00004E] dark:text-white sm:text-4xl">
-              UNISTUDY
-            </h1>
-          </div>
-
-          <div className="relative my-3 h-px w-52 overflow-hidden bg-[#00004E]/15 dark:bg-white/15 sm:w-64">
-            <div className="absolute inset-0 origin-center animate-[unistudyRuleExpand_0.75s_cubic-bezier(0.16,1,0.3,1)_0.22s_both] bg-[#D89A06]" />
-          </div>
-
-          <div className="overflow-hidden">
-            <p className="animate-[unistudyMaskRise_0.55s_cubic-bezier(0.16,1,0.3,1)_0.28s_both] font-mono text-[10px] uppercase tracking-[0.24em] text-[#00004E]/70 dark:text-white/65 sm:text-[11px]">
-              University of Professional Studies
-            </p>
-          </div>
-        </div>
-
-        {/* Preparation status + progress rail */}
-        <div className="mt-8 w-full max-w-sm">
-          <div className="mb-2 flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-[0.16em] text-[#00004E]/65 dark:text-white/60">
-            <span className="flex items-center gap-2">
-              <span
-                className={cn(
-                  'inline-block h-1.5 w-1.5 rounded-full bg-[#D89A06]',
-                  phase === 'active' && 'animate-pulse'
-                )}
-                aria-hidden="true"
-              />
-              {statusLabel}
+      <div className="relative mx-auto flex min-h-full w-full max-w-5xl flex-col px-6 py-6 sm:px-10 sm:py-8">
+        {/* Top bar: product identity + local context */}
+        <header className="flex items-center justify-between gap-4 border-b border-[#00004E]/10 pb-4 dark:border-white/10">
+          <div className="flex items-center gap-3">
+            <span
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#00004E] text-[#D89A06] ring-1 ring-[#D89A06]/30 dark:bg-[#00004E] dark:ring-[#D89A06]/40"
+              aria-hidden="true"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+                <path d="M12 3 20 6.5 12 10 4 6.5 12 3Z" fill="currentColor" />
+                <path d="M7 8.2V10c0 1.8 2.2 3.2 5 3.2s5-1.4 5-3.2V8.2" stroke="currentColor" strokeWidth="1.2" />
+                <path d="M7.2 14.2v4.3c0 1.7 2.1 3 4.8 3s4.8-1.3 4.8-3v-4.3" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
+                <path d="M5.8 18.2c1.8-1 3.9-1 6.2 0 2.3-1 4.4-1 6.2 0" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
+              </svg>
             </span>
-            <span className="tabular-nums">{progress}%</span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#00004E]/70 dark:text-white/65">
+                UniStudy
+              </p>
+              <p className="text-[11px] tracking-[0.04em] text-[#00004E]/55 dark:text-white/50">
+                Academic study workspace
+              </p>
+            </div>
           </div>
 
-          <div
-            className="h-1.5 w-full overflow-hidden rounded-full bg-[#00004E]/10 dark:bg-white/10"
-            role="progressbar"
-            aria-label="Workspace loading progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-          >
-            <div
-              className="h-full rounded-full bg-[#D89A06] transition-[width] duration-500 ease-out"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-
-          <p className="mt-3 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-[#00004E]/55 dark:text-white/50">
-            Your notes, slides, and study tools are loading.
+          <p className="hidden text-[11px] font-medium tracking-[0.14em] text-[#00004E]/55 dark:text-white/50 sm:block">
+            UPSA
           </p>
-        </div>
+        </header>
 
-        {/* Preparation steps (real workspace areas) */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-mono text-[10px] uppercase tracking-[0.16em]">
-          {PREP_STEPS.map((label, idx) => {
-            const isReady = stepIdx >= idx;
-            return (
-              <div
-                key={label}
-                className={cn(
-                  'flex items-center gap-1.5 transition-[opacity,color] duration-300',
-                  isReady ? 'text-[#00004E] opacity-100 dark:text-white' : 'text-[#00004E]/35 opacity-70 dark:text-white/35'
-                )}
-              >
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-[2px] transition-colors duration-200',
-                    isReady ? 'bg-[#D89A06]' : 'bg-current'
-                  )}
-                  aria-hidden="true"
-                />
-                <span>{label}</span>
-                <span className="sr-only">{isReady ? 'ready' : 'pending'}</span>
+        {/* Center: brand mark + name + loading feedback */}
+        <main className="flex flex-1 items-center justify-center py-10">
+          <div className="w-full max-w-md text-center">
+            <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-[28px] border border-[#00004E]/12 bg-white shadow-sm dark:border-[#D89A06]/25 dark:bg-[#0A0A28] sm:h-28 sm:w-28">
+              <svg viewBox="0 0 128 128" className="h-14 w-14 sm:h-16 sm:w-16" fill="none" aria-hidden="true">
+                <path d="M64 28 L96 42 L64 56 L32 42 Z" fill="#D89A06" />
+                <path d="M44 47 L44 58 C44 64.5 52.5 70 64 70 C75.5 70 84 64.5 84 58 L84 47" stroke="#D89A06" strokeWidth="2.6" strokeLinecap="round" />
+                <path d="M91 44.5 L91 60" stroke="#D89A06" strokeWidth="2.2" strokeLinecap="round" />
+                <circle cx="91" cy="62.5" r="2.4" fill="#D89A06" />
+                <path d="M47 65 L47 88 C47 97 54.5 103 64 103 C73.5 103 81 97 81 88 L81 65" stroke="#00004E" strokeWidth="6" strokeLinecap="round" className="dark:stroke-white" />
+                <path d="M39 95 C47.5 90.5 56.5 90.5 64 95 C71.5 90.5 80.5 90.5 89 95" stroke="#D89A06" strokeWidth="2.8" strokeLinecap="round" />
+                <path d="M39 95 L39 101.5 C47.5 97 56.5 97 64 101.5 C71.5 97 80.5 97 89 101.5 L89 95" stroke="#D89A06" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M64 95 L64 101.5" stroke="#D89A06" strokeWidth="2" strokeLinecap="round" />
+                <path d="M64 74 L59.5 83 L64 89 L68.5 83 Z" fill="#D89A06" />
+              </svg>
+            </div>
+
+            <div className="mt-7">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-[#D89A06]">
+                University of Professional Studies
+              </p>
+              <h1 className="mt-3 text-4xl font-semibold tracking-[-0.03em] text-[#00004E] dark:text-white sm:text-5xl">
+                UniStudy
+                <span className="ml-2 inline-flex align-middle rounded-md bg-[#D89A06] px-2 py-1 text-[0.34em] font-extrabold tracking-[0.06em] text-[#00004E]">
+                  AI
+                </span>
+              </h1>
+              <p className="mt-3 text-sm text-[#00004E]/68 dark:text-white/68">
+                Your lectures, notes, and practice materials in one place.
+              </p>
+            </div>
+
+            <div className="mx-auto mt-10 w-full max-w-sm text-left">
+              <div className="mb-2 flex items-center justify-between gap-4 text-[11px] font-medium text-[#00004E]/72 dark:text-white/70">
+                <span className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'inline-block h-1.5 w-1.5 rounded-full bg-[#D89A06]',
+                      phase === 'active' && 'animate-pulse'
+                    )}
+                    aria-hidden="true"
+                  />
+                  {statusLabel}
+                </span>
+                <span className="tabular-nums text-[#00004E]/55 dark:text-white/55">{progress}%</span>
               </div>
-            );
-          })}
-        </div>
-      </main>
 
-      {/* Bottom colophon */}
-      <footer className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-2 border-t border-[#00004E]/12 pt-3 text-center font-mono text-[10px] uppercase tracking-[0.16em] text-[#00004E]/55 dark:border-white/12 dark:text-white/50 sm:flex-row sm:text-left">
-        <span>Lecture Decks · Past Papers · Graph Studio</span>
-        <span className="tabular-nums">Edition 2026</span>
-      </footer>
+              <div
+                className="h-1.5 w-full overflow-hidden rounded-full bg-[#00004E]/10 dark:bg-white/12"
+                role="progressbar"
+                aria-label="Workspace loading progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+              >
+                <div
+                  className="h-full rounded-full bg-[#D89A06] transition-[width] duration-500 ease-out"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+
+              <p className="mt-3 text-[12px] leading-relaxed text-[#00004E]/60 dark:text-white/58">
+                {statusDetail}
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-[#00004E]/58 dark:text-white/56">
+                {PREP_STEPS.map((label, idx) => {
+                  const isReady = stepIdx >= idx;
+                  return (
+                    <div key={label} className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          'h-1.5 w-1.5 rounded-full transition-colors duration-200',
+                          isReady ? 'bg-[#D89A06]' : 'bg-[#00004E]/20 dark:bg-white/20'
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className={cn(isReady ? 'text-[#00004E]/80 dark:text-white/78' : undefined)}>
+                        {label}
+                      </span>
+                      <span className="sr-only">{isReady ? 'ready' : 'pending'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <footer className="flex items-center justify-between gap-4 border-t border-[#00004E]/10 pt-4 text-[11px] text-[#00004E]/52 dark:border-white/10 dark:text-white/50">
+          <span>Study calmly. Learn clearly.</span>
+          <span className="tabular-nums">2026</span>
+        </footer>
+      </div>
     </div>
   );
 }
+

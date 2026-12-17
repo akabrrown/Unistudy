@@ -570,18 +570,18 @@ export default function SubscriptionsClient({
           className={cn(
             'group cursor-pointer p-4 rounded-xl border transition-all duration-200 relative overflow-hidden',
             planFilter === 'ultra'
-              ? 'border-indigo-500 ring-2 ring-indigo-500/20 bg-indigo-500/5'
-              : 'border-border/70 bg-card hover:border-indigo-500/40 hover:shadow-xs'
+              ? 'border-[#D89A06] ring-2 ring-[#D89A06]/20 bg-[#D89A06]/5'
+              : 'border-border/70 bg-card hover:border-[#D89A06]/40 hover:shadow-xs'
           )}
         >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
-              <Badge className="text-xs font-mono font-semibold uppercase bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+              <Badge className="text-xs font-mono font-semibold uppercase bg-[#D89A06]/10 text-[#D89A06] dark:text-[#D89A06] border border-[#D89A06]/20">
                 <Crown className="w-3 h-3 mr-1" /> Ultra Tier
               </Badge>
               <span className="text-xs font-bold text-foreground">GHS 80/mo</span>
             </div>
-            <span className="text-xs text-muted-foreground group-hover:text-indigo-500 font-medium flex items-center">
+            <span className="text-xs text-muted-foreground group-hover:text-[#D89A06] font-medium flex items-center">
               Filter <ChevronRight className="w-3 h-3 ml-0.5" />
             </span>
           </div>
@@ -590,7 +590,7 @@ export default function SubscriptionsClient({
           </p>
           <div className="flex items-center justify-between pt-2 border-t border-border/50 text-xs">
             <span className="text-muted-foreground">{ultraCount} subscribers</span>
-            <span className="font-semibold text-indigo-600 dark:text-indigo-400 font-mono">
+            <span className="font-semibold text-[#D89A06] dark:text-[#D89A06] font-mono">
               GHS {(ultraCount * 80).toLocaleString()}/mo
             </span>
           </div>
@@ -687,10 +687,10 @@ export default function SubscriptionsClient({
             <div className="space-y-2 p-3.5 rounded-lg border border-border/60 bg-muted/10">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-foreground flex items-center gap-1.5">
-                  <Crown className="w-3.5 h-3.5 text-indigo-500" />
+                  <Crown className="w-3.5 h-3.5 text-[#D89A06]" />
                   Additional Ultra Students (+GHS 80/ea)
                 </span>
-                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 text-sm">
+                <span className="font-mono font-bold text-[#D89A06] dark:text-[#D89A06] text-sm">
                   +{simulatedUltraAdd} students (+GHS {(simulatedUltraAdd * 80).toLocaleString()}/mo)
                 </span>
               </div>
@@ -701,7 +701,7 @@ export default function SubscriptionsClient({
                 step="5"
                 value={simulatedUltraAdd}
                 onChange={(e) => setSimulatedUltraAdd(Number(e.target.value))}
-                className="w-full accent-indigo-500 h-1.5 bg-muted rounded-lg cursor-pointer"
+                className="w-full accent-[#D89A06] h-1.5 bg-muted rounded-lg cursor-pointer"
               />
               <div className="flex justify-between text-[10px] text-muted-foreground font-mono">
                 <span>0</span>
@@ -983,7 +983,7 @@ export default function SubscriptionsClient({
                             {/* Plan */}
                             <td className="px-4 py-3">
                               {sub.plan_id === 'ultra' ? (
-                                <Badge className="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 font-mono text-[11px]">
+                                <Badge className="bg-[#D89A06]/10 text-[#D89A06] dark:text-[#D89A06] border border-[#D89A06]/20 font-mono text-[11px]">
                                   <Crown className="w-3 h-3 mr-1" /> ULTRA
                                 </Badge>
                               ) : sub.plan_id === 'pro' ? (
@@ -1422,32 +1422,32 @@ export default function SubscriptionsClient({
               </div>
             </Card>
 
-            <Card className="border-indigo-500/40 shadow-xs bg-card p-5 space-y-3">
+            <Card className="border-[#D89A06]/40 shadow-xs bg-card p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <Badge className="font-mono text-xs bg-indigo-500/10 text-indigo-600 border-indigo-500/20">TIER 3</Badge>
+                <Badge className="font-mono text-xs bg-[#D89A06]/10 text-[#D89A06] border-[#D89A06]/20">TIER 3</Badge>
                 <span className="text-sm font-bold text-foreground">GHS 80/mo (~$6.50)</span>
               </div>
               <h3 className="font-bold text-lg text-foreground flex items-center gap-1.5">
-                <Crown className="w-4 h-4 text-indigo-500" /> Ultra Tier (Honors Powerhouse)
+                <Crown className="w-4 h-4 text-[#D89A06]" /> Ultra Tier (Honors Powerhouse)
               </h3>
               <p className="text-xs text-muted-foreground">
                 For ambitious medical, law, and engineering students preparing for major final exams.
               </p>
               <ul className="text-xs space-y-2 text-muted-foreground pt-2 border-t border-border/50">
                 <li className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-indigo-500" />
+                  <Check className="w-3.5 h-3.5 text-[#D89A06]" />
                   Unlimited AI Tutor Queries
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-indigo-500" />
+                  <Check className="w-3.5 h-3.5 text-[#D89A06]" />
                   MixTeX Vision OCR Handwritten Note Processing
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-indigo-500" />
+                  <Check className="w-3.5 h-3.5 text-[#D89A06]" />
                   Honors Essay Grading with Rubric Alignment
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-indigo-500" />
+                  <Check className="w-3.5 h-3.5 text-[#D89A06]" />
                   1-on-1 Pedagogical AI Socratic Tutoring
                 </li>
               </ul>

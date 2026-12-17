@@ -49,7 +49,7 @@ export default async function OnboardingPage() {
       </header>
 
       {/* Main Form Center */}
-      <main className="my-auto py-8">
+      <main id="main-content" className="my-auto py-8">
         <OnboardingForm studentName={studentName} userEmail={user.email} />
       </main>
 

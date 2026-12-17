@@ -111,7 +111,8 @@ export async function checkAndAlert(provider: ProviderName) {
   const status = await getProviderStatus(provider);
   if (!status) return;
 
-  const supabase = await createClient();
+  const { getAdminClient } = await import('@/lib/supabase/admin')
+  const supabase = getAdminClient() as any
 
   const hasUnresolvedAlert = async (alertType: string) => {
     const { data } = await supabase
