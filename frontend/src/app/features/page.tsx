@@ -78,10 +78,10 @@ const WORKSPACE_TABS = [
 ] as const;
 
 const GRAPH_POINTS = [
-  { id: "r1", label: "Root (1, 0)", cx: 110, cy: 130, desc: "Parabola crosses x-axis: yâ‚(1) = 1 âˆ’ 4 + 3 = 0" },
-  { id: "v", label: "Vertex (2, âˆ’1)", cx: 160, cy: 155, desc: "Global minimum at dyâ‚/dx = 2x âˆ’ 4 = 0 â‡’ x = 2" },
-  { id: "r2", label: "Root (3, 0)", cx: 210, cy: 130, desc: "Second x-intercept: yâ‚(3) = 9 âˆ’ 12 + 3 = 0" },
-  { id: "i", label: "Intersection (5, 8)", cx: 270, cy: 35, desc: "Simultaneous solution where xÂ² âˆ’ 4x + 3 = 2x âˆ’ 2" },
+  { id: "r1", label: "Root (1, 0)", cx: 110, cy: 130, desc: "Parabola crosses x-axis: y₁(1) = 1 − 4 + 3 = 0" },
+  { id: "v", label: "Vertex (2, −1)", cx: 160, cy: 155, desc: "Global minimum at dy₁/dx = 2x − 4 = 0 â‡’ x = 2" },
+  { id: "r2", label: "Root (3, 0)", cx: 210, cy: 130, desc: "Second x-intercept: y₁(3) = 9 − 12 + 3 = 0" },
+  { id: "i", label: "Intersection (5, 8)", cx: 270, cy: 35, desc: "Simultaneous solution where x² − 4x + 3 = 2x − 2" },
 ] as const;
 
 export default function FeaturesPage() {
@@ -215,7 +215,7 @@ export default function FeaturesPage() {
                     transition={{ duration: reducedMotion ? 0 : 0.18 }}
                   >
                     <div className="bg-[#00004E] text-white px-5 py-3 flex items-center justify-between">
-                      <span className="text-xs font-mono">BCPC 208 Â· Week 6, Slide 18</span>
+                      <span className="text-xs font-mono">BCPC 208 · Week 6, Slide 18</span>
                       <div className="inline-flex rounded-md bg-white/10 p-0.5 text-[11px]">
                         <button
                           type="button"
@@ -249,7 +249,7 @@ export default function FeaturesPage() {
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-white dark:bg-[#0A0A28] border border-border font-mono text-xs text-[#00004E] dark:text-[#D89A06] font-semibold">
-                        NPV = âˆ‘ [ CF_t / (1 + r)^t ] âˆ’ C_0
+                        NPV = âˆ‘ [ CF_t / (1 + r)^t ] − C_0
                       </div>
 
                       <p className="text-xs text-[#2A314E] dark:text-white/85 leading-relaxed p-4 rounded-xl bg-white dark:bg-[#0A0A28] border-l-2 border-l-[#D89A06] border border-border/70">
@@ -270,7 +270,7 @@ export default function FeaturesPage() {
                     transition={{ duration: reducedMotion ? 0 : 0.18 }}
                   >
                     <div className="bg-[#00004E] text-white px-5 py-3 flex items-center justify-between">
-                      <span className="text-xs font-mono">PDBA 204 Â· Timed Mock Paper</span>
+                      <span className="text-xs font-mono">PDBA 204 · Timed Mock Paper</span>
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-[#D89A06] tabular-nums">
                         <Clock className="w-3.5 h-3.5" />
                         {formatTimer(secondsLeft)}
@@ -311,7 +311,7 @@ export default function FeaturesPage() {
                               </span>
                               {picked && (
                                 <span className={`font-mono text-[11px] font-bold ${isCorrect ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600"}`}>
-                                  {isCorrect ? "Correct Â· [1/1 Mark]" : "Review Slide 19"}
+                                  {isCorrect ? "Correct · [1/1 Mark]" : "Review Slide 19"}
                                 </span>
                               )}
                             </button>
@@ -337,8 +337,8 @@ export default function FeaturesPage() {
 
                     <div className="p-5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                        <span className="text-[#00004E] dark:text-[#D89A06] font-bold">yâ‚ = xÂ² âˆ’ 4x + 3</span>
-                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">yâ‚‚ = 2x âˆ’ 2</span>
+                        <span className="text-[#00004E] dark:text-[#D89A06] font-bold">y₁ = x² − 4x + 3</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">yâ‚‚ = 2x − 2</span>
                       </div>
 
                       {/* Real Interactive SVG 2mm Coordinate Sheet */}
@@ -411,7 +411,7 @@ export default function FeaturesPage() {
                     transition={{ duration: reducedMotion ? 0 : 0.18 }}
                   >
                     <div className="bg-[#00004E] text-white px-5 py-3 flex items-center justify-between">
-                      <span className="text-xs font-mono">Commercial Law Â· Rubric X-Ray</span>
+                      <span className="text-xs font-mono">Commercial Law · Rubric X-Ray</span>
                       <button
                         type="button"
                         onClick={() => setXrayActive((v) => !v)}
@@ -441,7 +441,7 @@ export default function FeaturesPage() {
                         {xrayActive ? (
                           <p className="text-foreground">
                             <span className="bg-amber-500/20 border-b-2 border-amber-500 px-1 rounded">
-                              Draft (42 words â€” Dense Sentence Flagged): Whilst traditional negligence principles under Donoghue v Stevenson require proof of breach of duty of care, autonomous vehicle software malfunctions complicate causation whenever over-the-air updates alter operational logic without driver intervention.
+                              Draft (42 words — Dense Sentence Flagged): Whilst traditional negligence principles under Donoghue v Stevenson require proof of breach of duty of care, autonomous vehicle software malfunctions complicate causation whenever over-the-air updates alter operational logic without driver intervention.
                             </span>
                           </p>
                         ) : (
@@ -475,7 +475,7 @@ export default function FeaturesPage() {
               className="text-left rounded-xl border border-[#D89A06]/40 bg-[#FEF8E7]/40 dark:bg-white/[0.04] p-4 space-y-2 cursor-pointer hover:border-[#D89A06] transition-colors"
             >
               <div className="flex items-center justify-between text-[10px] font-mono text-[#D89A06] font-bold">
-                <span>{cardFlipped ? "BACK Â· ANSWER" : "FRONT Â· QUESTION"}</span>
+                <span>{cardFlipped ? "BACK · ANSWER" : "FRONT · QUESTION"}</span>
                 <RotateCcw className="w-3 h-3" />
               </div>
               <div className="text-xs font-semibold text-[#00004E] dark:text-white leading-relaxed min-h-[42px]">
@@ -487,9 +487,9 @@ export default function FeaturesPage() {
 
             <div className="flex items-center justify-between gap-1.5 text-[11px] font-mono">
               {[
-                { label: "Again Â· 10m", tone: "hover:border-rose-500 text-rose-600 dark:text-rose-400" },
-                { label: "Good Â· 3d", tone: "hover:border-[#00004E] text-[#00004E] dark:text-[#D89A06]" },
-                { label: "Easy Â· 7d", tone: "hover:border-emerald-500 text-emerald-600 dark:text-emerald-400" },
+                { label: "Again · 10m", tone: "hover:border-rose-500 text-rose-600 dark:text-rose-400" },
+                { label: "Good · 3d", tone: "hover:border-[#00004E] text-[#00004E] dark:text-[#D89A06]" },
+                { label: "Easy · 7d", tone: "hover:border-emerald-500 text-emerald-600 dark:text-emerald-400" },
               ].map((btn) => (
                 <button
                   key={btn.label}
@@ -524,7 +524,7 @@ export default function FeaturesPage() {
               </svg>
               <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground">
                 <span>Roots: (1, 0), (3, 0)</span>
-                <span className="text-[#00004E] dark:text-[#D89A06] font-bold">Vertex: (2, âˆ’1)</span>
+                <span className="text-[#00004E] dark:text-[#D89A06] font-bold">Vertex: (2, −1)</span>
               </div>
             </div>
 
@@ -542,7 +542,7 @@ export default function FeaturesPage() {
 
             <div className="rounded-xl border border-border bg-[#F8F9FD] dark:bg-[#040416] p-4 space-y-2.5">
               <div className="flex items-center justify-between text-[10px] font-mono border-b border-border pb-1.5">
-                <span className="font-bold text-[#00004E] dark:text-white">WEEKS 1â€“12 SUMMARY</span>
+                <span className="font-bold text-[#00004E] dark:text-white">WEEKS 1–12 SUMMARY</span>
                 <span className="text-[#D89A06] font-bold">2-COL A4</span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
@@ -567,4 +567,5 @@ export default function FeaturesPage() {
     </div>
   );
 }
+
 

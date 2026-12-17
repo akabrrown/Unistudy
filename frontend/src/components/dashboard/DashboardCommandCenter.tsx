@@ -332,7 +332,7 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
               <span className="font-semibold text-[#00004E] dark:text-[#D89A06]">{todayLabel}</span>
               {academicSubtitle ? (
                 <>
-                  <span aria-hidden="true" className="text-muted-foreground">Â·</span>
+                  <span aria-hidden="true" className="text-muted-foreground">·</span>
                   <span className="truncate max-w-md font-medium text-[#4B526B] dark:text-[#A3A8C2]">{academicSubtitle}</span>
                 </>
               ) : null}
@@ -512,11 +512,11 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
                       Resume Studying
                     </span>
                     <span className="text-xs font-mono font-semibold text-foreground">
-                      Â· {effectiveResumeItem.courseCode}
+                      · {effectiveResumeItem.courseCode}
                     </span>
                     {effectiveResumeItem.updatedAt ? (
                       <span className="text-xs text-muted-foreground">
-                        Â· {formatShortDate(effectiveResumeItem.updatedAt)}
+                        · {formatShortDate(effectiveResumeItem.updatedAt)}
                       </span>
                     ) : null}
                   </div>
@@ -701,7 +701,7 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
                     >
                       Recent Lectures
                     </Link>
-                    <span className="text-muted-foreground/50" aria-hidden="true">Â·</span>
+                    <span className="text-muted-foreground/50" aria-hidden="true">·</span>
                     <Link
                       href="/dashboard/courses"
                       className="text-xs font-semibold text-muted-foreground hover:text-foreground px-1.5 cursor-pointer"
@@ -915,7 +915,7 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
                               {item.title}
                             </div>
                             <div className="text-xs text-muted-foreground truncate">
-                              {item.subtitle} Â· {formatShortDate(item.completedAt)}
+                              {item.subtitle} · {formatShortDate(item.completedAt)}
                             </div>
                           </div>
                           <span
@@ -1062,7 +1062,7 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
                         </div>
                         <div className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-2">
                           <span className="truncate">{vid.channel || 'YouTube'}</span>
-                          <span>Â·</span>
+                          <span>·</span>
                           <span>{vid.watched ? 'Watched' : 'Unwatched'}</span>
                         </div>
                       </div>

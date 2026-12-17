@@ -81,9 +81,9 @@ export function MarketingNavbar() {
     },
     {
       label: "Support",
-      href: "/contact",
+      href: "/support",
       icon: LifeBuoy,
-      description: "Direct student helpdesk & past paper requests",
+      description: "Help with passes, uploads, and past paper requests",
     },
   ];
 

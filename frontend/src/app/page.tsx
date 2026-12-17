@@ -20,7 +20,7 @@ export default function LandingPage() {
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-8 items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
-                <span>University of Professional Studies, Accra Â· Academic Study Suite</span>
+                <span>University of Professional Studies, Accra · Academic Study Suite</span>
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-normal leading-[1.06] tracking-tight text-[#00004E] dark:text-white text-balance">
@@ -56,7 +56,7 @@ export default function LandingPage() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
-                  Level 100â€“400 past exam archive
+                  Level 100–400 past exam archive
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
@@ -89,7 +89,7 @@ export default function LandingPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
                 <span>SLIDE-TO-EXAM MATCHER</span>
-                <span>PDF Â· PPTX Â· Photos</span>
+                <span>PDF · PPTX · Photos</span>
               </div>
               <h3 className="text-xl md:text-2xl font-bold text-[#00004E] dark:text-white tracking-tight">
                 Match lecture slides to past exam questions automatically
@@ -100,7 +100,7 @@ export default function LandingPage() {
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-xs text-muted-foreground">
-                Generates printable A4 cheat sheets &amp; SM-2 flashcards
+                Generates printable A4 cheat sheets &amp; spaced-repetition flashcards
               </span>
               <Link
                 href="/signup"
@@ -115,7 +115,7 @@ export default function LandingPage() {
             <div className="flex-1 rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-6 flex flex-col justify-between space-y-3 shadow-2xs">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
-                  <span className="text-[#D89A06] font-semibold">120-MIN EXAM SIMULATOR</span>
+                  <span className="text-[#D89A06] font-semibold">120-minute exam simulator</span>
                   <span>Section A &amp; B</span>
                 </div>
                 <h3 className="text-lg font-bold text-[#00004E] dark:text-white">
@@ -126,7 +126,7 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Level 100â€“400 Archive</span>
+                <span className="text-muted-foreground">Level 100–400 Archive</span>
                 <Link href="/signup" className="font-bold text-[#00004E] dark:text-[#D89A06] hover:underline">
                   Browse Papers &rarr;
                 </Link>
@@ -137,7 +137,7 @@ export default function LandingPage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-mono text-white/70">
                   <span className="text-[#D89A06] font-semibold">MATH &amp; GRAPH STUDIO</span>
-                  <span>Calculus Â· Matrices Â· Stats</span>
+                  <span>Calculus · Matrices · Stats</span>
                 </div>
                 <h3 className="text-lg font-bold text-white">
                   Symbolic Derivations &amp; 2mm Graph Sheets
@@ -192,4 +192,5 @@ export default function LandingPage() {
     </div>
   );
 }
+
 

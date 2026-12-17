@@ -14,13 +14,13 @@ export default function PricingPage() {
       name: 'Starter',
       price: 10,
       credits: 100,
-      unitRate: 'GHâ‚µ0.10 / credit',
+      unitRate: 'GH₵0.10 / credit',
       description: 'Quick revision top-up for mid-semester tests.',
       popular: false,
       highlights: [
         '~25 full lecture deck breakdowns',
         '~12 graded 120-min mock exams',
-        'Permanent balance Â· never expires',
+        'Permanent balance · never expires',
       ],
     },
     {
@@ -28,8 +28,8 @@ export default function PricingPage() {
       name: 'Standard',
       price: 25,
       credits: 300,
-      unitRate: 'GHâ‚µ0.083 / credit',
-      description: 'Covers 5â€“6 courses across an entire exam period.',
+      unitRate: 'GH₵0.083 / credit',
+      description: 'Covers 5–6 courses across an entire exam period.',
       popular: true,
       highlights: [
         '~75 lecture deck & cheat-sheet runs',
@@ -42,13 +42,13 @@ export default function PricingPage() {
       name: 'Value',
       price: 50,
       credits: 700,
-      unitRate: 'GHâ‚µ0.071 / credit',
+      unitRate: 'GH₵0.071 / credit',
       description: 'Built for quantitative, accounting, and law workloads.',
       popular: false,
       highlights: [
         '~175 slide decks, OCR scans & graphs',
         '~85 full past exam simulations',
-        'Saves 29% per credit Â· zero expiry',
+        'Saves 29% per credit · zero expiry',
       ],
     },
     {
@@ -56,13 +56,13 @@ export default function PricingPage() {
       name: 'Scholar Bulk',
       price: 100,
       credits: 1600,
-      unitRate: 'GHâ‚µ0.063 / credit',
+      unitRate: 'GH₵0.063 / credit',
       description: 'Multi-semester reserve for heavy daily study.',
       popular: false,
       highlights: [
         '400+ lecture decks, essays & math plots',
         '190+ graded mock examination papers',
-        'Lowest cost Â· saves 37% per credit',
+        'Lowest cost · saves 37% per credit',
       ],
     },
   ];
@@ -76,7 +76,7 @@ export default function PricingPage() {
         <div className="max-w-3xl mx-auto text-center space-y-3.5 mb-12">
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06]">
             <ShieldCheck size={15} className="text-[#D89A06]" />
-            <span>Zero Monthly Subscriptions Â· Credits Never Expire</span>
+            <span>Zero Monthly Subscriptions · Credits Never Expire</span>
           </div>
           <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance">
             Pay only during <span className="text-[#D89A06]">exam season.</span>
@@ -123,7 +123,7 @@ export default function PricingPage() {
                   </CardDescription>
 
                   <div className="pt-3 flex items-baseline gap-1 text-4xl font-black text-[#00004E] dark:text-white font-mono tabular-nums">
-                    <span className="text-lg text-[#D89A06] font-bold">GHâ‚µ</span>
+                    <span className="text-lg text-[#D89A06] font-bold">GH₵</span>
                     {bundle.price}
                   </div>
 
@@ -211,4 +211,5 @@ export default function PricingPage() {
     </div>
   );
 }
+
 

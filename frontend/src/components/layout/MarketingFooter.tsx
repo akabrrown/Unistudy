@@ -94,8 +94,13 @@ export function MarketingFooter() {
             </h4>
             <ul className="space-y-2.5 text-[13.5px] text-[#4B526B] dark:text-[#A3A8C2]">
               <li>
+                <Link href="/support" className="hover:text-[#00004E] dark:hover:text-white transition-colors">
+                  Support & FAQs
+                </Link>
+              </li>
+              <li>
                 <Link href="/contact" className="hover:text-[#00004E] dark:hover:text-white transition-colors">
-                  Student Helpdesk
+                  Contact Helpdesk
                 </Link>
               </li>
               <li>

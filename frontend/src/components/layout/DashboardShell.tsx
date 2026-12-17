@@ -460,7 +460,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               <div className="text-xs font-bold tabular-nums">
                 {freePasses !== null ? `${freePasses}/8 Passes + ${paidCredits ?? 0} Credits` : `${walletBalance} Credits`}
               </div>
-              <div className="text-[10px] text-muted-foreground">Free passes refill every 6h Â· Manage billing</div>
+              <div className="text-[10px] text-muted-foreground">Free passes refill every 6h · Manage billing</div>
             </TooltipContent>
           </Tooltip>
         </div>
@@ -514,7 +514,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               <div className="text-xs font-bold">{profile?.full_name || profile?.username || 'UPSA Scholar'}</div>
               <div className="text-[10px] text-muted-foreground">
                 {profile?.institutions?.abbreviation || 'UPSA'}
-                {profile?.year_of_study ? ` Â· ${formatAcademicLevel(profile.year_of_study, profile?.degree_programme)}` : ''}
+                {profile?.year_of_study ? ` · ${formatAcademicLevel(profile.year_of_study, profile?.degree_programme)}` : ''}
               </div>
             </TooltipContent>
           </Tooltip>
@@ -540,7 +540,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               {profile?.username || profile?.full_name?.split(' ')[0] || 'UPSA Scholar'}
             </div>
             <div className="text-muted-foreground text-[11px] truncate">
-              {profile?.institutions?.abbreviation || 'UPSA'} Â· {formatAcademicLevel(profile?.year_of_study, profile?.degree_programme)}
+              {profile?.institutions?.abbreviation || 'UPSA'} · {formatAcademicLevel(profile?.year_of_study, profile?.degree_programme)}
             </div>
           </div>
           <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
@@ -555,15 +555,15 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
           <Link href="/privacy" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Privacy
           </Link>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <Link href="/terms" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Terms
           </Link>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <Link href="/cookies" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Cookies
           </Link>
-          <span aria-hidden="true">Â·</span>
+          <span aria-hidden="true">·</span>
           <Link href="/academic-integrity" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Integrity
           </Link>
@@ -620,7 +620,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
   return (
     <TooltipProvider delay={80}>
       <CommandPaletteModal isAdmin={profile?.role === 'admin'} />
-      {/* Silent background offline downloader â€” renders nothing, fires once per 24 h */}
+      {/* Silent background offline downloader — renders nothing, fires once per 24 h */}
       {profile?.id && <OfflineDownloadManager userId={profile.id} />}
 
       <div className="min-h-[100dvh] bg-background flex flex-col md:flex-row">
