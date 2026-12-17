@@ -132,7 +132,7 @@ export function CollegiateLegalShell({
           {/* Right Document Body */}
           <div className="lg:col-span-9 space-y-8 min-w-0">
             <header className="space-y-2 pb-6 border-b border-border/60">
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight text-[#00004E] dark:text-white">
+              <h1 className="text-3xl md:text-4xl font-normal tracking-tight text-[#00004E] dark:text-white">
                 {title}
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground">{subtitle}</p>

@@ -55,7 +55,7 @@ export default function HowItWorksPage() {
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
             Three-Stage Study Pipeline
           </div>
-          <h1 className="text-4xl md:text-5xl font-black text-[#00004E] dark:text-white tracking-tight">
+          <h1 className="text-4xl md:text-5xl font-normal text-[#00004E] dark:text-white tracking-tight">
             From Lecture Slides to Exam Ready.
           </h1>
           <p className="text-base text-[#4B526B] dark:text-[#A3A8C2]">

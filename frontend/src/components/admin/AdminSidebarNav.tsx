@@ -1,29 +1,10 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion } from 'motion/react';
-import {
-  Users,
-  LayoutDashboard,
-  Settings,
-  Activity,
-  ShieldAlert,
-  Cpu,
-  Mail,
-  UserPlus,
-  CreditCard,
-  Building,
-  Globe,
-  BookOpen,
-  LifeBuoy,
-  Menu,
-  X,
-  Search,
-  ArrowUpRight,
-  ChevronRight,
-} from 'lucide-react';
+import { Menu, X, Search, ArrowUpRight, ChevronRight } from 'lucide-react';
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetClose } from '@/components/ui/sheet';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { CommandPaletteModal, triggerCommandPalette } from '@/components/layout/CommandPaletteModal';
@@ -31,48 +12,7 @@ import { SignOutSubmitButton } from '@/components/layout/SignOutSubmitButton';
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo';
 import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
 import { cn } from '@/lib/utils';
-
-interface AdminNavItem {
-  label: string;
-  href: string;
-  icon: React.ElementType;
-}
-
-interface AdminNavGroup {
-  title: string;
-  items: AdminNavItem[];
-}
-
-const ADMIN_GROUPS: AdminNavGroup[] = [
-  {
-    title: 'Analytics & Users',
-    items: [
-      { label: 'Overview', href: '/admin', icon: LayoutDashboard },
-      { label: 'User Directory', href: '/admin/users', icon: Users },
-      { label: 'Subscriptions & MoMo', href: '/admin/subscriptions', icon: CreditCard },
-    ],
-  },
-  {
-    title: 'Academics & CMS',
-    items: [
-      { label: 'Public Site CMS', href: '/admin/cms', icon: Globe },
-      { label: 'Course Registry', href: '/admin/courses', icon: BookOpen },
-      { label: 'Content Moderation', href: '/admin/content', icon: ShieldAlert },
-      { label: 'UPSA Faculties', href: '/admin/institution-counts', icon: Building },
-    ],
-  },
-  {
-    title: 'Operations',
-    items: [
-      { label: 'Support Desk', href: '/admin/support', icon: LifeBuoy },
-      { label: 'AI Infrastructure', href: '/admin/ai-infrastructure', icon: Cpu },
-      { label: 'Announcements', href: '/admin/announcements', icon: Mail },
-      { label: 'Referrals', href: '/admin/referrals', icon: UserPlus },
-      { label: 'Audit Logs', href: '/admin/audit', icon: Activity },
-      { label: 'Platform Settings', href: '/admin/settings', icon: Settings },
-    ],
-  },
-];
+import { ADMIN_NAV_GROUPS } from '@/lib/navigation';
 
 interface AdminSidebarNavProps {
   userEmail: string;
@@ -98,18 +38,17 @@ export function AdminSidebarNav({
     return pathname === href || pathname.startsWith(href + '/');
   };
 
-  const currentItem =
-    ADMIN_GROUPS.flatMap((g) => g.items).find((item) => isActive(item.href)) ||
-    ADMIN_GROUPS[0].items[0];
+  const allAdminItems = ADMIN_NAV_GROUPS.flatMap((g) => [...g.items]) as Array<{id:string;label:string;href:string;icon:any}>;
+  const currentItem = allAdminItems.find((item) => isActive(item.href)) || allAdminItems[0];
 
   const renderNavLinks = (scopeId: string) => (
     <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto [&::-webkit-scrollbar]:hidden">
-      {ADMIN_GROUPS.map((group) => (
+      {ADMIN_NAV_GROUPS.map((group: any) => (
         <div key={group.title} className="space-y-0.5">
           <div className="px-2.5 pb-1 text-[10px] font-mono font-semibold uppercase tracking-wider text-muted-foreground/70">
             {group.title}
           </div>
-          {group.items.map((item) => {
+          {group.items.map((item: any) => {
             const Icon = item.icon;
             const active = isActive(item.href);
             return (
@@ -173,7 +112,7 @@ export function AdminSidebarNav({
               <Search className="w-3.5 h-3.5 text-[#D89A06] shrink-0" />
               <span>Quick jump...</span>
             </span>
-            <kbd className="font-mono text-[10px] px-1 rounded bg-background border border-border">⌘K</kbd>
+            <kbd className="font-mono text-[10px] px-1 rounded bg-background border border-border">âŒ˜K</kbd>
           </button>
         </div>
 
@@ -253,3 +192,5 @@ export function AdminSidebarNav({
     </div>
   );
 }
+
+

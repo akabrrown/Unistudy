@@ -248,7 +248,7 @@ export default function CanvasCourseWorkspacePage() {
               </span>
             </div>
 
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-[#00004E] dark:text-white">
+            <h1 className="text-2xl md:text-3xl font-normal tracking-tight text-[#00004E] dark:text-white">
               {course?.title || 'Course Workspace'}
             </h1>
             {course?.description ? (

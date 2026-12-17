@@ -25,7 +25,7 @@ export default async function SignupPage(props: { searchParams: Promise<{ error?
             <Award className="w-3.5 h-3.5 text-[#D89A06] shrink-0" />
             <span className="tabular-nums">20 Starter Study Credits Included</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+          <h2 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
             Create Your Account
           </h2>
           <p className="text-sm text-muted-foreground leading-relaxed">

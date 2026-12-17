@@ -292,7 +292,7 @@ export default function QuizPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-2xl font-black text-foreground">Quiz Complete</h2>
+              <h2 className="text-2xl font-normal text-foreground">Quiz Complete</h2>
               <p className="text-xs sm:text-sm text-muted-foreground tabular-nums">
                 Scored {score} of {activeQuestions.length} in {mins > 0 ? `${mins}m ` : ''}
                 {secs}s.

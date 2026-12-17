@@ -1,4 +1,4 @@
-import Link from 'next/link';
+﻿import Link from 'next/link';
 import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
 import { LiveCmsSections } from '@/components/landing/LiveCmsSections';
@@ -20,10 +20,10 @@ export default function LandingPage() {
           <div className="grid lg:grid-cols-12 gap-12 lg:gap-8 items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
-                <span>University of Professional Studies, Accra · Academic Study Suite</span>
+                <span>University of Professional Studies, Accra Â· Academic Study Suite</span>
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-black leading-[1.06] tracking-tight text-[#00004E] dark:text-white text-balance">
+              <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-normal leading-[1.06] tracking-tight text-[#00004E] dark:text-white text-balance">
                 Master Your Coursework.{' '}
                 <span className="text-[#D89A06]">Walk Into Finals Ready.</span>
               </h1>
@@ -56,7 +56,7 @@ export default function LandingPage() {
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
-                  Level 100–400 past exam archive
+                  Level 100â€“400 past exam archive
                 </span>
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
@@ -76,7 +76,7 @@ export default function LandingPage() {
       {/* Asymmetric Study Architecture */}
       <section className="py-20 md:py-24 max-w-7xl mx-auto px-6 sm:px-8">
         <div className="max-w-2xl mb-10 space-y-2">
-          <h2 className="text-3xl md:text-4xl font-black tracking-tight text-[#00004E] dark:text-white">
+          <h2 className="text-3xl md:text-4xl font-normal tracking-tight text-[#00004E] dark:text-white">
             Anchored to Your Lecturer&apos;s Slides.
           </h2>
           <p className="text-sm md:text-base text-[#4B526B] dark:text-[#A3A8C2]">
@@ -89,7 +89,7 @@ export default function LandingPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
                 <span>SLIDE-TO-EXAM MATCHER</span>
-                <span>PDF · PPTX · Photos</span>
+                <span>PDF Â· PPTX Â· Photos</span>
               </div>
               <h3 className="text-xl md:text-2xl font-bold text-[#00004E] dark:text-white tracking-tight">
                 Match lecture slides to past exam questions automatically
@@ -126,7 +126,7 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Level 100–400 Archive</span>
+                <span className="text-muted-foreground">Level 100â€“400 Archive</span>
                 <Link href="/signup" className="font-bold text-[#00004E] dark:text-[#D89A06] hover:underline">
                   Browse Papers &rarr;
                 </Link>
@@ -137,7 +137,7 @@ export default function LandingPage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-mono text-white/70">
                   <span className="text-[#D89A06] font-semibold">MATH &amp; GRAPH STUDIO</span>
-                  <span>Calculus · Matrices · Stats</span>
+                  <span>Calculus Â· Matrices Â· Stats</span>
                 </div>
                 <h3 className="text-lg font-bold text-white">
                   Symbolic Derivations &amp; 2mm Graph Sheets
@@ -162,7 +162,7 @@ export default function LandingPage() {
         <div className="rounded-2xl bg-white dark:bg-[#0A0A28] border border-border/80 p-8 md:p-12 shadow-xs">
           <div className="grid lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-8 space-y-3">
-              <h3 className="text-2xl md:text-3xl font-black text-[#00004E] dark:text-white tracking-tight">
+              <h3 className="text-2xl md:text-3xl font-semibold text-[#00004E] dark:text-white tracking-tight">
                 Built Around Active Recall, Never Homework Shortcuts.
               </h3>
               <p className="text-sm md:text-base text-[#3A4363] dark:text-[#A3A8C2] leading-relaxed max-w-2xl">
@@ -192,3 +192,4 @@ export default function LandingPage() {
     </div>
   );
 }
+

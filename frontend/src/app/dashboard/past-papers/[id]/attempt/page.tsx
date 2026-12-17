@@ -365,7 +365,7 @@ export default function ExamAttempt() {
                 <span className="font-mono text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                   University Examination Paper
                 </span>
-                <h1 className="text-lg sm:text-xl font-black text-foreground tracking-tight">
+                <h1 className="text-lg sm:text-xl font-normal text-foreground tracking-tight">
                   Candidate Answer Booklet
                 </h1>
               </div>

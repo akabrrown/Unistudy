@@ -19,7 +19,7 @@ export default async function LoginPage(props: { searchParams: Promise<{ error?:
       <div className="space-y-6">
         {/* Header */}
         <div className="space-y-1.5 text-left">
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+          <h2 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
             Sign In to UniStudy
           </h2>
           <p className="text-sm text-muted-foreground leading-relaxed">

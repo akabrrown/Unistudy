@@ -175,7 +175,7 @@ export default function CheatSheetPage() {
                   Condensed Exam Reference Sheet
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-black text-center uppercase border-b border-slate-300 pb-2 text-[#00004E]">
+              <h1 className="text-xl sm:text-2xl font-normal text-center uppercase border-b border-slate-300 pb-2 text-[#00004E]">
                 {cheatSheetData.title}
               </h1>
 

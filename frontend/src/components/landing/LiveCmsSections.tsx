@@ -168,7 +168,7 @@ export function LiveCmsSections() {
       {/* Student Voices */}
       <section className="py-20 max-w-7xl mx-auto px-6 sm:px-8">
         <div className="max-w-2xl mb-10 space-y-2">
-          <h2 className="text-2xl md:text-3xl font-black text-[#00004E] dark:text-white tracking-tight">
+          <h2 className="text-2xl md:text-3xl font-normal text-[#00004E] dark:text-white tracking-tight">
             Trusted Across Faculties
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -208,7 +208,7 @@ export function LiveCmsSections() {
       {/* Animated FAQ Accordion */}
       <section className="py-16 border-t border-border/60 max-w-4xl mx-auto px-6 sm:px-8">
         <div className="mb-8 space-y-1.5">
-          <h2 className="text-2xl md:text-3xl font-black text-[#00004E] dark:text-white tracking-tight">
+          <h2 className="text-2xl md:text-3xl font-normal text-[#00004E] dark:text-white tracking-tight">
             Frequently Asked Questions
           </h2>
           <p className="text-xs sm:text-sm text-muted-foreground">

@@ -188,7 +188,7 @@ export default function BrandPage() {
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
             Visual Identity &amp; Asset Kit
           </div>
-          <h1 className="text-4xl md:text-5xl font-black tracking-tight text-[#00004E] dark:text-white">
+          <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white">
             UniStudy Brand System
           </h1>
           <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">

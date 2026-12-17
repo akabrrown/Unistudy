@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import Link from 'next/link';
@@ -18,154 +18,28 @@ import { UniStudyLogo } from '@/components/brand/UniStudyLogo';
 import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
 import { cn, formatAcademicLevel } from '@/lib/utils';
 import {
-  LayoutDashboard,
-  BrainCircuit,
-  BookOpen,
-  CalendarDays,
-  Camera,
-  FileText,
-  LineChart,
-  Accessibility,
-  CreditCard,
-  Shield,
-  PlaySquare,
-  User as UserIcon,
-  Award,
+  STUDENT_NAV_SECTIONS,
+  ADMIN_PORTAL_ITEM,
+  getStudentDockConfig,
+  type NavItem,
+  type NavSubItem,
+} from '@/lib/navigation';
+import {
   Search,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronDown,
   ChevronRight,
-  Calculator,
-  Plus,
-  Archive,
-  Upload,
-  Clock,
-  Pin,
-  Compass,
-  Target,
   Coins,
-  Timer,
+  LayoutGrid,
 } from 'lucide-react';
-
-interface SubNavItem {
-  label: string;
-  href: string;
-  icon: React.ElementType;
-}
-
-interface NavItem {
-  label: string;
-  href: string;
-  icon: React.ElementType;
-  subItems?: SubNavItem[];
-}
 
 interface NavSection {
   title: string;
   items: NavItem[];
 }
 
-const NAV_SECTIONS: NavSection[] = [
-  {
-    title: 'Workspace',
-    items: [
-      {
-        label: 'Dashboard',
-        href: '/dashboard',
-        icon: LayoutDashboard,
-      },
-      {
-        label: 'Study Tutor',
-        href: '/dashboard/chat',
-        icon: BrainCircuit,
-      },
-      {
-        label: 'Deep Focus',
-        href: '/dashboard/focus',
-        icon: Timer,
-      },
-    ],
-  },
-  {
-    title: 'Academics',
-    items: [
-      {
-        label: 'Courses & Slides',
-        href: '/dashboard/courses',
-        icon: BookOpen,
-        subItems: [
-          { label: 'Active Courses', href: '/dashboard/courses', icon: BookOpen },
-          { label: 'Exam Areas', href: '/dashboard/exam-areas', icon: Target },
-          { label: 'Lecture Decks', href: '/dashboard/lectures', icon: Clock },
-          { label: 'New Course', href: '/dashboard/courses?action=new', icon: Plus },
-          { label: 'Archived Courses', href: '/dashboard/courses?tab=archived', icon: Archive },
-        ],
-      },
-      {
-        label: 'Past Exam Papers',
-        href: '/dashboard/past-papers',
-        icon: Award,
-        subItems: [
-          { label: 'Question Archive', href: '/dashboard/past-papers', icon: FileText },
-          { label: 'Exam Areas', href: '/dashboard/exam-areas', icon: Target },
-          { label: 'Upload Paper', href: '/dashboard/past-papers?action=upload', icon: Upload },
-        ],
-      },
-      {
-        label: 'Timetable & Calendar',
-        href: '/dashboard/calendar',
-        icon: CalendarDays,
-        subItems: [
-          { label: 'Monthly Calendar', href: '/dashboard/calendar?view=calendar', icon: CalendarDays },
-          { label: 'Weekly Timetable', href: '/dashboard/calendar?view=timetable', icon: Clock },
-          { label: 'Add Deadline', href: '/dashboard/calendar?action=add', icon: Plus },
-        ],
-      },
-      {
-        label: 'Math & Graph Studio',
-        href: '/dashboard/calculator',
-        icon: Calculator,
-        subItems: [
-          { label: 'Step-by-Step Solver', href: '/dashboard/calculator?tab=solver', icon: Calculator },
-          { label: 'Coordinate Plotter', href: '/dashboard/calculator?tab=graph', icon: Compass },
-        ],
-      },
-      {
-        label: 'Notes Scanner',
-        href: '/dashboard/scanner',
-        icon: Camera,
-      },
-      {
-        label: 'Essay Grader',
-        href: '/dashboard/essay-grader',
-        icon: FileText,
-      },
-      {
-        label: 'YouTube Study',
-        href: '/dashboard/youtube',
-        icon: PlaySquare,
-        subItems: [
-          { label: 'Discover Lectures', href: '/dashboard/youtube', icon: Search },
-          { label: 'Pinned Library', href: '/dashboard/youtube/pinned', icon: Pin },
-        ],
-      },
-      {
-        label: 'Study Analytics',
-        href: '/dashboard/analytics',
-        icon: LineChart,
-      },
-    ],
-  },
-  {
-    title: 'Account',
-    items: [
-      { label: 'Academic Profile', href: '/dashboard/settings/profile', icon: UserIcon },
-      { label: 'Accessibility', href: '/dashboard/settings/accessibility', icon: Accessibility },
-      { label: 'Passes & Billing', href: '/dashboard/settings/billing', icon: CreditCard },
-    ],
-  },
-];
+const NAV_SECTIONS: NavSection[] = STUDENT_NAV_SECTIONS as unknown as NavSection[];
 
 interface DashboardProfile {
   id?: string | null;
@@ -264,6 +138,9 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
   const currentHash = useSyncExternalStore(subscribeHash, getHashSnapshot, () => '');
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [clickedSub, setClickedSub] = useState<{ pathname: string; href: string } | null>(null);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [mobileNavQuery, setMobileNavQuery] = useState('');
+  const dockConfig = getStudentDockConfig();
 
   // Slide preview page auto-collapse & draw-out on mouse move
   const isSlidePreviewPage =
@@ -383,26 +260,26 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               <TooltipTrigger
                 render={
                   <Link
-                    href="/admin"
+                    href={ADMIN_PORTAL_ITEM.href}
                     className="flex items-center justify-center w-9 h-9 border border-[#D89A06]/50 bg-[#FEF8E7] dark:bg-white/5 text-[#00004E] dark:text-[#D89A06] hover:border-[#D89A06] rounded-xl transition-colors"
-                    aria-label="Admin Portal"
+                    aria-label={ADMIN_PORTAL_ITEM.label}
                   >
-                    <Shield className="w-4 h-4 text-[#D89A06]" />
+                    <ADMIN_PORTAL_ITEM.icon className="w-4 h-4 text-[#D89A06]" />
                   </Link>
                 }
               />
               <TooltipContent side="right" sideOffset={12}>
-                <span className="font-semibold text-xs">Admin Portal</span>
+                <span className="font-semibold text-xs">{ADMIN_PORTAL_ITEM.label}</span>
               </TooltipContent>
             </Tooltip>
           ) : (
             <Link
-              href="/admin"
+              href={ADMIN_PORTAL_ITEM.href}
               className="flex items-center justify-between px-3 py-2 border border-[#D89A06]/40 bg-[#FEF8E7]/60 dark:bg-white/[0.04] hover:border-[#D89A06] text-[#00004E] dark:text-white rounded-xl transition-colors text-xs font-semibold group"
             >
               <div className="flex items-center gap-2">
-                <Shield className="w-3.5 h-3.5 text-[#D89A06]" />
-                <span>Admin Portal</span>
+                <ADMIN_PORTAL_ITEM.icon className="w-3.5 h-3.5 text-[#D89A06]" />
+                <span>{ADMIN_PORTAL_ITEM.label}</span>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
             </Link>
@@ -583,7 +460,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               <div className="text-xs font-bold tabular-nums">
                 {freePasses !== null ? `${freePasses}/8 Passes + ${paidCredits ?? 0} Credits` : `${walletBalance} Credits`}
               </div>
-              <div className="text-[10px] text-muted-foreground">Free passes refill every 6h · Manage billing</div>
+              <div className="text-[10px] text-muted-foreground">Free passes refill every 6h Â· Manage billing</div>
             </TooltipContent>
           </Tooltip>
         </div>
@@ -637,7 +514,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               <div className="text-xs font-bold">{profile?.full_name || profile?.username || 'UPSA Scholar'}</div>
               <div className="text-[10px] text-muted-foreground">
                 {profile?.institutions?.abbreviation || 'UPSA'}
-                {profile?.year_of_study ? ` · ${formatAcademicLevel(profile.year_of_study, profile?.degree_programme)}` : ''}
+                {profile?.year_of_study ? ` Â· ${formatAcademicLevel(profile.year_of_study, profile?.degree_programme)}` : ''}
               </div>
             </TooltipContent>
           </Tooltip>
@@ -663,7 +540,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
               {profile?.username || profile?.full_name?.split(' ')[0] || 'UPSA Scholar'}
             </div>
             <div className="text-muted-foreground text-[11px] truncate">
-              {profile?.institutions?.abbreviation || 'UPSA'} · {formatAcademicLevel(profile?.year_of_study, profile?.degree_programme)}
+              {profile?.institutions?.abbreviation || 'UPSA'} Â· {formatAcademicLevel(profile?.year_of_study, profile?.degree_programme)}
             </div>
           </div>
           <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40 group-hover:text-foreground group-hover:translate-x-0.5 transition-all" />
@@ -678,15 +555,15 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
           <Link href="/privacy" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Privacy
           </Link>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">Â·</span>
           <Link href="/terms" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Terms
           </Link>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">Â·</span>
           <Link href="/cookies" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Cookies
           </Link>
-          <span aria-hidden="true">·</span>
+          <span aria-hidden="true">Â·</span>
           <Link href="/academic-integrity" className="hover:text-[#00004E] dark:hover:text-[#D89A06] hover:underline">
             Integrity
           </Link>
@@ -743,17 +620,61 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
   return (
     <TooltipProvider delay={80}>
       <CommandPaletteModal isAdmin={profile?.role === 'admin'} />
-      {/* Silent background offline downloader — renders nothing, fires once per 24 h */}
+      {/* Silent background offline downloader â€” renders nothing, fires once per 24 h */}
       {profile?.id && <OfflineDownloadManager userId={profile.id} />}
 
       <div className="min-h-[100dvh] bg-background flex flex-col md:flex-row">
-        {/* Mobile Sidebar (Drawer) */}
-        <MobileSidebar profile={profile}>
+        {/* Mobile: slim top bar + searchable More launcher (same nav config) */}
+        <div className="md:hidden flex items-center justify-between px-4 h-14 border-b border-[#D89A06]/20 dark:border-white/10 bg-card/95 backdrop-blur-md sticky top-0 z-40 shadow-2xs">
+          <Link href="/dashboard" className="flex items-center gap-2 min-w-0" aria-label="UniStudy dashboard home">
+            <UniStudyLogo variant="icon" height={28} />
+            <span className="text-sm font-semibold tracking-tight text-[#00004E] dark:text-white">UniStudy</span>
+          </Link>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={triggerCommandPalette} aria-label="Search and quick jump" className="h-10 w-10 inline-flex items-center justify-center rounded-xl border border-border/70 bg-card text-muted-foreground hover:text-foreground cursor-pointer focus-visible:ring-2 focus-visible:ring-[#D89A06]">
+              <Search className="w-4 h-4 text-[#D89A06]" />
+            </button>
+            <ThemeToggle />
+          </div>
+        </div>
+
+        <MobileSidebar profile={profile} open={mobileMoreOpen} onOpenChange={(v)=>{ setMobileMoreOpen(v); if(!v) setMobileNavQuery(''); }} hideTrigger>
           <div className="mb-3 px-1 pt-1">
             <SmartSearchBar />
           </div>
-          {renderNav(false, 'mobile-student-nav')}
-          {renderBottom(false)}
+          <div className="mb-3 px-1">
+            <label className="sr-only" htmlFor="mobile-nav-filter">Filter navigation</label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+              <input id="mobile-nav-filter" value={mobileNavQuery} onChange={(e)=>setMobileNavQuery(e.target.value)} placeholder="Filter pages..." className="w-full h-10 rounded-xl border border-border bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-2 focus:ring-[#D89A06]" />
+            </div>
+          </div>
+          {mobileNavQuery.trim() ? (
+            <nav className="space-y-1 flex-1 overflow-y-auto px-1" aria-label="Filtered navigation">
+              {NAV_SECTIONS.flatMap(s=>s.items).flatMap(item => {
+                const q = mobileNavQuery.toLowerCase();
+                const matches = item.label.toLowerCase().includes(q) || (item.keywords||[]).some(k=>k.includes(q));
+                const subMatches = (item.subItems||[]).filter(s=>s.label.toLowerCase().includes(q));
+                const rows = [];
+                if (matches) rows.push(item);
+                for (const sub of subMatches) rows.push({ ...sub, id: item.id + sub.href, subItems: undefined });
+                return rows as any[];
+              }).map((item:any) => {
+                const Icon=item.icon; const active=isRouteActive(item.href);
+                return (
+                  <Link key={item.href+item.label} href={item.href} onClick={()=>setMobileMoreOpen(false)} className={cn('flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm', active ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] font-semibold' : 'text-foreground hover:bg-muted/60')}>
+                    <Icon className={cn('w-4 h-4', active ? 'text-[#D89A06] dark:text-[#00004E]' : 'text-muted-foreground')} />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          ) : (
+            <>
+              {renderNav(false, 'mobile-student-nav')}
+              {renderBottom(false)}
+            </>
+          )}
         </MobileSidebar>
 
         {/* Desktop Sidebar */}
@@ -851,7 +772,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
                   }
                 />
                 <TooltipContent side="right" sideOffset={12}>
-                  Quick Jump &amp; Search <span className="text-[10px] text-muted-foreground ml-1">(⌘K)</span>
+                  Quick Jump &amp; Search <span className="text-[10px] text-muted-foreground ml-1">(âŒ˜K)</span>
                 </TooltipContent>
               </Tooltip>
             ) : (
@@ -874,14 +795,56 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
           className={cn(
             'flex-1 overflow-y-auto relative min-h-[100dvh] transition-[margin,padding] duration-200 ease-out',
             isSlidePreviewPage
-              ? 'p-2 md:p-4 md:ml-20'
-              : (isCollapsed ? 'p-4 md:p-8 md:ml-20' : 'p-4 md:p-8 md:ml-64')
+              ? 'p-2 pb-24 md:p-4 md:pb-4 md:ml-20'
+              : (isCollapsed ? 'p-4 pb-24 md:p-8 md:pb-8 md:ml-20' : 'p-4 pb-24 md:p-8 md:pb-8 md:ml-64')
           )}
         >
           <AnnouncementBanner announcement={latestAnnouncement} />
           {children}
         </main>
+
+        {/* Phone dock (<md): 5 slots with raised center Study Tutor action + More launcher.
+            Tablet/desktop use sidebar/rail; this is mobile-only (no hamburger-primary). */}
+        <nav aria-label="Primary mobile navigation" className="md:hidden fixed inset-x-0 bottom-0 z-50 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none">
+          <div className="pointer-events-auto mx-auto max-w-md rounded-2xl border border-border/80 bg-card/95 backdrop-blur-md shadow-lg shadow-black/5 dark:shadow-black/30">
+            <div className="grid grid-cols-5 items-end px-2 py-1.5">
+              {dockConfig.slots.slice(0,2).map((item) => {
+                const Icon=item.icon; const active=isRouteActive(item.href);
+                return (
+                  <Link key={item.id} href={item.href} aria-label={item.label} aria-current={active ? 'page' : undefined} className={cn('min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors', active ? 'text-[#00004E] dark:text-[#D89A06]' : 'text-muted-foreground hover:text-foreground')}>
+                    <Icon className={cn('w-5 h-5', active && 'text-[#D89A06]')} />
+                    <span className="truncate max-w-full">{item.label.split(' ')[0]}</span>
+                  </Link>
+                );
+              })}
+
+              <Link href={dockConfig.primary.href} aria-label={dockConfig.primary.label} aria-current={isRouteActive(dockConfig.primary.href) ? 'page' : undefined} className="flex flex-col items-center justify-end -mt-5">
+                <span className={cn('h-14 w-14 rounded-2xl flex items-center justify-center border shadow-sm transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-[#D89A06]', isRouteActive(dockConfig.primary.href) ? 'bg-[#D89A06] text-[#00004E] border-[#D89A06]' : 'bg-[#00004E] text-white border-[#D89A06]/50 dark:bg-[#D89A06] dark:text-[#00004E]')}>
+                  <dockConfig.primary.icon className="w-6 h-6" />
+                </span>
+                <span className={cn('mt-1 text-[10px] font-semibold', isRouteActive(dockConfig.primary.href) ? 'text-[#00004E] dark:text-[#D89A06]' : 'text-muted-foreground')}>Tutor</span>
+              </Link>
+
+              {dockConfig.slots.slice(2,3).map((item) => {
+                const Icon=item.icon; const active=isRouteActive(item.href);
+                return (
+                  <Link key={item.id} href={item.href} aria-label={item.label} aria-current={active ? 'page' : undefined} className={cn('min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors', active ? 'text-[#00004E] dark:text-[#D89A06]' : 'text-muted-foreground hover:text-foreground')}>
+                    <Icon className={cn('w-5 h-5', active && 'text-[#D89A06]')} />
+                    <span className="truncate max-w-full">Papers</span>
+                  </Link>
+                );
+              })}
+
+              <button type="button" onClick={()=>setMobileMoreOpen(true)} aria-label="Open all pages" aria-expanded={mobileMoreOpen} className={cn('min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10px] font-medium transition-colors cursor-pointer', mobileMoreOpen ? 'text-[#00004E] dark:text-[#D89A06]' : 'text-muted-foreground hover:text-foreground')}>
+                <LayoutGrid className="w-5 h-5" />
+                <span>More</span>
+              </button>
+            </div>
+          </div>
+        </nav>
       </div>
     </TooltipProvider>
   );
 }
+
+

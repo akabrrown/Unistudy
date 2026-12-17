@@ -444,7 +444,7 @@ export default function PastPaperDetails() {
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-border/50 pb-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5 mb-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#00004E] dark:text-white">
+            <h1 className="text-2xl sm:text-3xl font-normal text-[#00004E] dark:text-white">
               {resolveDisplayCourseCode({
                 courseCode: paper.course_code,
                 joinedCourseCode: paper.courses?.course_code,

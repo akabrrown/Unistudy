@@ -1,5 +1,5 @@
-import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+﻿import type { Metadata, Viewport } from "next";
+import { DM_Serif_Display, Source_Serif_4, Caveat, Inter, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { SettingsProvider } from "@/contexts/SettingsContext";
 import { PwaManager } from "@/components/pwa/PwaManager";
@@ -8,11 +8,50 @@ import { StorageNoticeBanner } from "@/components/legal/StorageNoticeBanner";
 import { Toaster } from 'sonner';
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+/**
+ * Typography system (self-hosted via next/font, no runtime third-party requests):
+ * - Display: DM Serif Display (headings/titles only; Latin + Latin-ext)
+ * - Editorial italic: Source Serif 4 italic (feature descriptions/appreciation; max 2 sentences)
+ * - Accent script: Caveat (greetings/promotions/emotional highlights only; >=32px; never critical info)
+ * - Interface sans: Inter (UI, nav, forms, tables, money, times; tabular numerals)
+ * - Mono: Geist Mono (code/technical labels)
+ * Glyph note: ₵ (U+20B5) and Akan letters (Ɛ Ɔ ɛ ɔ) are rendered by Inter/system sans fallbacks.
+ * Script/serif display are not used for currency, forms, tables, or data-critical strings.
+ */
+const inter = Inter({
+  variable: "--font-inter",
+  subsets: ["latin", "latin-ext"],
+  display: "swap",
+  preload: true,
+  adjustFontFallback: true,
+});
+
+const dmSerifDisplay = DM_Serif_Display({
+  variable: "--font-dm-serif",
+  subsets: ["latin", "latin-ext"],
+  weight: "400",
+  display: "swap",
+  preload: true,
+  adjustFontFallback: true,
+});
+
+const sourceSerifItalic = Source_Serif_4({
+  variable: "--font-source-serif",
+  subsets: ["latin", "latin-ext"],
+  style: "italic",
+  weight: ["400", "500"],
   display: "swap",
   preload: false,
+  adjustFontFallback: true,
+});
+
+const caveat = Caveat({
+  variable: "--font-caveat",
+  subsets: ["latin", "latin-ext"],
+  weight: ["500", "600"],
+  display: "swap",
+  preload: false,
+  adjustFontFallback: true,
 });
 
 const geistMono = Geist_Mono({
@@ -37,7 +76,7 @@ const siteUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "UniStudy AI — Academic Companion & Intelligent Tutor",
+    default: "UniStudy AI â€” Academic Companion & Intelligent Tutor",
     template: "%s | UniStudy AI",
   },
   description:
@@ -52,7 +91,7 @@ export const metadata: Metadata = {
     title: "UniStudy AI",
   },
   openGraph: {
-    title: "UniStudy AI — Academic Companion & Intelligent Tutor",
+    title: "UniStudy AI â€” Academic Companion & Intelligent Tutor",
     description:
       "Upload university lecture slides, practice past questions, and master complex STEM coursework with an intelligent AI tutor tailored to your syllabus.",
     url: siteUrl,
@@ -62,7 +101,7 @@ export const metadata: Metadata = {
         url: '/brand/logo-stacked.png',
         width: 1200,
         height: 630,
-        alt: 'UniStudy AI — Academic Study Companion',
+        alt: 'UniStudy AI â€” Academic Study Companion',
       },
     ],
     locale: 'en_US',
@@ -70,7 +109,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: "UniStudy AI — Academic Companion & Intelligent Tutor",
+    title: "UniStudy AI â€” Academic Companion & Intelligent Tutor",
     description:
       "Upload university lecture slides, practice past questions, and master complex STEM coursework with an intelligent AI tutor tailored to your syllabus.",
     images: ['/brand/logo-stacked.png'],
@@ -96,7 +135,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${dmSerifDisplay.variable} ${sourceSerifItalic.variable} ${caveat.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body suppressHydrationWarning className="min-h-full flex flex-col">
         <a
@@ -118,3 +157,6 @@ export default function RootLayout({
     </html>
   );
 }
+
+
+

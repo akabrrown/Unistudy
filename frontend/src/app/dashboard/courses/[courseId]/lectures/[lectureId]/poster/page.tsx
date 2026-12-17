@@ -147,7 +147,7 @@ export default function StudyPosterPage() {
                   Visual Lecture Summary Poster
                 </span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black text-center border-b-2 border-[#D89A06] pb-3 uppercase tracking-tight text-[#00004E]">
+              <h1 className="text-2xl sm:text-3xl font-normal text-center border-b-2 border-[#D89A06] pb-3 uppercase tracking-tight text-[#00004E]">
                 {posterData.title}
               </h1>
 
@@ -157,7 +157,7 @@ export default function StudyPosterPage() {
                     key={idx}
                     className="bg-slate-50 p-5 rounded-xl border border-slate-300 border-t-4 border-t-[#00004E] break-inside-avoid"
                   >
-                    <h2 className="text-base font-black mb-3 uppercase tracking-tight text-[#00004E]">
+                    <h2 className="text-base font-normal mb-3 uppercase tracking-tight text-[#00004E]">
                       {section.heading}
                     </h2>
                     <ul className="space-y-2">

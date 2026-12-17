@@ -241,7 +241,7 @@ export function InteractiveDrillRunner({
             <span className="text-[11px] font-mono uppercase tracking-wider text-[#D89A06] font-bold">
               {drill.topic}
             </span>
-            <h1 className="text-2xl font-black text-foreground">
+            <h1 className="text-2xl font-normal text-foreground">
               {isPassed || pct >= 70 ? 'Targeted Drill Passed' : 'Keep Reviewing This Topic'}
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">

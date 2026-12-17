@@ -55,7 +55,7 @@ export function AuthSplitLayout({
           </div>
 
           <div className="space-y-2.5">
-            <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight text-white leading-tight">
+            <h1 className="text-3xl xl:text-4xl font-normal tracking-tight text-white leading-tight">
               {title}
             </h1>
             <p className="text-white/75 text-sm leading-relaxed max-w-md">

@@ -336,7 +336,7 @@ export function OnboardingForm({ studentName = 'UPSA Scholar', userEmail = '' }:
                     <div className="text-[11px] font-mono uppercase tracking-wider text-[#00004E] dark:text-[#D89A06] font-semibold">
                       University of Professional Studies, Accra
                     </div>
-                    <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+                    <h2 className="text-2xl font-normal tracking-tight text-foreground">
                       Select Your Programme &amp; Level
                     </h2>
                     <p className="text-sm text-muted-foreground leading-relaxed">
@@ -421,7 +421,7 @@ export function OnboardingForm({ studentName = 'UPSA Scholar', userEmail = '' }:
                     <div className="text-[11px] font-mono uppercase tracking-wider text-[#00004E] dark:text-[#D89A06] font-semibold">
                       Personal Study Tutor
                     </div>
-                    <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+                    <h2 className="text-2xl font-normal tracking-tight text-foreground">
                       Set Up Your Study Tutor
                     </h2>
                     <p className="text-sm text-muted-foreground leading-relaxed">
@@ -607,7 +607,7 @@ export function OnboardingForm({ studentName = 'UPSA Scholar', userEmail = '' }:
                     <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold">
                       Ready to Launch
                     </div>
-                    <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+                    <h2 className="text-2xl font-normal tracking-tight text-foreground">
                       Your UPSA Student Pass
                     </h2>
                     <p className="text-sm text-muted-foreground leading-relaxed">

@@ -339,7 +339,7 @@ export default function ExamResults() {
               <ArrowLeft className="w-3.5 h-3.5" />
               Past Question Bank
             </Link>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-foreground">
+            <h1 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
               Examination Marking Report
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground max-w-lg">

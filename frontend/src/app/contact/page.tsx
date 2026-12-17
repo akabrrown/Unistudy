@@ -76,7 +76,7 @@ export default function ContactPage() {
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
                 Student &amp; Faculty Helpdesk
               </div>
-              <h1 className="text-3xl md:text-4xl font-black tracking-tight text-[#00004E] dark:text-white">
+              <h1 className="text-3xl md:text-4xl font-normal tracking-tight text-[#00004E] dark:text-white">
                 How can we help with your coursework?
               </h1>
               <p className="text-sm md:text-base text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">

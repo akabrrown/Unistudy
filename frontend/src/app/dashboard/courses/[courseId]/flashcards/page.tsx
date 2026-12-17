@@ -356,7 +356,7 @@ export default function FlashcardsPage() {
             <span className="text-[11px] font-mono uppercase tracking-wider text-[#D89A06] font-bold">
               Session Summary
             </span>
-            <h2 className="text-2xl font-black text-foreground">
+            <h2 className="text-2xl font-normal text-foreground">
               Reviewed {totalReviewed} {totalReviewed === 1 ? 'Card' : 'Cards'}
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground">

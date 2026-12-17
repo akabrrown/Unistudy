@@ -1584,7 +1584,7 @@ export default function GeneralAiChatPage() {
   // Markdown component specifications
   const markdownComponents: Components = {
     h1: ({ children }) => (
-      <h1 className="text-lg md:text-xl font-black text-[#00004E] dark:text-white mt-5 mb-2.5 pb-1.5 border-b border-border/70 first:mt-0 tracking-tight">
+      <h1 className="text-lg md:text-xl font-normal text-[#00004E] dark:text-white mt-5 mb-2.5 pb-1.5 border-b border-border/70 first:mt-0 tracking-tight">
         {children}
       </h1>
     ),

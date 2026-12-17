@@ -243,7 +243,7 @@ export default function ForgotPasswordPage() {
         {step === 1 && (
           <div className="space-y-5 animate-in fade-in duration-200">
             <div className="space-y-1.5 text-left">
-              <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+              <h2 className="text-2xl font-normal tracking-tight text-foreground">
                 Forgot Your Password?
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -296,7 +296,7 @@ export default function ForgotPasswordPage() {
         {step === 2 && (
           <div className="space-y-5 animate-in fade-in duration-200">
             <div className="space-y-1.5 text-left">
-              <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+              <h2 className="text-2xl font-normal tracking-tight text-foreground">
                 Enter 6-Digit Code
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
@@ -367,7 +367,7 @@ export default function ForgotPasswordPage() {
         {step === 3 && (
           <div className="space-y-5 animate-in fade-in duration-200">
             <div className="space-y-1.5 text-left">
-              <h2 className="text-2xl font-extrabold tracking-tight text-foreground">
+              <h2 className="text-2xl font-normal tracking-tight text-foreground">
                 Set New Password
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
