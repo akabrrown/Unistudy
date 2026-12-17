@@ -2124,9 +2124,9 @@ export default function LectureViewer() {
           </div>
         </div>
 
-        {/* Right: Explanation panel */}
+        {/* Right: Explanation panel (desktop side panel; mobile uses bottom drawer) */}
         {showExplanation && (
-        <div className="w-[400px] flex-shrink-0 flex flex-col overflow-hidden bg-card border-l border-border transition-all">
+        <div className="hidden md:flex w-[340px] lg:w-[400px] flex-shrink-0 flex-col overflow-hidden bg-card border-l border-border transition-all">
           {/* Action Header */}
           <div className="flex-shrink-0 flex items-center gap-1 px-4 py-3 border-b border-border justify-between">
             <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
@@ -2489,7 +2489,7 @@ export default function LectureViewer() {
 
       {/* YouTube Slide-over Panel */}
       {isYoutubeOpen && (
-        <div className="absolute right-0 top-14 bottom-0 w-[400px] bg-card border-l border-border shadow-2xl flex flex-col z-50 animate-in slide-in-from-right">
+        <div className="absolute right-0 top-14 bottom-0 w-full sm:w-[400px] max-w-full bg-card border-l border-border shadow-2xl flex flex-col z-50 animate-in slide-in-from-right">
           <div className="flex items-center justify-between p-4 border-b border-border">
             <h3 className="font-bold flex items-center gap-2"><PlaySquare className="text-red-500" /> Find Resources</h3>
             <Button variant="ghost" size="icon-sm" onClick={() => setIsYoutubeOpen(false)}>
@@ -2536,9 +2536,43 @@ export default function LectureViewer() {
           </div>
         </div>
       )}
+      {/* Mobile explanation drawer (<md) - avoids squeezing slide canvas */}
+      {showExplanation && (
+        <div className="md:hidden border-t border-border bg-card max-h-[42dvh] flex flex-col">
+          <div className="flex items-center justify-between px-3 py-2 border-b border-border/70">
+            <div className="flex items-center gap-2 min-w-0">
+              <BookOpen size={14} className="text-[#D89A06] shrink-0" />
+              <span className="text-xs font-semibold text-foreground truncate">{explanationTab === 'deck' ? 'Deck explanation' : 'Slide explanation'}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => setExplanationTab(explanationTab === 'deck' ? 'slide' : 'deck')} className="px-2 py-1 text-[11px] rounded-md border border-border text-muted-foreground hover:text-foreground cursor-pointer">{explanationTab === 'deck' ? 'This slide' : 'Full deck'}</button>
+              <button type="button" onClick={() => setShowExplanation(false)} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground cursor-pointer" aria-label="Close explanation"><X size={14} /></button>
+            </div>
+          </div>
+          <div className="overflow-y-auto p-3 space-y-3 text-sm">
+            {explanationTab === 'deck' ? (
+              loadingGeneralAI ? <div className="flex items-center gap-2 text-muted-foreground py-6 justify-center"><Loader2 size={16} className="animate-spin text-[#D89A06]" /><span>Generating deck explanation...</span></div>
+              : generalExplanation ? <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed"><ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{generalExplanation}</ReactMarkdown></div>
+              : <div className="py-6 text-center text-muted-foreground"><p className="text-sm">No deck explanation yet.</p><Button size="sm" className="mt-3 bg-[#00004E] text-white hover:bg-[#00004E]/90" onClick={() => handleGenerateDeckExplanation()} disabled={loadingGeneralAI}>Explain full deck</Button></div>
+            ) : (
+              loadingAI ? <div className="flex items-center gap-2 text-muted-foreground py-6 justify-center"><Loader2 size={16} className="animate-spin text-[#D89A06]" /><span>Generating explanation...</span></div>
+              : explanation ? <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed"><ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{explanation}</ReactMarkdown></div>
+              : <div className="py-6 text-center text-muted-foreground"><p className="text-sm">No explanation for this slide yet.</p><Button size="sm" className="mt-3 bg-[#00004E] text-white hover:bg-[#00004E]/90" onClick={() => handleGenerateExplanation(slideIndex)} disabled={loadingAI}>Explain this slide</Button></div>
+            )}
+          </div>
+        </div>
+      )}
+      {!showExplanation && (
+        <div className="md:hidden border-t border-border bg-card px-3 py-2 flex items-center gap-2 overflow-x-auto">
+          <button type="button" onClick={() => { setShowExplanation(true); setExplanationTab('slide'); handleGenerateExplanation(slideIndex); }} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#00004E] text-white text-xs font-semibold cursor-pointer"><BookOpen size={14} className="text-[#D89A06]" /> Explain slide</button>
+          <button type="button" onClick={() => { setShowExplanation(true); setExplanationTab('deck'); handleGenerateDeckExplanation(); }} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-foreground cursor-pointer"><Layers size={14} /> Explain deck</button>
+          <button type="button" onClick={() => setIsChatOpen(true)} className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-foreground cursor-pointer"><MessageCircle size={14} /> Chat</button>
+        </div>
+      )}
+
       {/* Slide Notes Panel */}
       {isNotesOpen && (
-        <div className="absolute right-0 top-14 bottom-0 w-[400px] bg-card border-l border-border shadow-2xl flex flex-col z-[60] animate-in slide-in-from-right">
+        <div className="absolute right-0 top-14 bottom-0 w-full sm:w-[400px] max-w-full bg-card border-l border-border shadow-2xl flex flex-col z-[60] animate-in slide-in-from-right">
           <div className="flex items-center justify-between p-4 border-b border-border">
             <h3 className="font-bold flex items-center gap-2"><StickyNote className="text-primary" /> Slide Notes</h3>
             <Button variant="ghost" size="icon-sm" onClick={() => setIsNotesOpen(false)}>
@@ -2568,7 +2602,7 @@ export default function LectureViewer() {
 
       {/* AI Chat Panel */}
       {isChatOpen && (
-        <div className={`absolute right-0 top-14 bottom-0 ${isChatExpanded ? 'w-[720px] max-w-[95vw]' : 'w-[450px] max-w-[90vw]'} bg-card border-l border-border shadow-2xl flex flex-col z-[60] transition-all duration-300 ease-in-out animate-in slide-in-from-right`}>
+        <div className={`absolute right-0 top-14 bottom-0 ${isChatExpanded ? 'w-full md:w-[720px] max-w-[100vw]' : 'w-full sm:w-[450px] max-w-[100vw]'} bg-card border-l border-border shadow-2xl flex flex-col z-[60] transition-all duration-300 ease-in-out animate-in slide-in-from-right`}>
           <div className="flex items-center justify-between p-3.5 border-b border-border bg-emerald-500/10 backdrop-blur-xs">
             <div className="flex items-center gap-2">
               <UniStudyLogo variant="icon" height={28} className="shrink-0" alt="UniStudy AI Tutor" />

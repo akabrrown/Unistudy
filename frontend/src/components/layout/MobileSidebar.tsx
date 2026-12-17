@@ -26,9 +26,11 @@ export function MobileSidebar({
   const pathname = usePathname();
 
   // Close the sheet when the pathname changes (e.g., when a user clicks a link)
+  const setOpenRef = React.useRef(setOpen);
+  setOpenRef.current = setOpen;
   useEffect(() => {
-    setOpen(false);
-  }, [pathname, setOpen]);
+    setOpenRef.current(false);
+  }, [pathname]);
 
   const sheet = (
     <Sheet open={open} onOpenChange={setOpen}>
