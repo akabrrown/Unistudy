@@ -2108,7 +2108,7 @@ export default function GeneralAiChatPage() {
                           </div>
                         )}
                         {editingMessageId === message.id ? (
-                          <div className="space-y-2 min-w-[240px] md:min-w-[420px]">
+                          <div className="space-y-2 min-w-0 w-full sm:min-w-[240px] md:min-w-[420px]">
                             <textarea
                               value={editingMessageText}
                               onChange={(e) => setEditingMessageText(e.target.value)}
@@ -2551,7 +2551,7 @@ export default function GeneralAiChatPage() {
           {(quotedText || referencedSessionId) && (
             <div className="flex flex-wrap items-start gap-2">
               {quotedText && (
-                <div className="flex items-start gap-2 flex-1 min-w-[220px] p-2.5 rounded-xl bg-muted/40 border border-border border-l-4 border-l-[#D89A06]">
+                <div className="flex items-start gap-2 flex-1 min-w-0 sm:min-w-[220px] p-2.5 rounded-xl bg-muted/40 border border-border border-l-4 border-l-[#D89A06]">
                   <Quote className="h-3.5 w-3.5 mt-0.5 text-[#D89A06] shrink-0" />
                   <p className="flex-1 text-[11px] text-muted-foreground line-clamp-2 break-words">{quotedText}</p>
                   <button

@@ -696,12 +696,12 @@ export default function CoursesPage() {
                   </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="code" className="text-right">Course Code</Label>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+                    <Label htmlFor="code" className="sm:text-right">Course Code</Label>
                     <Input
                       id="code"
                       placeholder="e.g. DCIT 101 or PBBA 101"
-                      className="col-span-3"
+                      className="sm:col-span-3"
                       value={newCourseCode}
                       onChange={(e) => setNewCourseCode(e.target.value)}
                     />
@@ -717,19 +717,19 @@ export default function CoursesPage() {
                       </div>
                     </div>
                   )}
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="name" className="text-right">Course Name</Label>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+                    <Label htmlFor="name" className="sm:text-right">Course Name</Label>
                     <Input
                       id="name"
                       placeholder="e.g. Data Structures"
-                      className="col-span-3"
+                      className="sm:col-span-3"
                       value={newCourseName}
                       onChange={(e) => setNewCourseName(e.target.value)}
                     />
                   </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="semester" className="text-right">Term</Label>
-                    <div className="col-span-3 grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+                    <Label htmlFor="semester" className="sm:text-right">Term</Label>
+                    <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <select
                         id="semester"
                         value={newCourseSemester}
@@ -749,9 +749,9 @@ export default function CoursesPage() {
                       />
                     </div>
                   </div>
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label className="text-right">Colour</Label>
-                    <div className="col-span-3 flex flex-wrap gap-2 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+                    <Label className="sm:text-right sm:pt-1">Colour</Label>
+                    <div className="sm:col-span-3 flex flex-wrap gap-2 pt-1">
                       {COURSE_COLORS.map((c) => {
                         const isSelected = c.hex.toLowerCase() === newCourseColor.toLowerCase();
                         return (
@@ -840,13 +840,13 @@ export default function CoursesPage() {
 
           {/* Search & Filter Toolbar */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[200px] flex-1 sm:flex-initial">
+            <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[200px] flex-1 sm:flex-initial">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search code or title..."
-                className="h-8 pl-8 text-xs bg-background"
+                className="h-8 pl-8 text-xs bg-background w-full"
               />
             </div>
 
@@ -913,29 +913,29 @@ export default function CoursesPage() {
             <DialogDescription>Update module code, title, term, and accent colour.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-code" className="text-right">Course Code</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+              <Label htmlFor="edit-code" className="sm:text-right">Course Code</Label>
               <Input
                 id="edit-code"
                 placeholder="e.g. CS101"
-                className="col-span-3"
+                className="sm:col-span-3"
                 value={editCourseCode}
                 onChange={(e) => setEditCourseCode(e.target.value)}
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-name" className="text-right">Course Name</Label>
+            <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+              <Label htmlFor="edit-name" className="sm:text-right">Course Name</Label>
               <Input
                 id="edit-name"
                 placeholder="e.g. Intro to CS"
-                className="col-span-3"
+                className="sm:col-span-3"
                 value={editCourseName}
                 onChange={(e) => setEditCourseName(e.target.value)}
               />
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="edit-semester" className="text-right">Term</Label>
-              <div className="col-span-3 grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+              <Label htmlFor="edit-semester" className="sm:text-right">Term</Label>
+              <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
                   id="edit-semester"
                   value={editCourseSemester}
@@ -954,9 +954,9 @@ export default function CoursesPage() {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label className="text-right">Colour</Label>
-              <div className="col-span-3 flex flex-wrap gap-2 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-4 items-start sm:items-center gap-2 sm:gap-4">
+              <Label className="sm:text-right sm:pt-1">Colour</Label>
+              <div className="sm:col-span-3 flex flex-wrap gap-2 pt-1">
                 {COURSE_COLORS.map((c) => {
                   const isSelected = c.hex.toLowerCase() === editCourseColor.toLowerCase();
                   return (

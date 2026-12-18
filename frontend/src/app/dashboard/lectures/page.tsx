@@ -584,13 +584,13 @@ export default function LecturesHubPage() {
           </div>
 
           {/* Quick Search Input */}
-          <div className="relative min-w-[220px] sm:w-64">
+          <div className="relative min-w-0 w-full sm:w-64 sm:min-w-[220px]">
             <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search lectures or topics..."
-              className="h-8 pl-8 text-xs bg-background"
+              className="h-8 pl-8 text-xs bg-background w-full"
             />
           </div>
         </div>

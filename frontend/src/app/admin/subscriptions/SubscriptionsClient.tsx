@@ -783,7 +783,7 @@ export default function SubscriptionsClient({
           {/* Filter Bar */}
           <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between p-3.5 rounded-xl border border-border/70 bg-card shadow-xs">
             <div className="flex flex-1 flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-              <div className="relative flex-1 min-w-[240px]">
+              <div className="relative flex-1 min-w-0 sm:min-w-[240px]">
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search by student name, email, or user ID..."

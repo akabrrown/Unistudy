@@ -736,7 +736,7 @@ export default function AccessibilitySettingsPage() {
                     {telemetry.textScaleLabel}
                   </span>
                 </div>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {(
                     [
                       { id: 'small', label: 'Compact', pct: '90%' },
@@ -1096,7 +1096,7 @@ export default function AccessibilitySettingsPage() {
                       toast.success('48px Accessible Target Hitbox Registered!');
                       setTimeout(() => setSampleButtonTouched(false), 2200);
                     }}
-                    className="min-h-[48px] min-w-[150px] px-5 rounded-xl bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] font-bold text-xs flex items-center justify-center gap-2 transition-transform hover:scale-[1.02] cursor-pointer focus:outline-none focus:ring-4 focus:ring-[#D89A06]/50 shadow-sm"
+                    className="min-h-[48px] w-full sm:w-auto sm:min-w-[150px] px-5 rounded-xl bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] font-bold text-xs flex items-center justify-center gap-2 transition-transform hover:scale-[1.02] cursor-pointer focus:outline-none focus:ring-4 focus:ring-[#D89A06]/50 shadow-sm"
                   >
                     {sampleButtonTouched ? <Check className="w-4 h-4 text-[#D89A06] dark:text-[#00004E]" /> : <MousePointer className="w-4 h-4" />}
                     {sampleButtonTouched ? 'Target Click Confirmed!' : 'Test 48px Hitbox'}
@@ -1328,7 +1328,7 @@ export default function AccessibilitySettingsPage() {
                     {speechRate}x Rate
                   </span>
                 </label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[0.8, 1.0, 1.2, 1.5].map((rate) => (
                     <button
                       key={rate}

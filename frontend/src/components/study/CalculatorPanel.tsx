@@ -90,7 +90,7 @@ export function CalculatorPanel({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="absolute right-0 top-14 bottom-0 w-[400px] bg-card border-l border-border shadow-2xl flex flex-col z-[60] animate-in slide-in-from-right">
+    <div className="absolute right-0 top-14 bottom-0 w-full sm:w-[400px] max-w-full bg-card border-l border-border shadow-2xl flex flex-col z-[60] animate-in slide-in-from-right">
       {/* Header */}
       <div className="flex-shrink-0 flex flex-col px-4 py-3 border-b border-border bg-[#00004E]/5 dark:bg-white/5">
         <div className="flex items-center justify-between">

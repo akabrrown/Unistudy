@@ -1977,124 +1977,126 @@ export default function LectureViewer() {
           </div>
 
           {/* Nav strip */}
-          <div className="flex-shrink-0 flex items-center justify-between px-6 py-3 border-t border-border bg-card">
-            <div className="flex items-center gap-1 w-[200px]">
-              <Button 
-                onClick={toggleSpeech} 
-                variant={isSpeaking ? "secondary" : "ghost"} 
-                size="icon-sm" 
-                className={isSpeaking ? "text-primary bg-primary/10 animate-pulse" : "text-muted-foreground hover:bg-muted"}
-                disabled={settings.low_bandwidth}
-                title="Read Explanation (Text-to-Speech)"
-              >
-                {isSpeaking ? <Square size={16} className="fill-current" /> : <Volume2 size={16} />}
-              </Button>
-              <Button 
-                onClick={() => setIsNotesOpen(!isNotesOpen)} 
-                variant={isNotesOpen ? "secondary" : "ghost"} 
-                size="icon-sm" 
-                className={isNotesOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
-                title="Slide Notes"
-              >
-                <StickyNote size={16} />
-              </Button>
-              <Button 
-                onClick={toggleFullscreen} 
-                variant="ghost" 
-                size="icon-sm" 
-                className="text-muted-foreground hover:bg-muted"
-                title="Fullscreen"
-              >
-                <Monitor size={16} />
-              </Button>
-              <Button 
-                onClick={() => setShowExplanation(!showExplanation)} 
-                variant={!showExplanation ? "secondary" : "ghost"} 
-                size="icon-sm" 
-                className={!showExplanation ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
-                title="Toggle Explanation Panel"
-              >
-                {showExplanation ? <EyeOff size={16} /> : <Eye size={16} />}
-              </Button>
-              {!settings.simplified_mode && (
-                <>
-                  <Button 
-                    onClick={() => setIsDrawMode(!isDrawMode)} 
-                    variant={isDrawMode ? "secondary" : "ghost"} 
-                    size="icon-sm" 
-                    className={isDrawMode ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
-                    title="Draw on Slide"
-                  >
-                    <PenTool size={16} />
-                  </Button>
-                  <Button
-                    onClick={() => setIsTimerOpen(!isTimerOpen)}
-                    variant={isTimerOpen ? "secondary" : "ghost"}
-                    size="icon-sm"
-                    className={isTimerOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
-                    title="Focus Timer"
-                  >
-                    <Hourglass size={16} />
-                  </Button>
-                  <Button
-                    onClick={() => setIsFocusMode(!isFocusMode)}
-                    variant={isFocusMode ? "secondary" : "ghost"}
-                    size="icon-sm"
-                    className={isFocusMode ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
-                    title={isFocusMode ? "Exit Fullscreen (Esc)" : "Fullscreen Study Canvas (F)"}
-                  >
-                    {isFocusMode ? <Minimize size={16} /> : <Maximize size={16} />}
-                  </Button>
-                </>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={() => setSlideIndex(Math.max(0, slideIndex - 1))} 
-                disabled={slideIndex === 0}
-                title="Previous slide"
-              >
-                <ChevronLeft size={20} />
-              </Button>
-              <span className="text-sm font-semibold text-foreground select-none">Slide {slideIndex + 1} of {totalSlides}</span>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={() => setSlideIndex(Math.min(totalSlides - 1, slideIndex + 1))} 
-                disabled={slideIndex === totalSlides - 1}
-                title="Next slide"
-              >
-                <ChevronRight size={20} />
-              </Button>
-            </div>
-            
-            {/* Quick jump to Next or Previous deck when at slide boundaries */}
-            <div className="w-[200px] flex justify-end items-center pr-1">
-              {slideIndex === totalSlides - 1 && nextLecture ? (
-                <Button
-                  size="sm"
-                  variant="default"
-                  onClick={() => switchToLecture(nextLecture.id)}
-                  className="h-8 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm"
-                  title={`Continue to Week ${nextLecture.week}: ${nextLecture.title}`}
+          <div className="flex-shrink-0 border-t border-border bg-card px-3 sm:px-6 py-2.5 sm:py-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <div className="flex items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible sm:w-[220px] min-w-0">
+                <Button 
+                  onClick={toggleSpeech} 
+                  variant={isSpeaking ? "secondary" : "ghost"} 
+                  size="icon-sm" 
+                  className={isSpeaking ? "text-primary bg-primary/10 animate-pulse" : "text-muted-foreground hover:bg-muted"}
+                  disabled={settings.low_bandwidth}
+                  title="Read Explanation (Text-to-Speech)"
                 >
-                  <span className="truncate max-w-[120px]">Next: W{nextLecture.week}</span>
-                  <ArrowRight size={14} className="shrink-0" />
+                  {isSpeaking ? <Square size={16} className="fill-current" /> : <Volume2 size={16} />}
                 </Button>
-              ) : slideIndex === 0 && prevLecture ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => switchToLecture(prevLecture.id)}
-                  className="h-8 text-xs font-medium gap-1 text-muted-foreground hover:text-foreground border-border/80"
-                  title={`Go back to Week ${prevLecture.week}: ${prevLecture.title}`}
+                <Button 
+                  onClick={() => setIsNotesOpen(!isNotesOpen)} 
+                  variant={isNotesOpen ? "secondary" : "ghost"} 
+                  size="icon-sm" 
+                  className={isNotesOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
+                  title="Slide Notes"
                 >
-                  <ChevronLeft size={14} className="shrink-0" />
-                  <span className="truncate max-w-[120px]">Prev: W{prevLecture.week}</span>
+                  <StickyNote size={16} />
                 </Button>
-              ) : null}
+                <Button 
+                  onClick={toggleFullscreen} 
+                  variant="ghost" 
+                  size="icon-sm" 
+                  className="text-muted-foreground hover:bg-muted"
+                  title="Fullscreen"
+                >
+                  <Monitor size={16} />
+                </Button>
+                <Button 
+                  onClick={() => setShowExplanation(!showExplanation)} 
+                  variant={!showExplanation ? "secondary" : "ghost"} 
+                  size="icon-sm" 
+                  className={!showExplanation ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
+                  title="Toggle Explanation Panel"
+                >
+                  {showExplanation ? <EyeOff size={16} /> : <Eye size={16} />}
+                </Button>
+                {!settings.simplified_mode && (
+                  <>
+                    <Button 
+                      onClick={() => setIsDrawMode(!isDrawMode)} 
+                      variant={isDrawMode ? "secondary" : "ghost"} 
+                      size="icon-sm" 
+                      className={isDrawMode ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
+                      title="Draw on Slide"
+                    >
+                      <PenTool size={16} />
+                    </Button>
+                    <Button
+                      onClick={() => setIsTimerOpen(!isTimerOpen)}
+                      variant={isTimerOpen ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      className={isTimerOpen ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
+                      title="Focus Timer"
+                    >
+                      <Hourglass size={16} />
+                    </Button>
+                    <Button
+                      onClick={() => setIsFocusMode(!isFocusMode)}
+                      variant={isFocusMode ? "secondary" : "ghost"}
+                      size="icon-sm"
+                      className={isFocusMode ? "text-primary bg-primary/10" : "text-muted-foreground hover:bg-muted"}
+                      title={isFocusMode ? "Exit Fullscreen (Esc)" : "Fullscreen Study Canvas (F)"}
+                    >
+                      {isFocusMode ? <Minimize size={16} /> : <Maximize size={16} />}
+                    </Button>
+                  </>
+                )}
+              </div>
+              <div className="flex items-center justify-between sm:justify-center gap-2 sm:gap-3 min-w-0">
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={() => setSlideIndex(Math.max(0, slideIndex - 1))} 
+                  disabled={slideIndex === 0}
+                  title="Previous slide"
+                >
+                  <ChevronLeft size={20} />
+                </Button>
+                <span className="text-sm font-semibold text-foreground select-none whitespace-nowrap">Slide {slideIndex + 1} of {totalSlides}</span>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={() => setSlideIndex(Math.min(totalSlides - 1, slideIndex + 1))} 
+                  disabled={slideIndex === totalSlides - 1}
+                  title="Next slide"
+                >
+                  <ChevronRight size={20} />
+                </Button>
+              </div>
+              
+              {/* Quick jump to Next or Previous deck when at slide boundaries */}
+              <div className="flex justify-end items-center sm:w-[220px] min-w-0">
+                {slideIndex === totalSlides - 1 && nextLecture ? (
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => switchToLecture(nextLecture.id)}
+                    className="h-8 text-xs font-semibold gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm max-w-full"
+                    title={`Continue to Week ${nextLecture.week}: ${nextLecture.title}`}
+                  >
+                    <span className="truncate max-w-[140px]">Next: W{nextLecture.week}</span>
+                    <ArrowRight size={14} className="shrink-0" />
+                  </Button>
+                ) : slideIndex === 0 && prevLecture ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => switchToLecture(prevLecture.id)}
+                    className="h-8 text-xs font-medium gap-1 text-muted-foreground hover:text-foreground border-border/80 max-w-full"
+                    title={`Go back to Week ${prevLecture.week}: ${prevLecture.title}`}
+                  >
+                    <ChevronLeft size={14} className="shrink-0" />
+                    <span className="truncate max-w-[140px]">Prev: W{prevLecture.week}</span>
+                  </Button>
+                ) : null}
+              </div>
             </div>
           </div>
 

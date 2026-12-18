@@ -213,7 +213,7 @@ export function InstitutionSelect({
               side="bottom"
               sideOffset={6}
               align="start"
-              className="w-[var(--anchor-width)] min-w-[320px] sm:min-w-[440px] max-w-[calc(100vw-2rem)] p-1.5 rounded-xl border border-border/80 shadow-xl bg-popover z-50 max-h-[320px] overflow-y-auto"
+              className="w-[min(440px,calc(100vw-2rem))] min-w-[min(320px,calc(100vw-2rem))] sm:min-w-[440px] max-w-[calc(100vw-2rem)] p-1.5 rounded-xl border border-border/80 shadow-xl bg-popover z-50 max-h-[320px] overflow-y-auto"
             >
               {UPSA_FACULTIES.map((fac) => (
                 <SelectItem
@@ -272,7 +272,7 @@ export function InstitutionSelect({
               side="bottom"
               sideOffset={6}
               align="start"
-              className="w-[var(--anchor-width)] min-w-[240px] p-1.5 rounded-xl border border-border/80 shadow-xl bg-popover z-50"
+              className="w-[min(320px,calc(100vw-2rem))] min-w-[min(240px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-1.5 rounded-xl border border-border/80 shadow-xl bg-popover z-50"
             >
               {progressionLevels.map((lvl) => (
                 <SelectItem

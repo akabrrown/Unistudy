@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -557,13 +557,13 @@ export default function CalendarPage() {
 
           {view === 'calendar' ? (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-[180px]">
+              <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[180px]">
                 <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter events..."
-                  className="h-8 pl-8 text-xs bg-background"
+                  className="h-8 pl-8 text-xs bg-background w-full"
                 />
               </div>
 
@@ -726,13 +726,14 @@ export default function CalendarPage() {
             </div>
 
             <AnimatePresence mode="wait" initial={false}>
+              <div className="overflow-x-auto -mx-1 px-1">
               <motion.div
                 key={currentMonthKey}
                 initial={reducedMotion ? false : { opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
                 transition={{ duration: 0.16 }}
-                className="grid grid-cols-7 gap-px bg-border rounded-xl overflow-hidden border border-border"
+                className="grid grid-cols-7 gap-px bg-border rounded-xl overflow-hidden border border-border min-w-[640px]"
               >
               {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
                 <div
@@ -859,6 +860,7 @@ export default function CalendarPage() {
                 );
               })}
               </motion.div>
+              </div>
             </AnimatePresence>
           </section>
 
@@ -1252,3 +1254,4 @@ export default function CalendarPage() {
     </div>
   );
 }
+

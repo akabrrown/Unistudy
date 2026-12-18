@@ -155,11 +155,11 @@ export function FirstTimeDashboardTour() {
             <p className="text-xs text-muted-foreground"><span className="font-semibold text-foreground">Tip:</span> {step.tip}</p>
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <button type="button" onClick={() => closeTour(true)} className="text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <button type="button" onClick={() => closeTour(true)} className="text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer self-start sm:self-auto">
               Skip tour
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 justify-end">
               <Button type="button" variant="outline" onClick={goPrev} disabled={stepIndex === 0} className="h-9 px-3 cursor-pointer">
                 <ChevronLeft className="w-4 h-4 mr-1" /> Back
               </Button>

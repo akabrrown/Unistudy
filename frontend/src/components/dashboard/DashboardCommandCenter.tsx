@@ -955,7 +955,8 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
               </Link>
             </div>
 
-            <div className="grid grid-cols-7 gap-1.5" role="grid" aria-label="28-day study activity">
+            <div className="overflow-x-auto -mx-1 px-1">
+            <div className="grid grid-cols-7 gap-1.5 min-w-[280px]" role="grid" aria-label="28-day study activity">
               {heatmapCells.map((cell) => {
                 const levelClasses =
                   cell.level === 0
@@ -975,6 +976,7 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
                   />
                 );
               })}
+            </div>
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
