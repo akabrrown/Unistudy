@@ -1,4 +1,4 @@
-﻿import type { ElementType } from 'react';
+import type { ElementType } from 'react';
 import {
   LayoutDashboard, BrainCircuit, BookOpen, CalendarDays, Camera, FileText, LineChart,
   Accessibility, CreditCard, PlaySquare, User as UserIcon, Award, Calculator, Plus,

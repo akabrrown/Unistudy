@@ -1,4 +1,4 @@
-﻿import type { Metadata, Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Serif_Display, Source_Serif_4, Caveat, Inter, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
 import { SettingsProvider } from "@/contexts/SettingsContext";

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
@@ -40,21 +40,24 @@ export function MobileSidebar({
           <span className="sr-only">Open navigation menu</span>
         </SheetTrigger>
       )}
-      <SheetContent side="bottom" className="p-0 flex flex-col w-full max-h-[88dvh] rounded-t-2xl bg-[#FFFFFF] dark:bg-[#070720] border-t border-[#D89A06]/30 dark:border-white/10 shadow-2xl">
+      <SheetContent side="bottom" className="p-0 flex flex-col w-full max-h-[88dvh] rounded-t-3xl bg-[#FFFFFF] dark:bg-[#070720] border-t border-[#D89A06]/30 dark:border-white/10 shadow-2xl overflow-hidden">
         <SheetTitle className="sr-only">Student navigation launcher</SheetTitle>
-        <div className="p-4 border-b border-[#D89A06]/20 dark:border-white/10 flex items-center justify-between bg-[#F8F9FD] dark:bg-[#05051C]">
-          <div className="flex items-center gap-2">
+        <div className="flex justify-center pt-2 pb-1">
+          <span className="h-1 w-10 rounded-full bg-muted-foreground/25" aria-hidden="true" />
+        </div>
+        <div className="px-4 pb-3 border-b border-[#D89A06]/20 dark:border-white/10 flex items-center justify-between bg-[#F8F9FD] dark:bg-[#05051C]">
+          <div className="flex items-center gap-3 min-w-0">
             <UniStudyLogo height={28} />
-            <div className="flex flex-col">
-              <span className="text-[10px] font-semibold uppercase font-mono text-[#D89A06] tracking-wider leading-none">Student Portal</span>
-              <span className="text-[11px] text-muted-foreground font-medium">{profile?.institutions?.abbreviation || 'UPSA'} · {formatAcademicLevel(profile?.year_of_study, profile?.degree_programme)}</span>
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-semibold uppercase font-mono text-[#D89A06] tracking-wider leading-none">All pages</span>
+              <span className="text-xs text-muted-foreground font-medium truncate">{profile?.institutions?.abbreviation || 'UPSA'} · {formatAcademicLevel(profile?.year_of_study, profile?.degree_programme)}</span>
             </div>
           </div>
-          <SheetClose className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors cursor-pointer" aria-label="Close menu">
+          <SheetClose className="h-9 w-9 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/80 transition-colors cursor-pointer" aria-label="Close menu">
             <X className="w-4 h-4" />
           </SheetClose>
         </div>
-        <div className="h-full flex flex-col overflow-y-auto px-3 py-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">{children}</div>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-3 pb-[max(1rem,env(safe-area-inset-bottom))] [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">{children}</div>
       </SheetContent>
     </Sheet>
   );

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw, RotateCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FocusTimer, FocusTimerRef } from '@/components/study/FocusTimer'
 import { CalculatorPanel } from '@/components/study/CalculatorPanel'
@@ -255,6 +255,7 @@ export default function LectureViewer() {
   const [zoomLevel, setZoomLevel] = useState<number>(1.0);
   const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState<boolean>(false);
+  const [manualLandscape, setManualLandscape] = useState(false);
   const zoomLevelRef = useRef<number>(1.0);
   zoomLevelRef.current = zoomLevel;
   const panOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -704,6 +705,33 @@ export default function LectureViewer() {
       document.exitFullscreen();
     }
   }
+
+  const toggleLandscapePreview = async () => {
+    try {
+      const el = slideOuterContainerRef.current || document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen) {
+        await el.requestFullscreen().catch(() => {});
+      }
+      const orientation: any = (screen as any).orientation;
+      if (orientation?.lock) {
+        if (manualLandscape) {
+          try { await orientation.unlock?.(); } catch {}
+          setManualLandscape(false);
+          if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+          return;
+        }
+        await orientation.lock('landscape');
+        setManualLandscape(true);
+        toast.success('Landscape preview enabled. Rotate your phone for a wider view.');
+        return;
+      }
+    } catch {}
+    setManualLandscape((v) => {
+      const next = !v;
+      toast.message(next ? 'Landscape preview on — rotate your phone for a wider view' : 'Landscape preview off');
+      return next;
+    });
+  };
 
   // Drawing Handlers (scaled to logical 800x450 canvas coordinates)
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -1726,10 +1754,15 @@ export default function LectureViewer() {
           <div 
             ref={slideOuterContainerRef}
             style={{ overscrollBehavior: 'contain', touchAction: 'none' }}
-            className="flex-1 flex items-center justify-center p-4 sm:p-6 overflow-hidden bg-slate-900/5 dark:bg-black/40 cursor-default"
+            className={manualLandscape ? "fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 overflow-hidden bg-[#040416] cursor-default" : "flex-1 flex items-center justify-center p-2 sm:p-6 overflow-hidden bg-slate-900/5 dark:bg-black/40 cursor-default"}
             onWheel={handleSlideWheel}
           >
-            <div ref={slideContainerRef} className="w-full max-w-4xl aspect-video rounded-xl border border-border shadow-sm flex items-center justify-center relative overflow-hidden bg-card">
+            {manualLandscape && (
+              <button type="button" onClick={toggleLandscapePreview} className="absolute top-3 right-3 z-[80] inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/10 border border-white/20 text-white text-xs font-semibold cursor-pointer">
+                <X size={14} /> Exit preview
+              </button>
+            )}
+            <div ref={slideContainerRef} className={manualLandscape ? "w-[min(100dvh-2rem,1200px)] max-w-none aspect-video rounded-xl border border-border shadow-sm flex items-center justify-center relative overflow-hidden bg-card rotate-90 sm:rotate-0" : "w-full max-w-5xl aspect-[4/3] sm:aspect-video rounded-xl border border-border shadow-sm flex items-center justify-center relative overflow-hidden bg-card"}>
               {(() => {
                 const currentKey = slideKey(currentSlide, slideIndex);
                 const rawSlideImg = currentSlide?.image_url && !isPlaceholderSlideUrl(currentSlide.image_url)
@@ -1789,7 +1822,7 @@ export default function LectureViewer() {
 
                 // High-yield Presentation Slide Card fallback
                 return (
-                  <div className="relative z-10 w-full h-full p-6 md:p-8 overflow-y-auto flex flex-col justify-between bg-card text-card-foreground select-text">
+                  <div className="relative z-10 w-full h-full p-4 sm:p-6 md:p-8 pt-12 sm:pt-10 md:pt-10 pb-14 sm:pb-8 overflow-y-auto flex flex-col justify-between bg-card text-card-foreground select-text">
                     <div className="flex items-center justify-between border-b border-border/60 pb-2 mb-3">
                       <div className="flex items-center gap-2">
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
@@ -1892,11 +1925,9 @@ export default function LectureViewer() {
 
               {/* Scoped Slide Zoom Toolbar */}
               <div 
-                className={`absolute z-40 flex items-center gap-1 px-2 py-1 rounded-full bg-background/85 hover:bg-background/95 text-foreground border border-border/80 shadow-md backdrop-blur-md transition-all duration-200 select-none ${
-                  isFocusMode ? 'top-3 right-3' : 'top-3 right-3'
-                }`}
+                className="absolute z-40 top-2 right-2 sm:top-3 sm:right-3 flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-full bg-background/92 hover:bg-background/96 text-foreground border border-border/80 shadow-md backdrop-blur-md transition-all duration-200 select-none max-w-[calc(100%-0.75rem)]"
                 onClick={(e) => e.stopPropagation()}
-                title="Slide Zoom Controls (or Ctrl+Scroll / Double Click to zoom)"
+                title="Slide controls"
               >
                 <button
                   type="button"
@@ -1930,13 +1961,17 @@ export default function LectureViewer() {
                   <button
                     type="button"
                     onClick={handleResetZoom}
-                    className="p-1 ml-0.5 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                    title="Reset Zoom to 100%"
-                    aria-label="Reset Zoom"
+                    className="p-1 ml-0.5 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="Reset zoom"
+                    aria-label="Reset zoom"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
                 )}
+                <div className="w-px h-4 bg-border/70 mx-0.5 hidden sm:block" />
+                <button type="button" onClick={toggleLandscapePreview} className={`p-1 rounded-full transition-colors cursor-pointer ${manualLandscape ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-muted-foreground hover:text-foreground'}`} title="Landscape reading preview" aria-label="Landscape reading preview" aria-pressed={manualLandscape}>
+                  <RotateCw className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>
