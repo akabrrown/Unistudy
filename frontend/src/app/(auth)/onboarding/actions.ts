@@ -99,5 +99,5 @@ export async function completeOnboarding(formData: FormData) {
     console.warn('Welcome bonus credit disbursement notice:', bonusErr)
   }
 
-  redirect('/dashboard')
+  redirect('/dashboard?welcome=1')
 }

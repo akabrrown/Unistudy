@@ -1,5 +1,6 @@
 import { createClient, getServerUser } from '@/lib/supabase/server';
 import { AnxietyCheckIn } from '@/components/AnxietyCheckIn';
+import { FirstTimeDashboardTour } from '@/components/dashboard/FirstTimeDashboardTour';
 import { formatAcademicLevel } from '@/lib/utils';
 import { normalizePastPaperTitle } from '@/lib/past-papers/titleNormalizer';
 import { cleanLectureTitle, formatCourseCode } from '@/lib/courses/lectureTitle';
@@ -576,6 +577,7 @@ export default async function DashboardPage() {
   return (
     <>
       <AnxietyCheckIn />
+      <FirstTimeDashboardTour />
       <DashboardCommandCenter
         greeting={getGreeting(now.getUTCHours())}
         firstName={firstName}
