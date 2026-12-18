@@ -1925,9 +1925,9 @@ export default function LectureViewer() {
 
               {/* Scoped Slide Zoom Toolbar */}
               <div 
-                className="absolute z-40 top-2 right-2 sm:top-3 sm:right-3 flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-full bg-background/92 hover:bg-background/96 text-foreground border border-border/80 shadow-md backdrop-blur-md transition-all duration-200 select-none max-w-[calc(100%-0.75rem)]"
+                className="absolute z-40 top-2 right-2 sm:top-3 sm:right-3 flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-0.5 sm:py-1 rounded-full bg-transparent hover:bg-background/90 focus-within:bg-background/95 text-foreground/70 hover:text-foreground focus-within:text-foreground border border-transparent hover:border-border/70 focus-within:border-border/80 shadow-none hover:shadow-md focus-within:shadow-md backdrop-blur-0 hover:backdrop-blur-md focus-within:backdrop-blur-md opacity-35 hover:opacity-100 focus-within:opacity-100 transition-all duration-200 select-none max-w-[calc(100%-0.75rem)]"
                 onClick={(e) => e.stopPropagation()}
-                title="Slide controls"
+                title="Slide controls (hover to show)"
               >
                 <button
                   type="button"
