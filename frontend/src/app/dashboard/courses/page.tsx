@@ -1448,10 +1448,10 @@ export default function CoursesPage() {
                 >
                   <Button
                     size="sm"
-                    onClick={() => router.push(`/dashboard/courses/${course.id}`)}
+                    onClick={() => router.push(`/dashboard/lectures?courseId=${course.id}`)}
                     className="h-8 px-3 text-xs font-semibold bg-[#00004E] hover:bg-[#000038] text-white dark:bg-[#D89A06] dark:text-[#00004E] cursor-pointer"
                   >
-                    Open Course
+                    Open Slides
                   </Button>
 
                   <div className="flex items-center gap-1.5 text-xs">
