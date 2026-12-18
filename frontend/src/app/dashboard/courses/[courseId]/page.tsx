@@ -277,6 +277,7 @@ export default function CanvasCourseWorkspacePage() {
             {course ? (
               <CourseUploadPastPaperButton
                 courseId={course.id}
+                onUploaded={() => void loadCourseWorkspace()}
               />
             ) : null}
 
@@ -496,6 +497,7 @@ export default function CanvasCourseWorkspacePage() {
             {course ? (
               <CourseUploadPastPaperButton
                 courseId={course.id}
+                onUploaded={() => void loadCourseWorkspace()}
               />
             ) : null}
           </div>
@@ -514,6 +516,7 @@ export default function CanvasCourseWorkspacePage() {
               {course ? (
                 <CourseUploadPastPaperButton
                   courseId={course.id}
+                  onUploaded={() => void loadCourseWorkspace()}
                 />
               ) : null}
             </div>

@@ -241,7 +241,12 @@ export default function CoursePastPapersPage() {
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-          {courseId && <CourseUploadPastPaperButton courseId={courseId} />}
+          {courseId && (
+            <CourseUploadPastPaperButton
+              courseId={courseId}
+              onUploaded={() => void loadCoursePastPapers()}
+            />
+          )}
         </div>
       </div>
 

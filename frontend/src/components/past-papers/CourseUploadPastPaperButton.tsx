@@ -6,7 +6,13 @@ import { Upload } from 'lucide-react';
 import { UploadModal } from '@/components/past-papers/UploadModal';
 import { useRouter } from 'next/navigation';
 
-export function CourseUploadPastPaperButton({ courseId }: { courseId: string }) {
+export function CourseUploadPastPaperButton({
+  courseId,
+  onUploaded,
+}: {
+  courseId: string;
+  onUploaded?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -21,6 +27,7 @@ export function CourseUploadPastPaperButton({ courseId }: { courseId: string }) 
         onClose={() => setOpen(false)}
         onSuccess={() => {
           setOpen(false);
+          onUploaded?.();
           router.refresh();
         }}
         preselectedCourseId={courseId}
