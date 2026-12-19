@@ -108,15 +108,28 @@ export default function CanvasCourseWorkspacePage() {
 
       const [courseRes, lecturesRes, flashcardsRes] = await Promise.all([
         supabase.from('courses').select('*').eq('id', courseId).maybeSingle(),
-        supabase.from('lectures').select('id, title, week, slide_count, created_at, processing').eq('course_id', courseId).order('week', { ascending: true }),
+        supabase
+          .from('lectures')
+          .select('id, title, week, slide_count, created_at, processing')
+          .eq('course_id', courseId)
+          .order('week', { ascending: true }),
         supabase.from('flashcards').select('id, lecture_id, next_review'),
       ]);
+
+      if (courseRes.error) {
+        console.warn('[CourseWorkspace] course load error:', courseRes.error.message);
+      }
+      if (lecturesRes.error) {
+        console.warn('[CourseWorkspace] lectures load error:', lecturesRes.error.message);
+      }
 
       if (courseRes.data) {
         setCourse({
           ...courseRes.data,
           course_code: formatCourseCode(courseRes.data.course_code),
         } as CourseData);
+      } else {
+        setCourse(null);
       }
 
       const lecs = ((lecturesRes.data || []) as LectureItem[]).map((l) => ({
@@ -128,15 +141,25 @@ export default function CanvasCourseWorkspacePage() {
         setLatestActiveLecture(lecs[0].id, 1, lecs[0].slide_count || 1);
         void updateLastPosition(lecs[0].id, 1);
       }
-      const lectureIds = new Set(lecs.map((l) => l.id));
-      const relevantCards = ((flashcardsRes.data || []) as FlashcardItem[]).filter((f) =>
-        lectureIds.has(f.lecture_id)
-      );
-      setFlashcards(relevantCards);
 
-      // Load past papers
+      const lectureIds = lecs.map((l) => l.id);
+      if (lectureIds.length > 0) {
+        const { data: cardsData, error: cardsError } = await supabase
+          .from('flashcards')
+          .select('id, lecture_id, next_review')
+          .in('lecture_id', lectureIds);
+        if (cardsError) {
+          console.warn('[CourseWorkspace] flashcards load error:', cardsError.message);
+        }
+        setFlashcards((cardsData || []) as FlashcardItem[]);
+      } else {
+        // No lectures means no course flashcards to show.
+        setFlashcards([]);
+      }
+
+      // Load past papers (RLS-scoped). Include course-linked and code-matched papers.
       const normalizedCode = courseRes.data?.course_code
-        ? courseRes.data.course_code.toUpperCase().replace(/[^A-Z0-9]/g, '')
+        ? String(courseRes.data.course_code).toUpperCase().replace(/[^A-Z0-9]/g, '')
         : null;
 
       let papersQuery = supabase.from('past_papers').select('*');
@@ -145,7 +168,10 @@ export default function CanvasCourseWorkspacePage() {
       } else {
         papersQuery = papersQuery.eq('course_id', courseId);
       }
-      const { data: papersData } = await papersQuery.order('year', { ascending: false });
+      const { data: papersData, error: papersError } = await papersQuery.order('year', { ascending: false });
+      if (papersError) {
+        console.warn('[CourseWorkspace] past papers load error:', papersError.message);
+      }
       const seenPaperKeys = new Set<string>();
       const dedupedPapers = ((papersData || []) as PastPaperItem[]).filter((p) => {
         const cleanTitle = normalizePastPaperTitle(p.title);
@@ -157,6 +183,7 @@ export default function CanvasCourseWorkspacePage() {
       setPastPapers(dedupedPapers);
     } catch (err) {
       console.error('Failed to load course workspace:', err);
+      toast.error('Could not load this course workspace. Please refresh.');
     } finally {
       setLoading(false);
     }
@@ -426,19 +453,10 @@ export default function CanvasCourseWorkspacePage() {
                     className="group rounded-2xl border border-border/80 bg-card p-4 md:p-5 shadow-xs hover:border-[#D89A06] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div className="flex items-start gap-4 min-w-0">
-                      {lec.cover_image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={lec.cover_image_url}
-                          alt={lec.title}
-                          className="w-20 h-12 rounded-xl object-cover border border-border shrink-0"
-                        />
-                      ) : (
-                        <div className="w-12 h-12 rounded-xl bg-[#00004E] text-[#D89A06] dark:bg-white/10 dark:text-[#D89A06] border border-[#D89A06]/30 flex flex-col items-center justify-center shrink-0">
-                          <span className="text-[9px] font-mono font-bold uppercase">WK</span>
-                          <span className="text-sm font-mono font-black">{String(weekNum).padStart(2, '0')}</span>
-                        </div>
-                      )}
+                      <div className="w-12 h-12 rounded-xl bg-[#00004E] text-[#D89A06] dark:bg-white/10 dark:text-[#D89A06] border border-[#D89A06]/30 flex flex-col items-center justify-center shrink-0">
+                        <span className="text-[9px] font-mono font-bold uppercase">WK</span>
+                        <span className="text-sm font-mono font-black">{String(weekNum).padStart(2, '0')}</span>
+                      </div>
 
                       <div className="space-y-1 min-w-0">
                         <div className="flex items-center gap-2">

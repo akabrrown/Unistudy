@@ -1310,7 +1310,7 @@ export default function CoursesPage() {
                 key={course.id}
                 layout={!reducedMotion}
                 transition={SPRING_SNAPPY}
-                onClick={() => router.push(`/dashboard/courses/${course.id}`)}
+                onClick={() => router.push(`/dashboard/lectures?courseId=${course.id}`)}
                 className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-border/80 bg-card hover:border-foreground/30 p-5 shadow-xs transition-all cursor-pointer"
               >
                 <div className="absolute top-0 left-0 right-0 h-1.5" style={{ backgroundColor: accentColor }} />
@@ -1456,10 +1456,10 @@ export default function CoursesPage() {
 
                   <div className="flex items-center gap-1.5 text-xs">
                     <Link
-                      href={`/dashboard/lectures?courseId=${course.id}`}
+                      href={`/dashboard/courses/${course.id}`}
                       className="px-2 py-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors font-medium"
                     >
-                      Slides
+                      Workspace
                     </Link>
                     <Link
                       href={`/dashboard/courses/${course.id}/flashcards`}
