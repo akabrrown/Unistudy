@@ -90,18 +90,10 @@ export async function GET(req: NextRequest) {
         } else {
           query = query.or(`course_id.eq.${courseIdParam},user_id.eq.${user.id}`);
         }
-      } else if (userCourses.length > 0) {
-        const filters: string[] = [];
-        if (userCourseIds.length > 0) {
-          filters.push(`course_id.in.(${userCourseIds.join(',')})`);
-        }
-        if (userNormalizedCodes.length > 0) {
-          filters.push(`normalized_course_code.in.(${userNormalizedCodes.join(',')})`);
-        }
-        filters.push(`user_id.eq.${user.id}`);
-        query = query.or(filters.join(','));
       } else {
-        query = query.eq('user_id', user.id);
+        // Default browse: rely on RLS for visibility (own, central-bank, institution/shared,
+        // course-linked). Do not add an extra restrictive filter here or RLS-visible papers
+        // (e.g. institution/shared rows) can be hidden by the query.
       }
 
       const { data: rawPapers, error: dbError } = await query

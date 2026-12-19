@@ -402,11 +402,15 @@ export function getCachedPastPapers(): any[] | null {
 }
 
 export function saveCachedPastPapers(papers: any[]): void {
-  if (!Array.isArray(papers) || papers.length === 0) return;
+  if (!Array.isArray(papers)) return;
   inMemoryPastPapers = papers;
   if (typeof window === 'undefined') return;
   try {
-    sessionStorage.setItem('unistudy_cached_past_papers', JSON.stringify(papers.slice(0, 150)));
+    if (papers.length === 0) {
+      sessionStorage.removeItem('unistudy_cached_past_papers');
+    } else {
+      sessionStorage.setItem('unistudy_cached_past_papers', JSON.stringify(papers.slice(0, 150)));
+    }
   } catch {}
 }
 

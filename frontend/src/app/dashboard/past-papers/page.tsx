@@ -305,7 +305,11 @@ export default function PastPapersDashboard() {
       const isCentral = Array.isArray(p.courses) ? false : Boolean((p.courses as any)?.isCentral);
       if (isCentral || !p.course_id) return true;
 
-      return false;
+      // If course metadata couldn't be loaded, do not hide RLS-visible papers.
+      if (nextCourses.length === 0) return true;
+
+      // Default: show RLS-visible papers (RLS already scopes access safely).
+      return true;
     });
 
     // Enforce strict deduplication per course across title, academic year, and exam type

@@ -35,10 +35,20 @@ export interface DownloadedFlashcard {
 
 export interface OfflinePastPaper {
   id: string;
+  user_id?: string | null;
+  course_id?: string | null;
   title: string;
   course_code: string;
+  normalized_course_code?: string | null;
   year: number;
   exam_type: string;
+  status?: string | null;
+  created_at?: string | null;
+  file_url?: string | null;
+  download_url?: string | null;
+  question_count?: number;
+  courses?: any;
+  klok_id?: string | null;
   cachedAt: number;
 }
 

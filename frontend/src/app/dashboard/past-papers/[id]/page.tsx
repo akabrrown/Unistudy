@@ -181,55 +181,24 @@ export default function PastPaperDetails() {
         if (cData) setCourses(cData);
       } catch (_) {}
 
-      try {
-        const res = await fetch(`/api/v1/past-questions/${params.id}`, { cache: 'no-store' });
-        if (res.ok) {
-          const pData = await res.json();
-          if (pData && pData.id) {
-            setPaper({
-              ...pData,
-              download_url: pData.download_url || `/api/v1/past-questions/download?id=${encodeURIComponent(pData.id)}`,
-            });
-            const rawQData = pData.past_paper_questions || pData.questions || [];
-            const qData = filterAuthenticQuestions(rawQData);
-            if (Array.isArray(qData) && qData.length > 0) {
-              let sortedQs = [...qData].sort((a: any, b: any) => 
-                String(a.question_number || a.id).localeCompare(String(b.question_number || b.id), undefined, { numeric: true })
-              );
-              sortedQs = sortedQs.map((q: any) => {
-                const hasPrefix = q.extracted_topic && q.extracted_topic.includes('|');
-                const isMcq = hasPrefix 
-                  ? q.extracted_topic.startsWith('MCQ|')
-                  : /(?:^|\n)[ \t]*[A-Ea-e][.)][ \t]+\S/m.test(q.text_content || q.question || '');
-                return isMcq ? { ...q, marks_available: q.marks_available || 1, isMcq: true } : { ...q, isMcq: false };
-              });
-              foundQuestions = sortedQs;
-              setQuestions(sortedQs);
-              setLoading(false);
-              return;
-            }
-          }
-        }
-      } catch (proxyErr) {
-        console.warn('[PastPaperDetails] Next API fetch notice, falling back:', proxyErr);
-      }
-
       const isUuid = typeof params.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.id);
 
+      // DB-first: if this paper is already downloaded/ingested in Supabase, use DB data (no external API).
       if (isUuid) {
         const { data: pData } = await supabase
           .from('past_papers')
           .select('*, courses(course_code, title)')
           .eq('id', params.id)
           .maybeSingle();
-          
+
         if (pData) {
-          let directPdfUrl: string | null = null;
+          let directPdfUrl: string | null = pData.file_url || null;
           try {
             const { data: pageRows } = await supabase
               .from('past_paper_pages')
               .select('image_url')
               .eq('past_paper_id', pData.id)
+              .order('page_number', { ascending: true })
               .limit(1);
             if (pageRows && pageRows.length > 0 && pageRows[0].image_url) {
               directPdfUrl = pageRows[0].image_url;

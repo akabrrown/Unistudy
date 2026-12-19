@@ -28,32 +28,23 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    let query = supabase
+    const query = supabase
       .from('courses')
       .select('*, lectures(id, title, week, slide_count, created_at, processing), past_papers(id, title, year, exam_type, status)')
-      .eq('user_id', user.id);
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false });
 
-    if (!includeArchived) {
-      // Hide archived courses from regular views
-      query = query.or('is_archived.is.null,is_archived.eq.false').or('archived.is.null,archived.eq.false');
-    }
-
-    const initial = await query.order('created_at', { ascending: false });
+    const initial = await query;
     const error = initial.error;
     let data = initial.data;
 
     if (error) {
       console.warn('[Next API Courses] Join query failed, falling back to direct select:', error.message);
-      let fallbackQuery = supabase
+      const fallback = await supabase
         .from('courses')
         .select('*')
-        .eq('user_id', user.id);
-
-      if (!includeArchived) {
-        fallbackQuery = fallbackQuery.or('is_archived.is.null,is_archived.eq.false').or('archived.is.null,archived.eq.false');
-      }
-
-      const fallback = await fallbackQuery.order('created_at', { ascending: false });
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
 
       if (fallback.error) {
         return NextResponse.json({ error: fallback.error.message }, { status: 500 });
@@ -62,6 +53,9 @@ export async function GET(request: Request) {
     }
 
     if (Array.isArray(data)) {
+      if (!includeArchived) {
+        data = data.filter((c: any) => !c.is_archived && !c.archived);
+      }
       data.forEach((c: any) => {
         c.course_code = formatCourseCode(c.course_code);
         if (Array.isArray(c.lectures)) {
