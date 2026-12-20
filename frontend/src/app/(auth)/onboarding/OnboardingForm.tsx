@@ -296,14 +296,24 @@ export function OnboardingForm({ studentName = 'UPSA Scholar', userEmail = '' }:
           action={async (formData) => {
             setIsSubmitting(true);
             try {
-              try {
-                localStorage.removeItem(STORAGE_KEY);
-              } catch {
-                // Ignore storage error
+              const result = await completeOnboarding(formData);
+              // If server action returns an error (no redirect), keep draft and show message.
+              if (result && typeof result === 'object' && 'error' in result && result.error) {
+                toast.error(String(result.error));
+                setIsSubmitting(false);
+                return;
               }
-              await completeOnboarding(formData);
-            } catch (err) {
+              // On success the server action redirects. As a safety net, clear draft.
+              try { localStorage.removeItem(STORAGE_KEY); } catch {}
+            } catch (err: any) {
+              // Next.js redirect throws; rethrow so navigation completes.
+              const digest = err?.digest || err?.message || '';
+              if (typeof digest === 'string' && digest.toLowerCase().includes('next_redirect')) {
+                try { localStorage.removeItem(STORAGE_KEY); } catch {}
+                throw err;
+              }
               console.error('Onboarding error', err);
+              toast.error('Could not save onboarding. Your entries are still here ? please try again.');
               setIsSubmitting(false);
             }
           }}

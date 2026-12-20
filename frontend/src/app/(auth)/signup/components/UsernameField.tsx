@@ -5,6 +5,8 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Check, X, Loader2, AtSign } from 'lucide-react';
 
+const KEY = 'unistudy:draft:signup:username:v1';
+
 export function UsernameField() {
   const [username, setUsername] = useState('');
   const [isChecking, setIsChecking] = useState(false);
@@ -12,6 +14,16 @@ export function UsernameField() {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    try { const v = localStorage.getItem(KEY); if (v) setUsername(v); } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      if (username) localStorage.setItem(KEY, username);
+      else localStorage.removeItem(KEY);
+    } catch {}
+  }, [username]);
 
   useEffect(() => {
     if (timeoutRef.current) {

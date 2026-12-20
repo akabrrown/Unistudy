@@ -1,12 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { User } from 'lucide-react';
 
+const KEY = 'unistudy:draft:signup:fullName:v1';
+
 export function FullNameField() {
   const [fullName, setFullName] = useState('');
+
+  useEffect(() => {
+    try { const v = localStorage.getItem(KEY); if (v) setFullName(v); } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      if (fullName) localStorage.setItem(KEY, fullName);
+      else localStorage.removeItem(KEY);
+    } catch {}
+  }, [fullName]);
 
   return (
     <div className="space-y-1.5">

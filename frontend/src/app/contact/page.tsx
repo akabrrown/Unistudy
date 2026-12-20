@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { MarketingNavbar } from "@/components/layout/MarketingNavbar";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { CopyableId } from "@/components/ui/copyable-id";
 import { toast } from "sonner";
+import { useFormDraft, focusFirstInvalidFormField } from "@/hooks/useFormDraft";
 import {
   Mail,
   MapPin,
@@ -33,9 +34,20 @@ export default function ContactPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { clearDraft } = useFormDraft({
+    key: "unistudy:draft:contact:v1",
+    data: formData,
+    setData: setFormData,
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const form = formRef.current;
+    if (form && !form.reportValidity()) {
+      focusFirstInvalidFormField(form);
+      return;
+    }
     setIsSubmitting(true);
     setErrorText(null);
 
@@ -50,15 +62,19 @@ export default function ContactPage() {
         setSubmitted(true);
         toast.success("Message received by Student Helpdesk.");
         setFormData({ name: "", email: "", subject: "Past Paper Request", message: "" });
+        clearDraft();
       } else {
         const errJson = await response.json().catch(() => null);
         const msg = errJson?.error || "Could not send message. Please try again.";
         setErrorText(msg);
         toast.error(msg);
+        // Keep form values so the user can fix and resend.
+        focusFirstInvalidFormField(formRef.current);
       }
     } catch {
-      setErrorText("Network connection interrupted. Please check your internet and try again.");
+      setErrorText("Network connection interrupted. Your message is still here. Check your connection and try again.");
       toast.error("Network error while sending message.");
+      // Preserve draft/values on network failure.
     } finally {
       setIsSubmitting(false);
     }
@@ -167,14 +183,14 @@ export default function ContactPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSubmitted(false)}
+                    onClick={() => { setSubmitted(false); setErrorText(null); }}
                     className="inline-flex items-center justify-center h-9 px-4 rounded-lg border border-border bg-muted/50 hover:bg-muted text-xs font-semibold text-foreground transition-colors cursor-pointer"
                   >
                     Send Another Message
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form ref={formRef} onSubmit={handleSubmit} className="space-y-5" noValidate={false}>
                   <div className="space-y-2">
                     <label className="block text-xs font-semibold text-foreground">
                       Topic Category

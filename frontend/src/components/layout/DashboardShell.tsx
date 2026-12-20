@@ -13,6 +13,7 @@ import { SignOutSubmitButton } from '@/components/layout/SignOutSubmitButton';
 import { AnnouncementBanner } from '@/components/layout/AnnouncementBanner';
 import { MobileSidebar } from '@/components/layout/MobileSidebar';
 import { OfflineDownloadManager } from '@/components/layout/OfflineDownloadManager';
+import { ReviewPrompt } from '@/components/feedback/ReviewPrompt';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo';
 import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
@@ -620,6 +621,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
   return (
     <TooltipProvider delay={80}>
       <CommandPaletteModal isAdmin={profile?.role === 'admin'} />
+      <ReviewPrompt />
       {/* Silent background offline downloader — renders nothing, fires once per 24 h */}
       {profile?.id && <OfflineDownloadManager userId={profile.id} />}
 

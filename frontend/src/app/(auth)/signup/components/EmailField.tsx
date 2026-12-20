@@ -1,15 +1,26 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CheckCircle2, AlertCircle, Mail } from 'lucide-react';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const KEY = 'unistudy:draft:signup:email:v1';
 
 export function EmailField() {
   const [email, setEmail] = useState('');
   const [touched, setTouched] = useState(false);
+
+  useEffect(() => {
+    try { const v = localStorage.getItem(KEY); if (v) setEmail(v); } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      if (email) localStorage.setItem(KEY, email);
+      else localStorage.removeItem(KEY);
+    } catch {}
+  }, [email]);
 
   const isValid = EMAIL_REGEX.test(email);
   const showError = touched && email.length > 0 && !isValid;

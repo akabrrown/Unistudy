@@ -31,6 +31,20 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const EMAIL_DRAFT_KEY = 'unistudy:draft:forgot-password:email:v1';
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(EMAIL_DRAFT_KEY);
+      if (saved) setEmail(saved);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      if (email) localStorage.setItem(EMAIL_DRAFT_KEY, email);
+      else localStorage.removeItem(EMAIL_DRAFT_KEY);
+    } catch {}
+  }, [email]);
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -174,6 +188,7 @@ export default function ForgotPasswordPage() {
       return;
     }
 
+    try { localStorage.removeItem(EMAIL_DRAFT_KEY); } catch {}
     setStep(4);
     setLoading(false);
   };
