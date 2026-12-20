@@ -197,11 +197,19 @@ export default function DeepFocusStudioPage() {
         data: { user },
       } = await supabase.auth.getUser();
       if (user) {
+        const nowIso = new Date().toISOString();
+        const durationSecs = mins * 60;
         await supabase.from('study_sessions').insert({
           user_id: user.id,
-          duration_secs: mins * 60,
-          session_date: new Date().toISOString().split('T')[0],
-        });
+          // Write both field variants for schema compatibility.
+          duration_secs: durationSecs,
+          duration: durationSecs,
+          duration_minutes: mins,
+          session_date: nowIso.split('T')[0],
+          started_at: nowIso,
+          start_time: nowIso,
+          created_at: nowIso,
+        } as any);
       }
       toast.success(`Logged ${mins}m focus session to your study streak!`);
     } catch {

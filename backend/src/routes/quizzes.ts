@@ -219,13 +219,28 @@ router.post('/attempt', async (req: Request, res: Response) => {
   const userId = req.user!.id;
 
   try {
-    const { error: insertError } = await supabaseAsUser(req.user!.jwt).from('quiz_attempts').insert({
+    // Best-effort course_id lookup for analytics/course scoping.
+    let courseId: string | null = null;
+    try {
+      const { data: lec } = await supabaseAdmin
+        .from('lectures')
+        .select('id, course_id')
+        .eq('id', lectureId)
+        .maybeSingle();
+      courseId = (lec as any)?.course_id || null;
+    } catch {}
+
+    const payload: Record<string, any> = {
       user_id: userId,
       lecture_id: lectureId,
       score,
       total,
-      time_taken: timeTaken
-    });
+      time_taken: timeTaken,
+      completed_at: new Date().toISOString(),
+    };
+    if (courseId) payload.course_id = courseId;
+
+    const { error: insertError } = await supabaseAsUser(req.user!.jwt).from('quiz_attempts').insert(payload);
 
     if (insertError) {
       console.error('Failed to insert quiz attempt:', insertError);

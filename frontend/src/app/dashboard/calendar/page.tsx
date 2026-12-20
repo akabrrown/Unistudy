@@ -1,9 +1,10 @@
 ﻿'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
+import { useFormDraft, focusFirstInvalidFormField } from '@/hooks/useFormDraft';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -152,6 +153,18 @@ export default function CalendarPage() {
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventType, setNewEventType] = useState<EventType>('exam');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const addEventFormRef = useRef<HTMLFormElement>(null);
+  const editEventFormRef = useRef<HTMLFormElement>(null);
+  const { clearDraft: clearAddEventDraft } = useFormDraft({
+    key: 'unistudy:draft:calendar:add-event:v1',
+    data: { selectedDate, newEventTitle, newEventType },
+    setData: (next) => {
+      const v = typeof next === 'function' ? (next as any)({ selectedDate, newEventTitle, newEventType }) : next;
+      if (typeof v?.selectedDate === 'string') setSelectedDate(v.selectedDate);
+      if (typeof v?.newEventTitle === 'string') setNewEventTitle(v.newEventTitle);
+      if (v?.newEventType === 'exam' || v?.newEventType === 'assignment' || v?.newEventType === 'session') setNewEventType(v.newEventType);
+    },
+  });
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmDeleteTimetableOpen, setConfirmDeleteTimetableOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -335,8 +348,14 @@ export default function CalendarPage() {
 
   const handleAddEvent = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    const form = addEventFormRef.current;
+    if (form && !form.reportValidity()) {
+      focusFirstInvalidFormField(form);
+      return;
+    }
     if (!newEventTitle.trim() || !selectedDate) {
       toast.error('Please enter an event title and select a date.');
+      focusFirstInvalidFormField(form);
       return;
     }
 
@@ -360,6 +379,7 @@ export default function CalendarPage() {
         );
       }
       setNewEventTitle('');
+      clearAddEventDraft();
       setIsAdding(false);
       if (urlAction === 'add') {
         setDismissedAddAction(true);
@@ -367,7 +387,8 @@ export default function CalendarPage() {
       }
       toast.success('Event added to calendar');
     } catch {
-      toast.error('Could not add event');
+      toast.error('Could not add event. Your entry is still here.');
+      // Preserve draft/values for retry (including network disruption).
     } finally {
       setIsSubmitting(false);
     }
@@ -906,6 +927,7 @@ export default function CalendarPage() {
 
               {/* Quick Capture Form */}
               <form
+                ref={addEventFormRef}
                 onSubmit={(e) => void handleAddEvent(e)}
                 className={cn(
                   'rounded-xl border border-border bg-muted/25 p-3 space-y-2.5',
@@ -1170,7 +1192,7 @@ export default function CalendarPage() {
             </div>
           </DialogHeader>
 
-          <form onSubmit={(e) => void handleUpdateEvent(e)} className="space-y-4 pt-2">
+          <form ref={editEventFormRef} onSubmit={(e) => void handleUpdateEvent(e)} className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <label className="block text-xs font-mono uppercase tracking-wider text-muted-foreground font-semibold">
                 Event Title

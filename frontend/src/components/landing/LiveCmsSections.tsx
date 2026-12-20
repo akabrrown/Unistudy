@@ -12,8 +12,8 @@ interface BootstrapData {
     totalLectures: number;
     totalCourses: number;
     totalStudents: number;
-    facultiesCount: number;
-  };
+    facultiesCount?: number;
+  } | null;
   faqs: Array<{
     id: string;
     category: string;
@@ -51,39 +51,10 @@ export function LiveCmsSections() {
       });
   }, []);
 
-  const stats = data?.stats || {
-    totalPastPapers: 240,
-    totalLectures: 120,
-    totalCourses: 45,
-    totalStudents: 1850,
-  };
+  const stats = data?.stats || null;
 
-  const testimonials = data?.testimonials || [
-    {
-      id: 'default-1',
-      student_name: 'Kofi Mensah',
-      student_role: 'Level 400 Student',
-      program: 'BSc Information Technology Management',
-      content: 'Practicing past papers with part-by-part marking schemes helped me jump from a B to an A in Systems Analysis.',
-      rating: 5,
-    },
-    {
-      id: 'default-2',
-      student_name: 'Ama Serwaa',
-      student_role: 'Level 300 Student',
-      program: 'BSc Accounting and Finance',
-      content: 'Uploading our 70-slide Corporate Finance decks and getting exact slide citations saved me hours before midterms.',
-      rating: 5,
-    },
-    {
-      id: 'default-3',
-      student_name: 'Ebenezer Boateng',
-      student_role: 'Level 200 Course Rep',
-      program: 'Department of Banking and Finance',
-      content: 'The 120-minute timed past paper simulator feels just like the real examination hall.',
-      rating: 5,
-    },
-  ];
+  // Real reviews only (from product_reviews via bootstrap API). No mock fallback.
+  const testimonials = (data?.testimonials || []).filter((t) => (t?.content || '').trim().length > 0);
 
   const faqs = data?.faqs || [
     {
@@ -135,44 +106,47 @@ export function LiveCmsSections() {
         </div>
       )}
 
-      {/* Campus Metrics Strip */}
-      <section className="border-y border-border/60 bg-white/70 dark:bg-[#070720]/80 py-9 backdrop-blur-xs">
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
-              {stats.totalCourses}+
+      {/* Campus Metrics Strip (real data only; hidden when unavailable) */}
+      {stats ? (
+        <section className="border-y border-border/60 bg-white/70 dark:bg-[#070720]/80 py-9 backdrop-blur-xs">
+          <div className="max-w-7xl mx-auto px-6 sm:px-8 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+            <div className="space-y-1">
+              <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
+                {stats.totalCourses}
+              </div>
+              <div className="text-xs font-medium text-muted-foreground">Courses Available</div>
             </div>
-            <div className="text-xs font-medium text-muted-foreground">Syllabus Courses</div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
-              {stats.totalPastPapers}+
+            <div className="space-y-1">
+              <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
+                {stats.totalPastPapers}
+              </div>
+              <div className="text-xs font-medium text-muted-foreground">Past Papers</div>
             </div>
-            <div className="text-xs font-medium text-muted-foreground">Official Past Papers</div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
-              {stats.totalLectures * 30 || '3,600'}+
+            <div className="space-y-1">
+              <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
+                {stats.totalLectures}
+              </div>
+              <div className="text-xs font-medium text-muted-foreground">Lectures Indexed</div>
             </div>
-            <div className="text-xs font-medium text-muted-foreground">Indexed Slide Topics</div>
-          </div>
-          <div className="space-y-1">
-            <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
-              {stats.totalStudents}+
+            <div className="space-y-1">
+              <div className="text-2xl sm:text-3xl font-black text-[#00004E] dark:text-[#D89A06] font-mono tabular-nums">
+                {stats.totalStudents}
+              </div>
+              <div className="text-xs font-medium text-muted-foreground">Registered Students</div>
             </div>
-            <div className="text-xs font-medium text-muted-foreground">Enrolled Students</div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
-      {/* Student Voices */}
+      {/* Student Voices (real reviews only) */}
+      {testimonials.length > 0 ? (
       <section className="py-20 max-w-7xl mx-auto px-6 sm:px-8">
         <div className="max-w-2xl mb-10 space-y-2">
           <h2 className="text-2xl md:text-3xl font-normal text-[#00004E] dark:text-white tracking-tight">
-            Trusted Across Faculties
+            Student Reviews
           </h2>
           <p className="text-sm text-muted-foreground">
-            Feedback from students preparing for mid-semester and end-of-semester examinations.
+            Real feedback from UniStudy users.
           </p>
         </div>
 
@@ -204,6 +178,7 @@ export function LiveCmsSections() {
           ))}
         </div>
       </section>
+      ) : null}
 
       {/* Animated FAQ Accordion */}
       <section className="py-16 border-t border-border/60 max-w-4xl mx-auto px-6 sm:px-8">

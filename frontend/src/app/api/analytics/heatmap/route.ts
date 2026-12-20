@@ -26,17 +26,33 @@ export async function GET(req: NextRequest) {
   };
 
   try {
-    // 1. Fetch study sessions
-    const { data: sessions } = await supabase
-      .from('study_sessions')
-      .select('created_at, start_time, duration_minutes')
-      .eq('user_id', userId)
-      .gte('created_at', startOfYear);
+    // 1. Fetch study sessions (support both legacy and current schema shapes)
+    let sessions: any[] = [];
+    const sessionSelects = [
+      'created_at,start_time,started_at,session_date,duration_minutes,duration_secs,duration',
+      'created_at,start_time,duration_minutes',
+      'created_at,session_date,duration_secs',
+    ];
+    for (const sel of sessionSelects) {
+      const { data, error } = await supabase
+        .from('study_sessions')
+        .select(sel)
+        .eq('user_id', userId)
+        .gte('created_at', startOfYear)
+        .limit(1000);
+      if (!error) { sessions = (data as any[]) || []; break; }
+    }
 
     (sessions || []).forEach((s: any) => {
-      const timestamp = s.created_at || s.start_time;
-      const duration = s.duration_minutes || 25;
-      recordScore(timestamp, Math.max(15, Math.floor(duration)));
+      const timestamp = s.created_at || s.start_time || s.started_at || s.session_date;
+      const durationMinutes = Number(
+        s.duration_minutes ??
+        (s.duration_secs != null ? Number(s.duration_secs) / 60 : null) ??
+        (s.duration != null ? Number(s.duration) / 60 : 0)
+      );
+      // 10 base points per active day plus 1 point per minute of study
+      const points = 10 + Math.max(0, Math.round(durationMinutes || 25));
+      recordScore(timestamp, points);
     });
   } catch (_e) {
     // Graceful fallback

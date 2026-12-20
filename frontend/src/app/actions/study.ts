@@ -117,17 +117,24 @@ export async function recordStudySession(durationMinutes: number, courseId?: str
     }
 
     const durationSecs = Math.round(durationMinutes * 60);
-    const today = new Date().toISOString().split('T')[0];
+    const nowIso = new Date().toISOString();
+    const today = nowIso.split('T')[0];
 
-    const { error } = await (supabase.from('study_sessions') as any).insert({
+    const payload: Record<string, any> = {
       user_id: user.id,
-      course_id: courseId || null,
+      // Support both schema variants seen across migrations/code.
       duration_secs: durationSecs,
-      duration_minutes: durationMinutes,
+      duration: durationSecs,
+      duration_minutes: Math.max(1, Math.round(durationMinutes)),
       session_date: today,
+      started_at: nowIso,
+      start_time: nowIso,
+      created_at: nowIso,
       status: 'completed',
-      created_at: new Date().toISOString(),
-    });
+    };
+    if (courseId) payload.course_id = courseId;
+
+    const { error } = await (supabase.from('study_sessions') as any).insert(payload);
 
     if (error) {
       console.error('[recordStudySession] Supabase error:', error);
