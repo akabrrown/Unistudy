@@ -186,26 +186,37 @@ export async function fetchKlokPapers(query?: string): Promise<any[]> {
   return result.items;
 }
 
+import { compressPdfBuffer } from '@/lib/pdf/compressPdf';
+
 function uploadBufferToCloudinary(buf: Buffer, publicId: string): Promise<string | null> {
-  return new Promise<string | null>((resolve) => {
-    const stream = cloudinary.uploader.upload_stream(
-      {
-        folder: 'unistudy_past_papers',
-        resource_type: 'image',
-        public_id: publicId.replace(/[^a-zA-Z0-9_-]/g, '_'),
-        format: 'pdf',
-        overwrite: true,
-      },
-      (error, result) => {
-        if (error) {
-          console.warn('[uploadPaperPdfToCloudinary] Cloudinary upload error:', error.message);
-          resolve(null);
-        } else {
-          resolve(result?.secure_url || null);
+  return compressPdfBuffer(buf).then((compressed) => {
+    if (compressed.savedBytes > 0) {
+      console.log(
+        `[PastPaperStorage] compressed ${Math.round(compressed.originalSize / 1024)}KB -> ${Math.round(
+          compressed.compressedSize / 1024
+        )}KB (saved ${Math.round(compressed.savedBytes / 1024)}KB)`
+      );
+    }
+    return new Promise<string | null>((resolve) => {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          folder: 'unistudy_past_papers',
+          resource_type: 'image',
+          public_id: publicId.replace(/[^a-zA-Z0-9_-]/g, '_'),
+          format: 'pdf',
+          overwrite: true,
+        },
+        (error, result) => {
+          if (error) {
+            console.warn('[uploadPaperPdfToCloudinary] Cloudinary upload error:', error.message);
+            resolve(null);
+          } else {
+            resolve(result?.secure_url || null);
+          }
         }
-      }
-    );
-    stream.end(buf);
+      );
+      stream.end(compressed.buffer);
+    });
   });
 }
 

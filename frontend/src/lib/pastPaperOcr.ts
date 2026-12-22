@@ -1,6 +1,7 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import Groq from 'groq-sdk';
+import { compressPdfBuffer } from '@/lib/pdf/compressPdf';
 import {
   GEMINI_CANDIDATE_MODELS,
   GROQ_VISION_MODELS,
@@ -45,6 +46,20 @@ export async function uploadPaperBufferToCloudinary(
   }
 
   ensureCloudinaryConfigured();
+
+  // Compress PDFs before storing (metadata strip + object streams).
+  if (!mimeType.startsWith('image/')) {
+    const compressed = await compressPdfBuffer(buffer);
+    if (compressed.savedBytes > 0) {
+      console.log(
+        `[PastPaperOCR] compressed ${Math.round(compressed.originalSize / 1024)}KB -> ${Math.round(
+          compressed.compressedSize / 1024
+        )}KB`
+      );
+    }
+    buffer = compressed.buffer;
+  }
+
   const sanitizedId = publicId.replace(/[^a-zA-Z0-9_-]/g, '_');
   const isImageFile = mimeType.startsWith('image/');
   const preferImageResource = isImageFile || buffer.byteLength <= CLOUDINARY_IMAGE_PDF_MAX_BYTES;
