@@ -2,7 +2,7 @@ import type { ElementType } from 'react';
 import {
   LayoutDashboard, BrainCircuit, BookOpen, CalendarDays, Camera, FileText, LineChart,
   Accessibility, CreditCard, PlaySquare, User as UserIcon, Award, Calculator, Plus,
-  Archive, Upload, Clock, Pin, Compass, Target, Timer, Search, Shield, Users, Settings,
+  Archive, Upload, Clock, Pin, Compass, Target, Timer, Search, Shield, Users, Settings, Gift,
   Activity, ShieldAlert, Cpu, Mail, UserPlus, Building, Globe, LifeBuoy,
 } from 'lucide-react';
 
@@ -56,6 +56,7 @@ export const STUDENT_NAV_SECTIONS: NavSection[] = [
     { id:'profile', label:'Academic Profile', href:'/dashboard/settings/profile', icon:UserIcon, mobile:true, keywords:['profile','account'] },
     { id:'accessibility', label:'Accessibility', href:'/dashboard/settings/accessibility', icon:Accessibility, mobile:true, keywords:['accessibility'] },
     { id:'billing', label:'Passes & Billing', href:'/dashboard/settings/billing', icon:CreditCard, mobile:true, keywords:['billing','credits','passes'] },
+    { id:'redeem-token', label:'Redeem Token', href:'/dashboard/settings/redeem-token', icon:Gift, keywords:['token','credit'] },
     { id:'help', label:'Help & Tutorials', href:'/dashboard/help', icon:LifeBuoy, mobile:true, keywords:['help','tutorial','guide','faq','onboarding','support'] },
   ]},
 ];
@@ -83,6 +84,9 @@ export const ADMIN_NAV_GROUPS = [
     { id:'admin-audit', label:'Audit Logs', href:'/admin/audit', icon:Activity },
     { id:'admin-settings', label:'Platform Settings', href:'/admin/settings', icon:Settings },
   ]},
+{ title: 'Tokens', items: [
+  { id:'admin-tokens', label:'Token Management', href:'/admin/tokens', icon:Shield },
+] },
 ] as const;
 
 export function flattenStudentNav(sections: NavSection[] = STUDENT_NAV_SECTIONS): NavItem[] {
