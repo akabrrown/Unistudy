@@ -172,12 +172,14 @@ BEGIN
          updated_at   = now()
    WHERE id = v_token.id;
 
-  INSERT INTO public.credit_wallets (user_id, balance, total_earned, updated_at)
-  VALUES (v_uid, v_token.credits, v_token.credits, now())
+  -- Credit the wallet atomically. Only core columns are used so this works
+  -- on every environment (some deployments lack optional columns like
+  -- total_earned).
+  INSERT INTO public.credit_wallets (user_id, balance, updated_at)
+  VALUES (v_uid, v_token.credits, now())
   ON CONFLICT (user_id) DO UPDATE
-    SET balance      = public.credit_wallets.balance + EXCLUDED.balance,
-        total_earned = COALESCE(public.credit_wallets.total_earned, 0) + EXCLUDED.balance,
-        updated_at   = now()
+    SET balance    = public.credit_wallets.balance + EXCLUDED.balance,
+        updated_at = now()
   RETURNING balance INTO v_new_balance;
 
   INSERT INTO public.token_redemption_attempts (token_id, user_id, success, credits, token_preview)
