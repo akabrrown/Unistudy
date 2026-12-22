@@ -173,124 +173,68 @@ export default function PastPaperDetails() {
     const fetchDetails = async () => {
       setLoading(true);
       let foundQuestions: any[] = [];
-      
+
       try {
-        const { data: cData } = await supabase
-          .from('courses')
-          .select('id, course_code, title, colour');
-        if (cData) setCourses(cData);
+        // Session lives in httpOnly cookies: the browser Supabase client
+        // cannot read it, so all reads go through server APIs instead.
+        const coursesRes = await fetch('/api/courses', { cache: 'no-store' });
+        const cData = coursesRes.ok ? await coursesRes.json().catch(() => []) : [];
+        if (Array.isArray(cData)) setCourses(cData);
       } catch (_) {}
 
-      const isUuid = typeof params.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.id);
+      const idStr = typeof params.id === 'string' ? params.id : '';
+      const isUuidPaper = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idStr);
 
-      // DB-first: if this paper is already downloaded/ingested in Supabase, use DB data (no external API).
-      if (isUuid) {
-        const { data: pData } = await supabase
-          .from('past_papers')
-          .select('*, courses(course_code, title)')
-          .eq('id', params.id)
-          .maybeSingle();
+      try {
+        // The [id] route is bank-only and resolves both UUIDs and legacy
+        // external ids via klok_id. It never calls KLOK.
+        const res = await fetch(`/api/v1/past-questions/${encodeURIComponent(idStr)}`, {
+          cache: 'no-store',
+        });
+        const pData = res.ok ? await res.json().catch(() => null) : null;
 
-        if (pData) {
-          let directPdfUrl: string | null = pData.file_url || null;
-          try {
-            const { data: pageRows } = await supabase
-              .from('past_paper_pages')
-              .select('image_url')
-              .eq('past_paper_id', pData.id)
-              .order('page_number', { ascending: true })
-              .limit(1);
-            if (pageRows && pageRows.length > 0 && pageRows[0].image_url) {
-              directPdfUrl = pageRows[0].image_url;
-            }
-          } catch (_) {}
-
+        if (pData && (pData.id || pData.title)) {
           setPaper({
             ...pData,
-            download_url: pData.file_url || directPdfUrl || `/api/v1/past-questions/download?id=${encodeURIComponent(pData.id)}`,
+            download_url:
+              pData.download_url ||
+              `/api/v1/past-questions/download?id=${encodeURIComponent(pData.id)}`,
           });
-          
-          const { data: rawQData } = await supabase
-            .from('past_paper_questions')
-            .select('*')
-            .eq('past_paper_id', pData.id)
-            .order('question_number', { ascending: true });
 
-          const qData = filterAuthenticQuestions(rawQData);
+          const qData = filterAuthenticQuestions(pData.past_paper_questions);
           if (qData.length > 0) {
-            let sortedQs = [...qData].sort((a, b) => 
+            let sortedQs = [...qData].sort((a: any, b: any) =>
               String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
             );
-            
-            sortedQs = sortedQs.map(q => {
-              const hasPrefix = q.extracted_topic && q.extracted_topic.includes('|');
-              const isMcq = hasPrefix 
-                ? q.extracted_topic.startsWith('MCQ|')
-                : /(?:^|\n)[ \t]*[A-Ea-e][.)][ \t]+\S/m.test(q.text_content);
-                
-              return isMcq ? { ...q, marks_available: q.marks_available || 1, isMcq: true } : { ...q, isMcq: false };
-            });
-            
-            foundQuestions = sortedQs;
-            setQuestions(sortedQs);
-          }
-        }
-      } else {
-        // Legacy external id: resolve the banked row by klok_id only. The bank
-        // is the single source of truth; unbanked papers arrive via daily sync.
-        const { data: bankRows } = await supabase
-          .from('past_papers')
-          .select('*, courses(course_code, title)')
-          .eq('klok_id', params.id)
-          .limit(1);
-        const bankPaper = Array.isArray(bankRows) ? bankRows[0] : null;
 
-        if (bankPaper) {
-          setPaper({
-            ...bankPaper,
-            download_url: `/api/v1/past-questions/download?id=${encodeURIComponent(bankPaper.id)}`,
-          });
-          const { data: rawQData } = await supabase
-            .from('past_paper_questions')
-            .select('*')
-            .eq('past_paper_id', bankPaper.id)
-            .order('question_number', { ascending: true });
-          const qData = filterAuthenticQuestions(rawQData);
-          if (qData.length > 0) {
-            let sortedQs = [...qData].sort((a, b) =>
-              String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
-            );
-            sortedQs = sortedQs.map((q) => {
+            sortedQs = sortedQs.map((q: any) => {
               const hasPrefix = q.extracted_topic && q.extracted_topic.includes('|');
               const isMcq = hasPrefix
                 ? q.extracted_topic.startsWith('MCQ|')
                 : /(?:^|\n)[ \t]*[A-Ea-e][.)][ \t]+\S/m.test(q.text_content);
-              return isMcq
-                ? { ...q, marks_available: q.marks_available || 1, isMcq: true }
-                : { ...q, isMcq: false };
+
+              return isMcq ? { ...q, marks_available: q.marks_available || 1, isMcq: true } : { ...q, isMcq: false };
             });
+
             foundQuestions = sortedQs;
             setQuestions(sortedQs);
           }
         }
-        // No banked row: leave `paper` null so the Not Found state renders.
+      } catch (err: any) {
+        console.warn('[PastPaperDetails] paper load notice:', err?.message);
       }
-      
+
       setLoading(false);
 
-      // Auto-extract only for UUID papers (Cloudinary-backed) with 0 questions.
-      // KLOK papers (non-UUID base64 IDs) have no DB record — skip auto-extract
-      // to avoid triggering OCR on every open. Those go straight to PDF viewer.
-      const idStr = typeof params.id === 'string' ? params.id : '';
-      const isUuidPaper = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idStr);
+      // Auto-extract only for UUID papers with 0 questions. Legacy external ids
+      // have no local DB record to extract from - go straight to the PDF viewer.
       if (foundQuestions.length === 0 && isUuidPaper) {
         void extractQuestions(true);
       } else if (foundQuestions.length === 0 && !isUuidPaper) {
-        // KLOK paper with no questions — go directly to PDF viewer
         setActiveTab('pdf');
       }
     };
-    
+
     if (params.id) {
       void fetchDetails();
     }
