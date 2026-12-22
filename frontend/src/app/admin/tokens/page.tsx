@@ -1,58 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from '@/components/ui/card';
-import {
-  Input,
-} from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { useState } from 'react';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { createClient } from '@/lib/supabase/server';
-
-function useAdmin() {
-  const [admin, setAdmin] = useState<boolean | null>(null);
-  useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-      if (userError || !user) return setAdmin(false);
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
-      setAdmin(profile?.role === 'admin');
-    }
-    init();
-  }, []);
-  return admin;
-}
 
 export default function AdminTokensPage() {
-  const admin = useAdmin();
-  if (admin === null) return <p>Loading admin status…</p>;
-  if (!admin) return <p>Unauthorized</p>;
-
   const [credits, setCredits] = useState(10);
   const [maxUses, setMaxUses] = useState(1);
   const [expiryDays, setExpiryDays] = useState<number | null>(null);
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState<string | null>(null);
 
   // Simple token generator – 8 uppercase alphanum chars, prefixed UPD‑
   function makeToken(): string {
@@ -63,23 +21,22 @@ export default function AdminTokensPage() {
   }
 
   const generate = async () => {
-    const supabase = createClient();
-    const newToken = makeToken();
-    const { error } = await supabase
-      .from('admin_tokens')
-      .insert({
-        token: newToken,
+    const resp = await fetch('/api/admin/tokens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
         credits,
-        max_uses: maxUses,
-        expires_at:
-          expiryDays !== null ? new Date(Date.now() + expiryDays * 86400000) : null,
-      });
-    if (error) {
-      toast.error(error.message);
+        maxUses,
+        expiryDays: expiryDays ?? undefined,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      toast.error(data.error || 'Failed to generate token');
       return;
     }
-    setToken(newToken);
-    toast.success(`Token "${newToken}" generated – +${credits} credits`);
+    setToken(data.token);
+    toast.success(`Token "${data.token}" generated – +${credits} credits`);
   };
 
   return (
