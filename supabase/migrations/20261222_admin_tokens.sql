@@ -44,7 +44,6 @@ CREATE OR REPLACE FUNCTION public.redeem_token_credit(
   p_user_id    UUID
 ) RETURNS JSONB
 LANGUAGE plpgsql
-SECURITY DEFINER
 AS $$
 DECLARE
   v_token public.admin_tokens%ROWTYPE;
@@ -114,7 +113,9 @@ CREATE OR REPLACE FUNCTION public.admin_generate_token(
   p_credits INTEGER,
   p_max_uses INTEGER,
   p_expiry_days INTEGER DEFAULT NULL
-) RETURNS TABLE (token TEXT) LANGUAGE plpgsql SECURITY DEFINER AS $$
+) RETURNS TABLE (token TEXT)
+LANGUAGE plpgsql
+AS $$
 DECLARE
   v_token TEXT;
 BEGIN
@@ -131,4 +132,4 @@ BEGIN
   );
   RETURN QUERY SELECT v_token;
 END;
-$$ LANGUAGE plpgsql;
+$$;
