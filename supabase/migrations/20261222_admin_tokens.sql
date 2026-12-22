@@ -4,23 +4,6 @@
 -- ------------------------------------------------------------------
 
 -- 1️⃣  Table + RLS
-CREATE TABLE IF NOT EXISTS public.admin_tokens (
-  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  token            TEXT NOT NULL UNIQUE,               -- the string student enters
-  credits          INTEGER NOT NULL DEFAULT 0,        -- how many AI‑credits the token grants
-  max_uses         INTEGER NOT NULL DEFAULT 1,        -- 1 = single‑use, >1 = multi‑use
-  current_uses     INTEGER NOT NULL DEFAULT 0,        -- incremented on each successful redeem
-  expires_at       TIMESTAMPTZ,                       -- optional expiry (NULL = never)
-  created_by       UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- admin who created it
-  created_at       TIMESTAMPTZ DEFAULT NOW(),
-  updated_at       TIMESTAMPTZ DEFAULT NOW()
-);
-
--- RLS – only service‑role may read/write; students never see the row.
-ALTER TABLE public.admin_tokens ENABLE ROW LEVEL SECURITY;
-
--- Service‑role only policies (no client policies)
--- Drop existing policies first (idempotent), then create fresh ones.
 DO $$
 BEGIN
   PERFORM 1
@@ -32,16 +15,14 @@ BEGIN
   END IF;
 END $$;
 
-CREATE TABLE admin_tokens_tmp (LIKE admin_tokens INCLUDING ALL) NOTIFY DROP; -- suppress
--- Fall back to plain CREATE if the table already exists from a previous run:
 CREATE TABLE IF NOT EXISTS public.admin_tokens (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  token            TEXT NOT NULL UNIQUE,
-  credits          INTEGER NOT NULL DEFAULT 0,
-  max_uses         INTEGER NOT NULL DEFAULT 1,
-  current_uses     INTEGER NOT NULL DEFAULT 0,
-  expires_at       TIMESTAMPTZ,
-  created_by       UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  token            TEXT NOT NULL UNIQUE,               -- the string student enters
+  credits          INTEGER NOT NULL DEFAULT 0,        -- how many AI‑credits the token grants
+  max_uses         INTEGER NOT NULL DEFAULT 1,        -- 1 = single‑use, >1 = multi‑use
+  current_uses     INTEGER NOT NULL DEFAULT 0,        -- incremented on each successful redeem
+  expires_at       TIMESTAMPTZ,                       -- optional expiry (NULL = never)
+  created_by       UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, -- admin who created it
   created_at       TIMESTAMPTZ DEFAULT NOW(),
   updated_at       TIMESTAMPTZ DEFAULT NOW()
 );
