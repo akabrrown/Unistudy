@@ -69,30 +69,91 @@ alter table public.study_sessions add column if not exists start_time timestampt
 alter table public.study_sessions add column if not exists end_time timestamptz;
 alter table public.study_sessions add column if not exists status varchar(20);
 
--- Backfill newly added columns when possible
-update public.study_sessions
-set duration_secs = coalesce(duration_secs, duration, case when duration_minutes is not null then duration_minutes * 60 else null end)
-where duration_secs is null;
+-- Backfill newly added columns when possible (guarded for schema variants)
+do $$
+declare
+  has_created_at boolean;
+  has_start_time boolean;
+  has_started_at boolean;
+  has_session_date boolean;
+  has_duration_secs boolean;
+  has_duration boolean;
+  has_duration_minutes boolean;
+  ts_expr text;
+begin
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='created_at'
+  ) into has_created_at;
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='start_time'
+  ) into has_start_time;
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='started_at'
+  ) into has_started_at;
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='session_date'
+  ) into has_session_date;
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='duration_secs'
+  ) into has_duration_secs;
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='duration'
+  ) into has_duration;
+  select exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='study_sessions' and column_name='duration_minutes'
+  ) into has_duration_minutes;
 
-update public.study_sessions
-set duration = coalesce(duration, duration_secs, case when duration_minutes is not null then duration_minutes * 60 else null end)
-where duration is null;
+  ts_expr := 'coalesce(' ||
+    case when has_start_time then 'start_time,' else '' end ||
+    case when has_started_at then 'started_at,' else '' end ||
+    case when has_created_at then 'created_at,' else '' end ||
+    'now())';
 
-update public.study_sessions
-set duration_minutes = coalesce(duration_minutes, case when coalesce(duration_secs, duration) is not null then greatest(1, round(coalesce(duration_secs, duration)::numeric / 60))::int else null end)
-where duration_minutes is null;
+  if has_duration_secs and (has_duration or has_duration_minutes) then
+    execute format(
+      'update public.study_sessions set duration_secs = coalesce(duration_secs%s%s) where duration_secs is null',
+      case when has_duration then ', duration' else '' end,
+      case when has_duration_minutes then ', case when duration_minutes is not null then duration_minutes * 60 else null end' else '' end
+    );
+  end if;
 
-update public.study_sessions
-set session_date = coalesce(session_date, (coalesce(start_time, started_at, created_at))::date)
-where session_date is null;
+  if has_duration and (has_duration_secs or has_duration_minutes) then
+    execute format(
+      'update public.study_sessions set duration = coalesce(duration%s%s) where duration is null',
+      case when has_duration_secs then ', duration_secs' else '' end,
+      case when has_duration_minutes then ', case when duration_minutes is not null then duration_minutes * 60 else null end' else '' end
+    );
+  end if;
 
-update public.study_sessions
-set started_at = coalesce(started_at, start_time, created_at)
-where started_at is null;
+  if has_duration_minutes and (has_duration_secs or has_duration) then
+    execute format(
+      'update public.study_sessions set duration_minutes = coalesce(duration_minutes, case when coalesce(%s%s) is not null then greatest(1, round(coalesce(%s%s)::numeric / 60))::int else null end) where duration_minutes is null',
+      case when has_duration_secs then 'duration_secs' else 'null' end,
+      case when has_duration then ', duration' else '' end,
+      case when has_duration_secs then 'duration_secs' else 'null' end,
+      case when has_duration then ', duration' else '' end
+    );
+  end if;
 
-update public.study_sessions
-set start_time = coalesce(start_time, started_at, created_at)
-where start_time is null;
+  if has_session_date then
+    execute format('update public.study_sessions set session_date = coalesce(session_date, (%s)::date) where session_date is null', ts_expr);
+  end if;
+
+  if has_started_at then
+    execute format('update public.study_sessions set started_at = coalesce(started_at, %s) where started_at is null', ts_expr);
+  end if;
+
+  if has_start_time then
+    execute format('update public.study_sessions set start_time = coalesce(start_time, %s) where start_time is null', ts_expr);
+  end if;
+end $$;
 
 create index if not exists idx_study_sessions_user_session_date on public.study_sessions(user_id, session_date desc);
 create index if not exists idx_study_sessions_user_started_at on public.study_sessions(user_id, started_at desc);

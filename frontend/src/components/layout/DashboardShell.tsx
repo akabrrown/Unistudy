@@ -14,6 +14,7 @@ import { AnnouncementBanner } from '@/components/layout/AnnouncementBanner';
 import { MobileSidebar } from '@/components/layout/MobileSidebar';
 import { OfflineDownloadManager } from '@/components/layout/OfflineDownloadManager';
 import { ReviewPrompt } from '@/components/feedback/ReviewPrompt';
+import { OnboardingProvider } from '@/components/onboarding/OnboardingProvider';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo';
 import { SPRING_SNAPPY, useAppReducedMotion } from '@/lib/motion';
@@ -262,6 +263,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
                 render={
                   <Link
                     href={ADMIN_PORTAL_ITEM.href}
+                    data-tour="nav-admin-portal"
                     className="flex items-center justify-center w-9 h-9 border border-[#D89A06]/50 bg-[#FEF8E7] dark:bg-white/5 text-[#00004E] dark:text-[#D89A06] hover:border-[#D89A06] rounded-xl transition-colors"
                     aria-label={ADMIN_PORTAL_ITEM.label}
                   >
@@ -276,6 +278,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
           ) : (
             <Link
               href={ADMIN_PORTAL_ITEM.href}
+              data-tour="nav-admin-portal"
               className="flex items-center justify-between px-3 py-2 border border-[#D89A06]/40 bg-[#FEF8E7]/60 dark:bg-white/[0.04] hover:border-[#D89A06] text-[#00004E] dark:text-white rounded-xl transition-colors text-xs font-semibold group"
             >
               <div className="flex items-center gap-2">
@@ -315,6 +318,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
                         render={
                           <Link
                             href={item.href}
+                            data-tour={`nav-${item.id}`}
                             className={cn(
                               'relative flex items-center justify-center w-9 h-9 rounded-xl transition-colors',
                               active
@@ -355,6 +359,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
 
                     <Link
                       href={item.href}
+                      data-tour={`nav-${item.id}`}
                       onClick={() => {
                         setClickedSub(null);
                         if (hasSubItems) {
@@ -618,7 +623,10 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
     </div>
   );
 
+  const role = profile?.role === 'admin' ? 'admin' : 'student';
+  const userName = profile?.full_name || profile?.username || null;
   return (
+    <OnboardingProvider role={role} userName={userName}>
     <TooltipProvider delay={80}>
       <CommandPaletteModal isAdmin={profile?.role === 'admin'} />
       <ReviewPrompt />
@@ -766,6 +774,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
                     <button
                       type="button"
                       onClick={triggerCommandPalette}
+                      data-tour="global-search"
                       className="w-9 h-9 rounded-xl bg-muted/40 border border-border/70 flex items-center justify-center text-muted-foreground hover:text-foreground hover:border-[#D89A06]/50 transition-colors cursor-pointer"
                       aria-label="Quick Jump & Search (Ctrl+K)"
                     >
@@ -778,7 +787,9 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
                 </TooltipContent>
               </Tooltip>
             ) : (
-              <SmartSearchBar />
+              <div data-tour="global-search">
+                <SmartSearchBar />
+              </div>
             )}
           </div>
 
@@ -789,6 +800,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
         {/* Main Content Area */}
         <main
           id="main-content"
+          data-tour="dashboard-main"
           onClick={() => {
             if (isSlidePreviewPage && isHoverExpanded) {
               setIsHoverExpanded(false);
@@ -846,6 +858,7 @@ export function DashboardShell({ profile, latestAnnouncement, initialWalletBalan
         </nav>
       </div>
     </TooltipProvider>
+    </OnboardingProvider>
   );
 }
 

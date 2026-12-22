@@ -3,11 +3,11 @@ import { createClient } from '@/lib/supabase/server';
 import {
   isKlokIngestEnabled,
   syncAllBankPapers,
-  syncCoursePapersFromKlok,
+  syncCoursePapersFromKlokWithLock,
 } from '@/lib/past-papers/ingestion';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60; // Allow up to 60 seconds on serverless edge/node
+export const maxDuration = 60; // Keep within serverless budget; sync is capped/single-flight.
 
 export async function GET(req: NextRequest) {
   return handleSync(req);
@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
 }
 
 async function handleSync(req: NextRequest) {
+  const started = Date.now();
   try {
     // 1. Authorize: either via Vercel Cron Secret or Admin User Session
     const authHeader = req.headers.get('authorization');
@@ -26,6 +27,7 @@ async function handleSync(req: NextRequest) {
       Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`;
 
     let isAdminAuthorized = false;
+    let actor = 'cron';
     if (!isCronAuthorized) {
       try {
         const supabase = await createClient();
@@ -40,9 +42,10 @@ async function handleSync(req: NextRequest) {
             .single();
           if (profile?.role === 'admin') {
             isAdminAuthorized = true;
+            actor = `admin:${user.id}`;
           }
         }
-      } catch (authErr) {
+      } catch {
         // Not admin session
       }
     }
@@ -55,7 +58,8 @@ async function handleSync(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const specificCourseCode = searchParams.get('courseCode');
+    const specificCourseCode = (searchParams.get('courseCode') || '').trim();
+    const force = searchParams.get('force') === 'true';
 
     if (!isKlokIngestEnabled()) {
       return NextResponse.json(
@@ -69,33 +73,63 @@ async function handleSync(req: NextRequest) {
       );
     }
 
-    // 2. Perform Bank Sync
+    // 2. Perform Bank Sync (single-flight lock prevents overlapping runs).
     if (specificCourseCode) {
-      const result = await syncCoursePapersFromKlok(specificCourseCode);
+      const out = await syncCoursePapersFromKlokWithLock(specificCourseCode, {
+        force,
+        owner: actor,
+      });
+
+      if (out.locked) {
+        return NextResponse.json({
+          success: false,
+          mode: 'single-course',
+          courseCode: specificCourseCode.toUpperCase(),
+          error: 'sync_in_progress',
+          lockOwner: out.lockOwner || null,
+          lockUntil: out.lockUntil || null,
+          timestamp: new Date().toISOString(),
+          durationMs: out.durationMs,
+        }, { status: 409 });
+      }
+
+      const result = out.result!;
       return NextResponse.json({
         success: true,
         mode: 'single-course',
-        courseCode: specificCourseCode.toUpperCase().trim(),
-        totalFound: result.totalFound,
-        newlyIngested: result.newlyIngested,
+        courseCode: specificCourseCode.toUpperCase(),
+        ...result,
         timestamp: new Date().toISOString(),
+        durationMs: out.durationMs,
       });
     }
 
-    const summary = await syncAllBankPapers();
+    const maxCodes = Math.max(1, Math.min(Number(searchParams.get('maxCodes') || '3') || 3, 10));
+    const includeCoreCodes = searchParams.get('includeCoreCodes') === 'true';
+    const summary = await syncAllBankPapers({ maxCodes, includeCoreCodes, force, owner: actor });
+
+    if (summary.locked) {
+      return NextResponse.json({
+        success: false,
+        mode: 'all-courses',
+        error: 'sync_in_progress',
+        lockOwner: summary.lockOwner || null,
+        lockUntil: summary.lockUntil || null,
+        timestamp: new Date().toISOString(),
+        durationMs: summary.durationMs,
+      }, { status: 409 });
+    }
+
     return NextResponse.json({
       success: true,
       mode: 'all-courses',
-      checkedCoursesCount: summary.checkedCodes.length,
-      checkedCodes: summary.checkedCodes,
-      totalFound: summary.totalFound,
-      newlyIngested: summary.newlyIngested,
+      ...summary,
       timestamp: new Date().toISOString(),
     });
   } catch (err: any) {
     console.error('[API /api/cron/sync-past-papers] Error:', err);
     return NextResponse.json(
-      { error: 'Internal Server Error', message: err.message },
+      { error: 'Internal Server Error', message: err?.message || 'Unknown error', durationMs: Date.now() - started },
       { status: 500 }
     );
   }

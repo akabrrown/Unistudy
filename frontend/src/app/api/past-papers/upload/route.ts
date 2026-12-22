@@ -211,26 +211,46 @@ export async function POST(req: NextRequest) {
     let paper: any;
     const isReupload = Boolean(existingPaper?.id);
 
+    const basePaperPayload = {
+      course_id: courseId,
+      title: paperTitle,
+      year: paperYear,
+      exam_type: normalizedExamType,
+      status: 'ready',
+      course_code: resolvedCourseCode,
+      normalized_course_code: normalizedCode,
+      ...(fileUrl ? { file_url: fileUrl } : {}),
+    };
+
+    const isMissingFileUrlColumn = (err: any) => {
+      const msg = String(err?.message || err || '').toLowerCase();
+      return msg.includes('file_url') && (msg.includes('column') || msg.includes('schema cache') || msg.includes('does not exist'));
+    };
+
     if (existingPaper) {
       // Re-uploading the same paper (e.g. after correcting a bad PDF) refreshes
       // the existing record instead of dead-ending on a 409 the user cannot
       // resolve from the dashboard.
-      const { data: refreshedPaper, error: refreshErr } = await supabase
+      let refreshedPaper: any = null;
+      let refreshErr: any = null;
+      ({ data: refreshedPaper, error: refreshErr } = await supabase
         .from('past_papers')
-        .update({
-          course_id: courseId,
-          title: paperTitle,
-          year: paperYear,
-          exam_type: normalizedExamType,
-          status: 'ready',
-          course_code: resolvedCourseCode,
-          normalized_course_code: normalizedCode,
-          ...(fileUrl ? { file_url: fileUrl } : {}),
-        })
+        .update(basePaperPayload)
         .eq('id', existingPaper.id)
         .eq('user_id', user.id)
         .select()
-        .single();
+        .single());
+
+      if (refreshErr && fileUrl && isMissingFileUrlColumn(refreshErr)) {
+        const { file_url: _ignore, ...withoutFileUrl } = basePaperPayload as any;
+        ({ data: refreshedPaper, error: refreshErr } = await supabase
+          .from('past_papers')
+          .update(withoutFileUrl)
+          .eq('id', existingPaper.id)
+          .eq('user_id', user.id)
+          .select()
+          .single());
+      }
 
       if (refreshErr) throw refreshErr;
       paper = refreshedPaper;
@@ -239,22 +259,27 @@ export async function POST(req: NextRequest) {
       await supabase.from('past_paper_pages').delete().eq('past_paper_id', existingPaper.id);
     } else {
       // 6. Create DB record in past_papers
-      const { data: createdPaper, error: pErr } = await supabase
+      const insertPayload: any = {
+        user_id: user.id,
+        ...basePaperPayload,
+        shared_to_community: false,
+      };
+      let createdPaper: any = null;
+      let pErr: any = null;
+      ({ data: createdPaper, error: pErr } = await supabase
         .from('past_papers')
-        .insert({
-          user_id: user.id,
-          course_id: courseId,
-          title: paperTitle,
-          year: paperYear,
-          exam_type: normalizedExamType,
-          status: 'ready',
-          course_code: resolvedCourseCode,
-          normalized_course_code: normalizedCode,
-          shared_to_community: false,
-          ...(fileUrl ? { file_url: fileUrl } : {}),
-        })
+        .insert(insertPayload)
         .select()
-        .single();
+        .single());
+
+      if (pErr && fileUrl && isMissingFileUrlColumn(pErr)) {
+        const { file_url: _ignore, ...withoutFileUrl } = insertPayload;
+        ({ data: createdPaper, error: pErr } = await supabase
+          .from('past_papers')
+          .insert(withoutFileUrl)
+          .select()
+          .single());
+      }
 
       if (pErr) throw pErr;
       paper = createdPaper;
@@ -301,7 +326,6 @@ export async function POST(req: NextRequest) {
     if (fileUrl) {
       await supabase.from('past_paper_pages').insert({
         past_paper_id: paper.id,
-        paper_id: paper.id,
         page_number: 1,
         image_url: fileUrl,
       });

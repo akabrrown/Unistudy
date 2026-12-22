@@ -56,6 +56,7 @@ export const STUDENT_NAV_SECTIONS: NavSection[] = [
     { id:'profile', label:'Academic Profile', href:'/dashboard/settings/profile', icon:UserIcon, mobile:true, keywords:['profile','account'] },
     { id:'accessibility', label:'Accessibility', href:'/dashboard/settings/accessibility', icon:Accessibility, mobile:true, keywords:['accessibility'] },
     { id:'billing', label:'Passes & Billing', href:'/dashboard/settings/billing', icon:CreditCard, mobile:true, keywords:['billing','credits','passes'] },
+    { id:'help', label:'Help & Tutorials', href:'/dashboard/help', icon:LifeBuoy, mobile:true, keywords:['help','tutorial','guide','faq','onboarding','support'] },
   ]},
 ];
 
@@ -75,6 +76,7 @@ export const ADMIN_NAV_GROUPS = [
   ]},
   { title: 'Operations', items: [
     { id:'admin-support', label:'Support Desk', href:'/admin/support', icon:LifeBuoy },
+    { id:'admin-onboarding', label:'Onboarding & Help', href:'/admin/onboarding', icon:Compass },
     { id:'admin-ai', label:'AI Infrastructure', href:'/admin/ai-infrastructure', icon:Cpu },
     { id:'admin-announcements', label:'Announcements', href:'/admin/announcements', icon:Mail },
     { id:'admin-referrals', label:'Referrals', href:'/admin/referrals', icon:UserPlus },
