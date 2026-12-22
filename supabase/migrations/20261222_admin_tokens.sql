@@ -20,17 +20,57 @@ CREATE TABLE IF NOT EXISTS public.admin_tokens (
 ALTER TABLE public.admin_tokens ENABLE ROW LEVEL SECURITY;
 
 -- Service‑role only policies (no client policies)
-CREATE POLICY IF NOT EXISTS "admin_tokens_service_role_insert"
+-- Drop existing policies first (idempotent), then create fresh ones.
+DO $$
+BEGIN
+  PERFORM 1
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE c.relname = 'admin_tokens'
+    AND n.nspname = 'public';
+  IF NOT FOUND THEN
+    -- Table doesn't exist yet; create it below.
+  END IF;
+END $$;
+
+CREATE TABLE admin_tokens_tmp (LIKE admin_tokens INCLUDING ALL) NOTIFY DROP; -- suppress
+-- Fall back to plain CREATE if the table already exists from a previous run:
+CREATE TABLE IF NOT EXISTS public.admin_tokens (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  token            TEXT NOT NULL UNIQUE,
+  credits          INTEGER NOT NULL DEFAULT 0,
+  max_uses         INTEGER NOT NULL DEFAULT 1,
+  current_uses     INTEGER NOT NULL DEFAULT 0,
+  expires_at       TIMESTAMPTZ,
+  created_by       UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  created_at       TIMESTAMPTZ DEFAULT NOW(),
+  updated_at       TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- RLS – only service‑role may read/write; students never see the row.
+ALTER TABLE public.admin_tokens ENABLE ROW LEVEL SECURITY;
+
+-- Policies: drop if they exist, then create.
+DO $$
+BEGIN
+  PERFORM 1 FROM pg_policy WHERE polname = 'admin_tokens_service_role_insert' AND polrelid = 'admin_tokens'::regclass;
+  IF FOUND THEN EXECUTE 'DROP POLICY admin_tokens_service_role_insert ON admin_tokens'; END IF;
+  PERFORM 1 FROM pg_policy WHERE polname = 'admin_tokens_service_role_select' AND polrelid = 'admin_tokens'::regclass;
+  IF FOUND THEN EXECUTE 'DROP POLICY admin_tokens_service_role_select ON admin_tokens'; END IF;
+  PERFORM 1 FROM pg_policy WHERE polname = 'admin_tokens_service_role_update' AND polrelid = 'admin_tokens'::regclass;
+  IF FOUND THEN EXECUTE 'DROP POLICY admin_tokens_service_role_update ON admin_tokens'; END IF;
+END $$;
+
+CREATE POLICY "admin_tokens_service_role_insert"
   ON public.admin_tokens FOR INSERT
   TO service_role
   WITH CHECK (true);
 
-CREATE POLICY IF NOT EXISTS "admin_tokens_service_role_select"
+CREATE POLICY "admin_tokens_service_role_select"
   ON public.admin_tokens FOR SELECT
   TO service_role
   USING (true);
 
-CREATE POLICY IF NOT EXISTS "admin_tokens_service_role_update"
+CREATE POLICY "admin_tokens_service_role_update"
   ON public.admin_tokens FOR UPDATE
   TO service_role
   USING (true);
