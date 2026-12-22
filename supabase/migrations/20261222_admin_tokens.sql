@@ -102,6 +102,9 @@ GRANT ALL ON public.token_redemption_attempts TO service_role;
 -- ---------------------------------------------------------------------------
 -- 3. Student redemption
 -- ---------------------------------------------------------------------------
+-- Drop first: an older version may exist with a different signature/return type.
+DROP FUNCTION IF EXISTS public.redeem_token_credit(TEXT);
+
 CREATE OR REPLACE FUNCTION public.redeem_token_credit(p_token TEXT)
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -191,6 +194,11 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 4. Admin: generate / revoke
 -- ---------------------------------------------------------------------------
+-- Drop first: earlier versions returned TABLE(token TEXT) and CREATE OR
+-- REPLACE cannot change a function's return type.
+DROP FUNCTION IF EXISTS public.admin_generate_token(INTEGER, INTEGER, INTEGER);
+DROP FUNCTION IF EXISTS public.admin_revoke_token(UUID);
+
 CREATE OR REPLACE FUNCTION public.admin_generate_token(
   p_credits     INTEGER,
   p_max_uses    INTEGER DEFAULT 1,
