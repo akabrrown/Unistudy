@@ -29,6 +29,8 @@ interface PastPaperItem {
   user_id?: string | null;
   isKlok?: boolean;
   download_url?: string | null;
+  file_url?: string | null;
+  question_count?: number;
 }
 
 interface WeaknessDrillItem {
@@ -61,132 +63,46 @@ export default function CoursePastPapersPage() {
     setErrorMsg(null);
 
     try {
-      const supabase = createClient();
+      // The auth session lives in httpOnly cookies that the browser Supabase
+      // client cannot read, so course + paper reads go through the server APIs
+      // (they authenticate from the request cookies).
+      const coursesRes = await fetch('/api/courses', { cache: 'no-store' });
+      const coursesJson = coursesRes.ok ? await coursesRes.json() : [];
+      const allCourses: CourseMeta[] = Array.isArray(coursesJson)
+        ? coursesJson
+        : coursesJson?.data || [];
+      const courseData = allCourses.find((c) => c.id === courseId) || null;
+      setCourse(courseData);
 
-      const [{ data: authData }, { data: courseData }, { data: drillsData }] = await Promise.all([
-        supabase.auth.getUser(),
-        supabase.from('courses').select('id, course_code, title').eq('id', courseId).maybeSingle(),
-        supabase
-          .from('weakness_drills')
-          .select('id, topic, mastered')
-          .eq('course_id', courseId)
-          .eq('mastered', false)
-          .order('updated_at', { ascending: false }),
-      ]);
+      // Bank-only read: server API returns this course's papers (course_id
+      // match OR exact normalized course-code match). It never calls KLOK.
+      const papersRes = await fetch(
+        `/api/v1/past-questions?courseId=${encodeURIComponent(courseId)}`,
+        { cache: 'no-store' }
+      );
+      const papersJson = papersRes.ok ? await papersRes.json() : [];
+      const rawPapers: PastPaperItem[] = Array.isArray(papersJson)
+        ? papersJson
+        : papersJson?.data || [];
+      setPapers(rawPapers);
 
-      setCurrentUserId(authData?.user?.id || null);
-      setCourse(courseData || null);
-      setDrills(Array.isArray(drillsData) ? drillsData : []);
-
-      const normalizedCode = courseData?.course_code
-        ? courseData.course_code.toUpperCase().replace(/[^A-Z0-9]/g, '')
-        : null;
-
-      // 1. Fetch database past papers for this course
-      let dbPapers: PastPaperItem[] = [];
+      // Weakness drills are attempt-derived; best-effort with the browser client.
       try {
-        let papersQuery = supabase.from('past_papers').select('*');
-        if (normalizedCode) {
-          papersQuery = papersQuery.or(
-            `course_id.eq.${courseId},normalized_course_code.eq.${normalizedCode}`
-          );
-        } else {
-          papersQuery = papersQuery.eq('course_id', courseId);
-        }
-        const { data: pastPapers } = await papersQuery.order('year', { ascending: false });
-        if (Array.isArray(pastPapers)) {
-          dbPapers = pastPapers.map((p: any) => ({
-            ...p,
-            course_code: resolveDisplayCourseCode({
-              courseCode: p.course_code,
-              joinedCourseCode: courseData?.course_code,
-              normalizedCode: p.normalized_course_code,
-              paperTitle: p.title,
-              courseTitle: courseData?.title,
-              fallback: courseData?.course_code || 'EXAM',
-            }),
-          }));
-        }
-      } catch (dbErr) {
-        console.warn('[CoursePastPapersPage] DB papers query notice:', dbErr);
+        const supabase = createClient();
+        const [{ data: authData }, { data: drillsData }] = await Promise.all([
+          supabase.auth.getUser(),
+          supabase
+            .from('weakness_drills')
+            .select('id, topic, mastered')
+            .eq('course_id', courseId)
+            .eq('mastered', false)
+            .order('updated_at', { ascending: false }),
+        ]);
+        setCurrentUserId(authData?.user?.id || null);
+        setDrills(Array.isArray(drillsData) ? drillsData : []);
+      } catch {
+        setDrills([]);
       }
-
-      // 2. Fetch official KLOK archive papers via our resilient proxy API
-      let klokPapers: PastPaperItem[] = [];
-      const queryTerm = courseData?.course_code
-        ? courseData.course_code.trim()
-        : courseData?.title?.trim() || '';
-
-      if (queryTerm) {
-        try {
-          const res = await fetch(
-            `/api/v1/past-questions?q=${encodeURIComponent(queryTerm)}`,
-            { signal: AbortSignal.timeout(6000) }
-          );
-          if (res.ok) {
-            const kData = await res.json();
-            const rawItems = kData.items || (Array.isArray(kData) ? kData : []);
-            const filtered = rawItems.filter((item: any) => {
-              if (!normalizedCode) return true;
-              const rawName = String(item.title || item.name || item.filename || '')
-                .toUpperCase()
-                .replace(/[^A-Z0-9]/g, '');
-              const idx = rawName.indexOf(normalizedCode);
-              if (idx === -1) return false;
-              const nextChar = rawName[idx + normalizedCode.length];
-              return !nextChar || !/[0-9]/.test(nextChar);
-            });
-
-            klokPapers = filtered.map((item: any) => ({
-              id: String(item.id),
-              course_id: courseId,
-              course_code: resolveDisplayCourseCode({
-                courseCode: item.course_code,
-                joinedCourseCode: courseData?.course_code,
-                normalizedCode: item.normalized_course_code,
-                paperTitle: item.title || item.name,
-                courseTitle: courseData?.title,
-                fallback: courseData?.course_code || 'EXAM',
-              }),
-              title: normalizePastPaperTitle(item.title || item.name),
-              year: Number(item.year) || new Date().getFullYear(),
-              exam_type: item.exam_type || 'end-semester',
-              created_at: item.created_at || null,
-              isKlok: item.source === 'klok' || Boolean(item.isKlok),
-              download_url:
-                item.download_url ||
-                `/api/v1/past-questions/download?id=${encodeURIComponent(String(item.id))}`,
-            }));
-          }
-        } catch (klokErr) {
-          console.warn('[CoursePastPapersPage] Archive lookup notice:', klokErr);
-        }
-      }
-
-      // 3. Deduplicate papers (prioritize DB records)
-      const dedupMap = new Map<string, PastPaperItem>();
-      for (const p of [...dbPapers, ...klokPapers]) {
-        if (!p?.id) continue;
-        const cleanTitle = normalizePastPaperTitle(p.title)
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, '');
-        const key = `${p.year || ''}_${p.exam_type || 'end-semester'}_${cleanTitle}`;
-        if (!dedupMap.has(key) && !dedupMap.has(p.id)) {
-          dedupMap.set(key, p);
-          dedupMap.set(p.id, p);
-        }
-      }
-
-      const seenIds = new Set<string>();
-      const merged: PastPaperItem[] = [];
-      for (const p of dedupMap.values()) {
-        if (p.id && !seenIds.has(p.id)) {
-          seenIds.add(p.id);
-          merged.push(p);
-        }
-      }
-
-      setPapers(merged);
     } catch (err: any) {
       console.error('[CoursePastPapersPage] Load error:', err);
       setErrorMsg(err?.message || 'Unable to load past papers right now.');
@@ -312,6 +228,11 @@ export default function CoursePastPapersPage() {
                         {paper.year && (
                           <span className="text-xs text-muted-foreground font-mono">
                             {paper.year}
+                          </span>
+                        )}
+                        {!paper.file_url && !paper.question_count && (
+                          <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-semibold">
+                            File pending
                           </span>
                         )}
                       </div>
