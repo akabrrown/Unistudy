@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
-import { CloudDownload, RefreshCw, ShieldAlert, Database } from 'lucide-react';
+import { CloudDownload, RefreshCw, ShieldAlert, Database, Archive, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { AdminMetricCard } from '@/components/admin/AdminMetricCard';
@@ -85,6 +85,80 @@ export function PastPapersSyncClient({
   const [running, setRunning] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [summary, setSummary] = useState<SyncSummary | null>(null);
+
+  // Archive source (own UPSA-Virtual proxy) state
+  const [archiveStatus, setArchiveStatus] = useState<{
+    count: number;
+    lastUpdated: string | null;
+    stale: boolean;
+    sourceEnabled: boolean;
+  } | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState<'rebuild' | 'search' | 'status' | null>(null);
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [archiveSearchResult, setArchiveSearchResult] = useState<{ query: string; count: number; sample: string[] } | null>(null);
+
+  const loadArchiveStatus = async () => {
+    setArchiveBusy((b) => b ?? 'status');
+    try {
+      const res = await fetch('/api/admin/archive', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setArchiveStatus({
+          count: data.count ?? 0,
+          lastUpdated: data.lastUpdated ?? null,
+          stale: Boolean(data.stale),
+          sourceEnabled: Boolean(data.sourceEnabled),
+        });
+      }
+    } finally {
+      setArchiveBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    void loadArchiveStatus();
+  }, []);
+
+  const rebuildArchiveIndex = async () => {
+    if (archiveBusy) return;
+    setArchiveBusy('rebuild');
+    try {
+      const res = await fetch('/api/admin/archive', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || 'Index rebuild failed');
+      toast.success(`Archive index rebuilt: ${data.upserted} papers`);
+      setArchiveStatus({
+        count: data.index?.count ?? data.upserted ?? 0,
+        lastUpdated: data.index?.lastUpdated ?? new Date().toISOString(),
+        stale: false,
+        sourceEnabled: true,
+      });
+    } catch (err: any) {
+      toast.error(err.message || 'Index rebuild failed');
+    } finally {
+      setArchiveBusy(null);
+    }
+  };
+
+  const searchArchive = async () => {
+    const q = archiveQuery.trim();
+    if (!q || archiveBusy) return;
+    setArchiveBusy('search');
+    try {
+      const res = await fetch(`/api/admin/archive?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Search failed');
+      setArchiveSearchResult({
+        query: data.query ?? q,
+        count: data.count ?? 0,
+        sample: (data.items ?? []).slice(0, 5).map((i: any) => i.name || i.title || ''),
+      });
+    } catch (err: any) {
+      toast.error(err.message || 'Search failed');
+    } finally {
+      setArchiveBusy(null);
+    }
+  };
 
   const refresh = async () => {
     setRefreshing(true);
@@ -309,6 +383,77 @@ export function PastPapersSyncClient({
           </CardContent>
         </Card>
       </div>
+      {/* Archive source (own UPSA-Virtual proxy) */}
+      <Card>
+        <CardHeader className="pb-3 border-b border-border/60">
+          <CardTitle className="text-base font-bold flex items-center gap-2">
+            <Archive className="w-4 h-4 text-primary" /> Archive Source (own UPSA-Virtual proxy)
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Your own past-questions endpoint. Index the UPSA archive once, then syncs download from it instead of KLOK (set PAST_PAPER_SOURCE=upsa).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-4 space-y-4">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge
+              variant="outline"
+              className={cn(
+                'font-mono text-[10px] uppercase',
+                archiveStatus?.sourceEnabled
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                  : 'bg-muted text-muted-foreground border-border'
+              )}
+            >
+              {archiveStatus?.sourceEnabled ? 'credentials configured' : 'credentials missing'}
+            </Badge>
+            <span className="text-muted-foreground">
+              Indexed papers: <strong className="text-foreground">{archiveStatus?.count ?? '…'}</strong>
+            </span>
+            {archiveStatus?.lastUpdated && (
+              <span className="text-muted-foreground">
+                · updated {format(new Date(archiveStatus.lastUpdated), 'MMM d, HH:mm')}
+              </span>
+            )}
+            {archiveStatus?.stale && (
+              <Badge variant="outline" className="text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30">
+                stale
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <Button onClick={rebuildArchiveIndex} disabled={!!archiveBusy} variant="outline" className="gap-2">
+              {archiveBusy === 'rebuild' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
+              {archiveBusy === 'rebuild' ? 'Indexing…' : 'Rebuild Index'}
+            </Button>
+            <div className="flex flex-1 gap-2">
+              <Input
+                placeholder="Test search e.g. BITM304"
+                value={archiveQuery}
+                onChange={(e) => setArchiveQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && searchArchive()}
+                className="h-9 text-sm font-mono"
+              />
+              <Button onClick={searchArchive} disabled={!!archiveBusy || !archiveQuery.trim()} variant="secondary" className="gap-2 shrink-0">
+                {archiveBusy === 'search' ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                Search
+              </Button>
+            </div>
+          </div>
+
+          {archiveSearchResult && (
+            <div className="rounded-xl border border-border bg-muted/20 p-3 text-[11px] font-mono space-y-1">
+              <p>
+                query: {archiveSearchResult.query} · matches: {archiveSearchResult.count}
+              </p>
+              {archiveSearchResult.count === 0 && <p className="text-muted-foreground">No indexed papers match. Rebuild the index first if it is empty.</p>}
+              {archiveSearchResult.sample.map((name, i) => (
+                <p key={i} className="truncate">- {name}</p>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </>
   );
 }
