@@ -1,93 +1,97 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireAdminApi } from '@/lib/security/adminGuard';
 
-// ------------------------------------------------------------------
-// Tiny inline admin check – mirrors the pattern used by other admin routes
-// (referrals, ai-infrastructure, etc.).  It extracts the supabase user,
-// checks profiles.role = 'admin', and returns the user object or null.
-// ------------------------------------------------------------------
-async function checkAdmin(req: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-  if (userError || !user) return null;
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single();
-  if (profile?.role !== 'admin') return null;
-  return user;
-}
+export const dynamic = 'force-dynamic';
 
-// ------------------------------------------------------------------
-// 1️⃣  GET  /api/admin/tokens – list tokens (admin‑only)
-// ------------------------------------------------------------------
-export async function GET(req: NextRequest) {
-  const admin = await checkAdmin(req);
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// GET /api/admin/tokens – list recent tokens (admin only, RLS-filtered read)
+export async function GET() {
+  const { error } = await requireAdminApi();
+  if (error) return error;
 
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data, error: dbError } = await supabase
     .from('admin_tokens')
-    .select('id, token, credits, max_uses, current_uses, expires_at, created_at')
-    .order('created_at', { ascending: false });
+    .select('id, token, credits, max_uses, current_uses, expires_at, revoked_at, created_at')
+    .order('created_at', { ascending: false })
+    .limit(100);
 
-  if (error) {
-    console.error('Admin tokens fetch error:', error);
+  if (dbError) {
+    console.error('[API /api/admin/tokens] list error:', dbError.message);
     return NextResponse.json({ error: 'db_error' }, { status: 500 });
   }
 
-  return NextResponse.json({ tokens: data });
+  return NextResponse.json({ tokens: data ?? [] });
 }
 
-// ------------------------------------------------------------------
-// 2️⃣  POST /api/admin/tokens – generate a new redeem token
-// ------------------------------------------------------------------
+// POST /api/admin/tokens – generate a token via the guarded RPC
 export async function POST(req: NextRequest) {
-  const admin = await checkAdmin(req);
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const { error } = await requireAdminApi();
+  if (error) return error;
 
-  const body = await req.json().catch(() => ({}));
-  const { credits = 10, maxUses = 1, expiryDays } = body; // default: +10 AI‑credits, single‑use
+  const body = await req.json().catch(() => null);
+  const credits = Number(body?.credits ?? 10);
+  const maxUses = Number(body?.maxUses ?? 1);
+  const expiryDays =
+    body?.expiryDays === undefined || body?.expiryDays === null || body?.expiryDays === ''
+      ? null
+      : Number(body.expiryDays);
 
-  if (typeof credits !== 'number' || credits <= 0) {
+  if (!Number.isInteger(credits) || credits <= 0 || credits > 100000) {
     return NextResponse.json({ error: 'invalid_credits' }, { status: 400 });
   }
-  if (typeof maxUses !== 'number' || maxUses < 1) {
+  if (!Number.isInteger(maxUses) || maxUses <= 0 || maxUses > 10000) {
     return NextResponse.json({ error: 'invalid_max_uses' }, { status: 400 });
   }
-
-  // Build a human‑readable token string (8 uppercase alphanum chars, prefixed UPD‑)
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-  let tokenPart = '';
-  for (let i = 0; i < 8; i++) tokenPart += chars[Math.floor(Math.random() * chars.length)];
-  const token = `UPD-${tokenPart}`;
-
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from('admin_tokens')
-    .insert({
-      token,
-      credits,
-      max_uses: maxUses,
-      // If the admin passed expiryDays, compute an expires_at timestamp.
-      // We store the timestamp directly; the RPC that inserts also sets it.
-      expires_at: expiryDays
-        ? new Date(Date.now() + expiryDays * 24 * 60 * 60 * 1000)
-        : null,
-    });
-
-  if (error) {
-    console.error('Admin token create error:', error);
-    return NextResponse.json({ error: 'db_error' }, { status: 500 });
+  if (expiryDays !== null && (!Number.isInteger(expiryDays) || expiryDays <= 0 || expiryDays > 3650)) {
+    return NextResponse.json({ error: 'invalid_expiry_days' }, { status: 400 });
   }
 
-  return NextResponse.json({ token, credits, maxUses, expiryDays });
+  const supabase = await createClient();
+  const { data, error: rpcError } = await supabase.rpc('admin_generate_token', {
+    p_credits: credits,
+    p_max_uses: maxUses,
+    p_expiry_days: expiryDays,
+  });
+
+  if (rpcError) {
+    console.error('[API /api/admin/tokens] generate error:', rpcError.message);
+    const forbidden = rpcError.code === '42501';
+    return NextResponse.json(
+      { error: forbidden ? 'forbidden' : 'token_generation_failed' },
+      { status: forbidden ? 403 : 500 }
+    );
+  }
+
+  return NextResponse.json(data);
+}
+
+// PATCH /api/admin/tokens – revoke a token
+export async function PATCH(req: NextRequest) {
+  const { error } = await requireAdminApi();
+  if (error) return error;
+
+  const body = await req.json().catch(() => null);
+  const tokenId = typeof body?.tokenId === 'string' ? body.tokenId.trim() : '';
+  if (!UUID_RE.test(tokenId)) {
+    return NextResponse.json({ error: 'invalid_token_id' }, { status: 400 });
+  }
+
+  const supabase = await createClient();
+  const { data, error: rpcError } = await supabase.rpc('admin_revoke_token', {
+    p_token_id: tokenId,
+  });
+
+  if (rpcError) {
+    console.error('[API /api/admin/tokens] revoke error:', rpcError.message);
+    const forbidden = rpcError.code === '42501';
+    return NextResponse.json(
+      { error: forbidden ? 'forbidden' : 'revoke_failed' },
+      { status: forbidden ? 403 : 500 }
+    );
+  }
+
+  return NextResponse.json(data);
 }
