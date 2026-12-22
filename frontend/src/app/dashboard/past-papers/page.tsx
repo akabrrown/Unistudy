@@ -304,15 +304,11 @@ export default function PastPapersDashboard() {
       // 2. Strict match by course code (exact normalized code match with active course)
       if (pCode && userCourseCodes.some((cCode) => pCode === cCode)) return true;
 
-      // 3. Central bank papers with no assigned course (available in global repository)
-      const isCentral = Array.isArray(p.courses) ? false : Boolean((p.courses as any)?.isCentral);
-      if (isCentral || !p.course_id) return true;
-
       // If course metadata couldn't be loaded, do not hide RLS-visible papers.
       if (nextCourses.length === 0) return true;
 
-      // Default: show RLS-visible papers (RLS already scopes access safely).
-      return true;
+      // 3. Strict default: hide papers unrelated to this student's course codes.
+      return false;
     });
 
     // Enforce strict deduplication per course across title, academic year, and exam type
