@@ -1,11 +1,19 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { createClient } from '@supabase/supabase-js';
 import { normalizePastPaperTitle, extractCourseCode } from '@/lib/past-papers/titleNormalizer';
+import {
+  isArchiveSourceEnabled,
+  searchArchivePapers,
+  downloadArchivePaper,
+} from '@/lib/past-papers/upsaArchive';
 
 const KLOK_BASE_URL = process.env.KLOK_BASE_URL || 'https://kloksearch.vercel.app';
 // Credentials must come from the environment. Never hardcode provider keys.
 const KLOK_API_KEY = process.env.KLOK_API_KEY || '';
 const hasKlokCredentials = Boolean(KLOK_API_KEY);
+// Paper source: 'klok' (external gateway) or 'upsa' (own UPSA-Virtual archive proxy).
+const PAPER_SOURCE = (process.env.PAST_PAPER_SOURCE || 'klok').toLowerCase();
+const useArchiveSource = PAPER_SOURCE === 'upsa' || PAPER_SOURCE === 'archive';
 const KLOK_UA = 'UniStudyBankSync/1.0 (+https://unistudy.app)';
 const KLOK_TIMEOUT_MS = 15000;
 const DOWNLOAD_TIMEOUT_MS = 30000;
@@ -55,7 +63,11 @@ export type SyncSummary = {
 };
 
 export function isKlokIngestEnabled(): boolean {
-  return hasKlokCredentials;
+  return useArchiveSource ? isArchiveSourceEnabled() : hasKlokCredentials;
+}
+
+export function getPaperSource(): 'klok' | 'upsa' {
+  return useArchiveSource ? 'upsa' : 'klok';
 }
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = KLOK_TIMEOUT_MS) {
@@ -109,6 +121,20 @@ const klokCache = new Map<string, { data: any[]; expiresAt: number }>();
 const KLOK_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
 
 async function fetchKlokPapersDetailed(query?: string): Promise<KlokFetchResult> {
+  if (useArchiveSource) {
+    if (!isArchiveSourceEnabled()) {
+      return { items: [], status: 0, ok: false, rateLimited: false, error: 'missing_credentials' };
+    }
+    const cacheKey = `archive:${(query || '').toLowerCase().trim()}`;
+    const cachedArchive = klokCache.get(cacheKey);
+    if (cachedArchive && Date.now() < cachedArchive.expiresAt) {
+      return { items: cachedArchive.data, status: 200, ok: true, rateLimited: false };
+    }
+    const items = await searchArchivePapers(query);
+    klokCache.set(cacheKey, { data: items, expiresAt: Date.now() + KLOK_CACHE_TTL_MS });
+    return { items, status: 200, ok: true, rateLimited: false };
+  }
+
   if (!hasKlokCredentials) return { items: [], status: 0, ok: false, rateLimited: false, error: 'missing_credentials' };
   const cacheKey = (query || '').toLowerCase().trim();
   const cached = klokCache.get(cacheKey);
@@ -160,49 +186,63 @@ export async function fetchKlokPapers(query?: string): Promise<any[]> {
   return result.items;
 }
 
-async function uploadPaperPdfToCloudinaryDetailed(paperId: string, publicId: string): Promise<{ url: string | null; status: number; rateLimited: boolean; error?: string }> {
-  if (!hasKlokCredentials) return { url: null, status: 0, rateLimited: false, error: 'missing_credentials' };
-  try {
-    const downloadUrl = `${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}&download=1`;
-    const res = await fetchWithTimeout(downloadUrl, {
-      headers: {
-        'x-klok-api-key': KLOK_API_KEY,
-        'Accept': 'application/pdf,*/*',
-        'User-Agent': KLOK_UA,
+function uploadBufferToCloudinary(buf: Buffer, publicId: string): Promise<string | null> {
+  return new Promise<string | null>((resolve) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'unistudy_past_papers',
+        resource_type: 'image',
+        public_id: publicId.replace(/[^a-zA-Z0-9_-]/g, '_'),
+        format: 'pdf',
+        overwrite: true,
       },
-    }, DOWNLOAD_TIMEOUT_MS);
+      (error, result) => {
+        if (error) {
+          console.warn('[uploadPaperPdfToCloudinary] Cloudinary upload error:', error.message);
+          resolve(null);
+        } else {
+          resolve(result?.secure_url || null);
+        }
+      }
+    );
+    stream.end(buf);
+  });
+}
 
-    if (!res.ok) {
-      console.warn(`[uploadPaperPdfToCloudinary] Failed to download paper ${paperId}: status ${res.status}`);
-      return { url: null, status: res.status, rateLimited: isRateLimitedStatus(res.status), error: `http_${res.status}` };
+async function uploadPaperPdfToCloudinaryDetailed(paperId: string, publicId: string): Promise<{ url: string | null; status: number; rateLimited: boolean; error?: string }> {
+  try {
+    let buf: Buffer;
+    let status = 200;
+
+    if (useArchiveSource) {
+      // Own UPSA-Virtual archive proxy: throttled, session-reusing download.
+      const dl = await downloadArchivePaper(paperId);
+      if (!dl) return { url: null, status: 0, rateLimited: false, error: 'archive_download_failed' };
+      buf = dl.buffer;
+    } else {
+      if (!hasKlokCredentials) return { url: null, status: 0, rateLimited: false, error: 'missing_credentials' };
+      const downloadUrl = `${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}&download=1`;
+      const res = await fetchWithTimeout(downloadUrl, {
+        headers: {
+          'x-klok-api-key': KLOK_API_KEY,
+          'Accept': 'application/pdf,*/*',
+          'User-Agent': KLOK_UA,
+        },
+      }, DOWNLOAD_TIMEOUT_MS);
+
+      status = res.status;
+      if (!res.ok) {
+        console.warn(`[uploadPaperPdfToCloudinary] Failed to download paper ${paperId}: status ${res.status}`);
+        return { url: null, status: res.status, rateLimited: isRateLimitedStatus(res.status), error: `http_${res.status}` };
+      }
+
+      const arrayBuf = await res.arrayBuffer();
+      buf = Buffer.from(arrayBuf);
+      if (buf.length === 0) return { url: null, status: res.status, rateLimited: false, error: 'empty_pdf' };
     }
 
-    const arrayBuf = await res.arrayBuffer();
-    const buf = Buffer.from(arrayBuf);
-    if (buf.length === 0) return { url: null, status: res.status, rateLimited: false, error: 'empty_pdf' };
-
-    const url = await new Promise<string | null>((resolve) => {
-      const stream = cloudinary.uploader.upload_stream(
-        {
-          folder: 'unistudy_past_papers',
-          resource_type: 'image',
-          public_id: publicId.replace(/[^a-zA-Z0-9_-]/g, '_'),
-          format: 'pdf',
-          overwrite: true,
-        },
-        (error, result) => {
-          if (error) {
-            console.warn('[uploadPaperPdfToCloudinary] Cloudinary upload error:', error.message);
-            resolve(null);
-          } else {
-            resolve(result?.secure_url || null);
-          }
-        }
-      );
-      stream.end(buf);
-    });
-
-    return { url, status: res.status, rateLimited: false, error: url ? undefined : 'cloudinary_upload_failed' };
+    const url = await uploadBufferToCloudinary(buf, publicId);
+    return { url, status, rateLimited: false, error: url ? undefined : 'cloudinary_upload_failed' };
   } catch (err: any) {
     const msg = err?.name === 'AbortError' ? 'timeout' : (err?.message || 'download_failed');
     console.warn('[uploadPaperPdfToCloudinary] Exception:', msg);
