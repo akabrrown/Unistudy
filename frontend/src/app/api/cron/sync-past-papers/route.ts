@@ -62,12 +62,12 @@ async function handleSync(req: NextRequest) {
     const force = searchParams.get('force') === 'true';
 
     if (!isKlokIngestEnabled()) {
+      const source = process.env.PAST_PAPER_SOURCE === 'upsa' ? 'UPSA archive (UPSA_MOODLE_USERNAME/PASSWORD)' : 'KLOK (KLOK_API_KEY)';
       return NextResponse.json(
         {
           success: false,
-          error: 'klok_credentials_missing',
-          message:
-            'KLOK_API_KEY is not configured, so the bank sync cannot run. Set it in the server environment.',
+          error: 'paper_source_credentials_missing',
+          message: `The past-paper source is not configured: ${source} is missing from the server environment.`,
         },
         { status: 503 }
       );
