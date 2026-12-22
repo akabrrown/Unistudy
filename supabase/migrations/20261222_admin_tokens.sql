@@ -15,6 +15,28 @@
 -- ---------------------------------------------------------------------------
 -- 1. Tables
 -- ---------------------------------------------------------------------------
+-- Repair partial runs: CREATE TABLE IF NOT EXISTS never adds missing columns,
+-- so an older version of this table may exist without the newer columns.
+ALTER TABLE IF EXISTS public.admin_tokens
+  ADD COLUMN IF NOT EXISTS token        TEXT,
+  ADD COLUMN IF NOT EXISTS credits      INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS max_uses     INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS current_uses INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS expires_at   TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS revoked_at   TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS created_by   UUID,
+  ADD COLUMN IF NOT EXISTS created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+ALTER TABLE IF EXISTS public.token_redemption_attempts
+  ADD COLUMN IF NOT EXISTS token_id      UUID,
+  ADD COLUMN IF NOT EXISTS user_id       UUID,
+  ADD COLUMN IF NOT EXISTS success       BOOLEAN,
+  ADD COLUMN IF NOT EXISTS reason        TEXT,
+  ADD COLUMN IF NOT EXISTS credits       INTEGER,
+  ADD COLUMN IF NOT EXISTS token_preview TEXT,
+  ADD COLUMN IF NOT EXISTS created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 CREATE TABLE IF NOT EXISTS public.admin_tokens (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   token        TEXT NOT NULL UNIQUE,
