@@ -889,11 +889,15 @@ export default function PastPapersDashboard() {
                 <h3 className="text-lg font-bold text-foreground">
                   {papers.length === 0
                     ? 'Official Exam Archive is Empty'
+                    : selectedCourseFilter
+                    ? `No past papers for ${courseById.get(selectedCourseFilter)?.course_code || 'this course'} yet`
                     : 'No past papers match these filters'}
                 </h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {papers.length === 0
                     ? 'Upload past examination papers or mid-semester quizzes. UniStudy extracts every question, sub-part, and marking rubric for timed simulation.'
+                    : selectedCourseFilter
+                    ? 'Nothing has been synced or uploaded for this course code. Papers appear here once the bank sync finds them or you upload one.'
                     : 'Try clearing your course, year, or exam type filters to view archived papers.'}
                 </p>
               </div>
@@ -906,6 +910,19 @@ export default function PastPapersDashboard() {
                   <Upload className="w-4 h-4 mr-2" />
                   Upload First Examination Paper
                 </Button>
+              ) : selectedCourseFilter ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => handleOpenUpload(selectedCourseFilter)}
+                    className="bg-[#00004E] dark:bg-[#D89A06] dark:text-[#00004E] hover:bg-[#00003E] dark:hover:bg-[#C28905] text-white shrink-0 cursor-pointer px-6 h-10 shadow-xs"
+                  >
+                    <Upload className="w-4 h-4 mr-2" />
+                    Upload Paper for This Course
+                  </Button>
+                  <Button variant="outline" onClick={clearAllFilters} className="shrink-0 cursor-pointer">
+                    View All Banks
+                  </Button>
+                </div>
               ) : (
                 <Button variant="outline" onClick={clearAllFilters} className="shrink-0 cursor-pointer">
                   Reset Filters
