@@ -221,12 +221,14 @@ export default function PastPapersDashboard() {
     nextPapers: PastPaperRecord[];
     nextAttempts: PastPaperAttemptRecord[];
   }> => {
+    // The auth session lives in httpOnly cookies that this browser client
+    // cannot read. The API routes below authenticate server-side, so never
+    // bail out when getSession() is empty - use it only opportunistically
+    // (e.g. the attempts query).
     const {
       data: { session },
     } = await supabase.auth.getSession();
-    if (!session) {
-      return { nextCourses: [], nextPapers: [], nextAttempts: [] };
-    }
+    const currentUserId = session?.user?.id ?? null;
 
     const [coursesRes, papersRes, attemptsRes] = await Promise.allSettled([
       fetch('/api/courses', { cache: 'no-store' })
@@ -237,14 +239,16 @@ export default function PastPapersDashboard() {
         .then((r) => (r.ok ? r.json() : []))
         .catch(() => apiFetch('/v1/past-questions'))
         .catch(() => []),
-      supabase
-        .from('past_paper_attempts')
-        .select(
-          'id, past_paper_id, score_percentage, started_at, completed_at, past_papers!past_paper_attempts_past_paper_id_fkey(id, title, year, course_id)'
-        )
-        .eq('user_id', session.user.id)
-        .order('started_at', { ascending: false })
-        .limit(30),
+      currentUserId
+        ? supabase
+            .from('past_paper_attempts')
+            .select(
+              'id, past_paper_id, score_percentage, started_at, completed_at, past_papers!past_paper_attempts_past_paper_id_fkey(id, title, year, course_id)'
+            )
+            .eq('user_id', currentUserId)
+            .order('started_at', { ascending: false })
+            .limit(30)
+        : Promise.resolve({ data: [] as any[] }),
     ]);
 
     const allFetchedCourses =
@@ -282,7 +286,6 @@ export default function PastPapersDashboard() {
       .map((c) => (c.course_code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''))
       .filter(Boolean);
 
-    const currentUserId = session?.user?.id;
     const nextPapers = rawPapers.filter((p) => {
       // If paper is explicitly linked to an archived course, hide it!
       if (p.course_id && archivedCourseIdSet.has(p.course_id)) return false;

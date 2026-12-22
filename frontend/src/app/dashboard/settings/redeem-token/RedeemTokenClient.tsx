@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { CheckCircle2, Gift, History, RefreshCw, Ticket, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { createClient } from '@/lib/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,7 +24,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   token_exhausted: 'This token has already been used up.',
   token_revoked: 'This token was revoked by an administrator.',
   rate_limited: 'Too many attempts. Wait a few minutes and try again.',
-  not_authenticated: 'Please sign in again and retry.',
+  not_authenticated: 'Your session expired. Please sign in again.',
+  redeem_failed: 'Could not redeem right now. Please try again.',
 };
 
 export function RedeemTokenClient({
@@ -56,40 +56,41 @@ export function RedeemTokenClient({
     setError(null);
     setSuccess(null);
     try {
-      const supabase = createClient();
-      const { data, error: rpcError } = await supabase.rpc('redeem_token_credit', {
-        p_token: trimmed,
+      const res = await fetch('/api/tokens/redeem', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: trimmed }),
       });
+      const data = await res.json().catch(() => ({}));
 
-      if (rpcError) {
-        setError(rpcError.message || 'Could not redeem this token.');
+      if (res.status === 401) {
+        setError(ERROR_MESSAGES.not_authenticated);
+        return;
+      }
+      if (!res.ok || !data?.success) {
+        const key = data?.error ?? 'redeem_failed';
+        setError(ERROR_MESSAGES[key] ?? ERROR_MESSAGES.redeem_failed);
         inputRef.current?.focus();
         return;
       }
 
-      const result = (data ?? {}) as { success?: boolean; error?: string; credits_added?: number; new_balance?: number };
-      if (!result.success) {
-        const msg = ERROR_MESSAGES[result.error ?? ''] ?? 'Could not redeem this token.';
-        setError(msg);
-        inputRef.current?.focus();
-        return;
-      }
-
-      const added = result.credits_added ?? 0;
-      const newBalance = result.new_balance ?? balance + added;
+      const added = Number(data.credits_added) || 0;
+      const newBalance = Number(data.new_balance) || balance + added;
       setBalance(newBalance);
       setSuccess({ credits: added, balance: newBalance });
       setCode('');
-      setHistory((prev) => [
-        {
-          id: `local-${Date.now()}`,
-          success: true,
-          reason: null,
-          credits: added,
-          created_at: new Date().toISOString(),
-        },
-        ...prev,
-      ].slice(0, 5));
+      setHistory((prev) =>
+        [
+          {
+            id: `local-${Date.now()}`,
+            success: true,
+            reason: null,
+            credits: added,
+            created_at: new Date().toISOString(),
+          },
+          ...prev,
+        ].slice(0, 5)
+      );
       toast.success(`${added} credits added to your wallet`);
     } catch (err: any) {
       setError(err?.message || 'Something went wrong. Try again.');
