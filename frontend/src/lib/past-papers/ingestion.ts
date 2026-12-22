@@ -271,7 +271,7 @@ async function findExistingPaper(supabase: any, args: {
     try {
       const { data: byKlok } = await supabase
         .from('past_papers')
-        .select('id, title, course_id, klok_id, past_paper_pages(id, image_url)')
+        .select('id, title, course_id, klok_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
         .eq('klok_id', String(paperItem.id))
         .limit(1)
         .maybeSingle();
@@ -281,7 +281,7 @@ async function findExistingPaper(supabase: any, args: {
 
   let checkQuery = supabase
     .from('past_papers')
-    .select('id, title, course_id, klok_id, past_paper_pages(id, image_url)')
+    .select('id, title, course_id, klok_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
     .eq('year', year)
     .eq('exam_type', examType);
 
@@ -593,7 +593,7 @@ export async function syncCoursePapersFromKlok(
         try {
           const { data: existingById } = await supabase
             .from('past_papers')
-            .select('id, past_paper_pages(id)')
+            .select('id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id)')
             .eq('klok_id', String(item.id))
             .limit(1)
             .maybeSingle();

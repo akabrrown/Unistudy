@@ -210,7 +210,7 @@ export async function GET(req: NextRequest) {
     // 1. Resolve the paper from the local bank only. Non-UUID ids are legacy
     // external ids, so they are matched against the stored klok_id column.
     const paperSelect =
-      '*, past_paper_pages(image_url), past_paper_questions(id, question_number, text_content, marks_available)';
+      '*, past_paper_pages!past_paper_pages_past_paper_id_fkey(image_url), past_paper_questions(id, question_number, text_content, marks_available)';
 
     try {
       const query = supabase.from('past_papers').select(paperSelect);
