@@ -20,17 +20,17 @@ CREATE TABLE IF NOT EXISTS public.admin_tokens (
 ALTER TABLE public.admin_tokens ENABLE ROW LEVEL SECURITY;
 
 -- Service‑role only policies (no client policies)
-CREATE POLICY "admin_tokens_service_role_insert"
+CREATE POLICY IF NOT EXISTS "admin_tokens_service_role_insert"
   ON public.admin_tokens FOR INSERT
   TO service_role
   WITH CHECK (true);
 
-CREATE POLICY "admin_tokens_service_role_select"
+CREATE POLICY IF NOT EXISTS "admin_tokens_service_role_select"
   ON public.admin_tokens FOR SELECT
   TO service_role
   USING (true);
 
-CREATE POLICY "admin_tokens_service_role_update"
+CREATE POLICY IF NOT EXISTS "admin_tokens_service_role_update"
   ON public.admin_tokens FOR UPDATE
   TO service_role
   USING (true);
