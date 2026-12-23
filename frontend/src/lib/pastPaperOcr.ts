@@ -3,6 +3,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import Groq from 'groq-sdk';
 import { extractText as extractPdfText, getDocumentProxy } from 'unpdf';
 import { compressPdfBuffer } from '@/lib/pdf/compressPdf';
+import { getGeminiApiKeys } from '@/lib/ai/geminiKeys';
 import {
   GEMINI_CANDIDATE_MODELS,
   GROQ_VISION_MODELS,
@@ -302,22 +303,6 @@ async function collectPaperPageImages(options: {
 
   allPages.sort((a, b) => a.pageNum - b.pageNum);
   return { pageImages: allPages, upgradedCloudinaryUrl };
-}
-
-/**
- * All configured Gemini keys, primary first. A backup key (e.g. a second
- * project) is tried when the primary fails, so an expired key never disables
- * extraction entirely. Values are never logged.
- */
-function getGeminiApiKeys(): string[] {
-  const keys = [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_API_KEY_BACKUP,
-    process.env.GEMINI_API_KEY_2,
-  ]
-    .map((k) => (k || '').trim())
-    .filter(Boolean);
-  return Array.from(new Set(keys));
 }
 
 async function extractDirectPdfWithGemini(
