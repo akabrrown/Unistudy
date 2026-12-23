@@ -1,10 +1,12 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import Groq from 'groq-sdk';
+import { extractText as extractPdfText, getDocumentProxy } from 'unpdf';
 import { compressPdfBuffer } from '@/lib/pdf/compressPdf';
 import {
   GEMINI_CANDIDATE_MODELS,
   GROQ_VISION_MODELS,
+  GROQ_SMART_MODELS,
   OPENROUTER_VISION_MODELS,
 } from '../../../shared/constants/aiModels';
 import {
@@ -110,9 +112,11 @@ Rules:
 - For structured, case study, database design, calculation, or essay questions, set "question_type": "theory".
 - If there is a table, transcribe it as a markdown table inside "text_content". If there is a figure/diagram, describe it briefly in brackets e.g. [Diagram: ER entities...].
 - NEVER invent questions or output generic study placeholders. If a page only contains an instruction cover sheet and zero questions, return {"questions": []}.
+- "total_questions" MUST be the total number of examination questions you can see in this ${isChunk ? 'page set' : 'document'}, counted even if you could not transcribe every one of them. Never set it lower than the number of items you return.
 
 Return ONLY valid JSON (no markdown fences):
 {
+  "total_questions": 0,
   "questions": [
     {
       "question_number": "1",
@@ -123,6 +127,76 @@ Return ONLY valid JSON (no markdown fences):
     }
   ]
 }`;
+}
+
+/**
+ * Reads the model-declared total question count. Used to decide whether an
+ * extraction pass covered the whole document or was truncated.
+ */
+function parseDeclaredTotal(rawResponse: string): number | null {
+  const m = String(rawResponse || '').match(/"total_questions"\s*:\s*(\d+)/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Reads the embedded text layer of a PDF (no OCR, no AI). Returns '' for
+ * scanned papers that contain only images.
+ */
+async function extractPdfTextLayer(pdfBuffer: Buffer): Promise<string> {
+  try {
+    const pdf = await getDocumentProxy(new Uint8Array(pdfBuffer));
+    const { text } = await extractPdfText(pdf, { mergePages: true });
+    const merged = Array.isArray(text) ? text.join('\n') : text;
+    return String(merged || '').replace(/\u0000/g, '').trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Structures questions from the PDF text layer with a Groq text model.
+ * This is the most accurate path for digitally-created papers: the model reads
+ * exact characters instead of guessing from pixels.
+ */
+async function extractQuestionsFromTextLayer(
+  text: string,
+  courseCode: string,
+  paperTitle: string
+): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null; declaredTotal: number | null }> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) return { questions: [], providerUsed: null, declaredTotal: null };
+
+  const groq = new Groq({ apiKey });
+  const prompt = buildQuestionExtractionPrompt(courseCode, paperTitle, false);
+  const body = text.length > 120000 ? text.slice(0, 120000) : text;
+
+  for (const model of GROQ_SMART_MODELS) {
+    try {
+      const completion = await withTimeout(
+        groq.chat.completions.create({
+          model,
+          temperature: 0.1,
+          max_tokens: 6000,
+          messages: [
+            { role: 'user', content: `${prompt}\n\nEXAM PAPER TEXT (verbatim):\n${body}` },
+          ],
+        }),
+        25000,
+        `groq-text:${model}`
+      );
+      const content = completion.choices?.[0]?.message?.content || '';
+      const parsed = parseExtractedQuestionsPayload(content);
+      if (parsed.length > 0) {
+        return { questions: parsed, providerUsed: `groq-text:${model}`, declaredTotal: parseDeclaredTotal(content) };
+      }
+    } catch (err: any) {
+      console.warn(`[PastPaperOCR] Groq text (${model}) notice:`, err?.message || err);
+    }
+  }
+
+  return { questions: [], providerUsed: null, declaredTotal: null };
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
@@ -213,59 +287,86 @@ async function collectPaperPageImages(options: {
     return { pageImages: [], upgradedCloudinaryUrl: null };
   }
 
-  const batch1 = await rasterizeCloudinaryPdfPages(effectiveImagePdfUrl, [1, 2, 3, 4, 5, 6]);
-  let allPages = [...batch1];
+  // Probe pages in windows until one is unavailable (up to 20 pages). The old
+  // two-window probe lost every page after page 12 on longer exam papers.
+  const PAGE_WINDOW = 6;
+  const MAX_PAGES = 20;
+  let allPages: PageImagePart[] = [];
 
-  // If page 6 exists, probe pages 7..12 as well (supports 7+ page scanned exam papers)
-  if (batch1.some((p) => p.pageNum === 6)) {
-    const batch2 = await rasterizeCloudinaryPdfPages(effectiveImagePdfUrl, [7, 8, 9, 10, 11, 12]);
-    allPages = [...allPages, ...batch2];
+  for (let start = 1; start <= MAX_PAGES; start += PAGE_WINDOW) {
+    const windowPages = Array.from({ length: PAGE_WINDOW }, (_, i) => start + i);
+    const batch = await rasterizeCloudinaryPdfPages(effectiveImagePdfUrl, windowPages);
+    allPages = [...allPages, ...batch];
+    if (!batch.some((p) => p.pageNum === start + PAGE_WINDOW - 1)) break;
   }
 
   allPages.sort((a, b) => a.pageNum - b.pageNum);
   return { pageImages: allPages, upgradedCloudinaryUrl };
 }
 
+/**
+ * All configured Gemini keys, primary first. A backup key (e.g. a second
+ * project) is tried when the primary fails, so an expired key never disables
+ * extraction entirely. Values are never logged.
+ */
+function getGeminiApiKeys(): string[] {
+  const keys = [
+    process.env.GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY_BACKUP,
+    process.env.GEMINI_API_KEY_2,
+  ]
+    .map((k) => (k || '').trim())
+    .filter(Boolean);
+  return Array.from(new Set(keys));
+}
+
 async function extractDirectPdfWithGemini(
   pdfBuffer: Buffer,
   courseCode: string,
   paperTitle: string
-): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null }> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || pdfBuffer.byteLength > 14 * 1024 * 1024) {
+): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null; declaredTotal?: number | null }> {
+  const apiKeys = getGeminiApiKeys();
+  if (apiKeys.length === 0 || pdfBuffer.byteLength > 14 * 1024 * 1024) {
     return { questions: [], providerUsed: null };
   }
 
-  const genAI = new GoogleGenerativeAI(apiKey);
   const base64Pdf = pdfBuffer.toString('base64');
   const models = Array.from(new Set([...GEMINI_CANDIDATE_MODELS])).slice(0, 4);
   const directPrompt = buildQuestionExtractionPrompt(courseCode, paperTitle, false);
 
   // Fast 1-pass structured extraction first (handles typed + clean multi-page PDFs within 20s)
-  for (const modelName of models) {
-    try {
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        generationConfig: {
-          maxOutputTokens: 16384,
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-        },
-      });
-      const res = await withTimeout(
-        model.generateContent([
-          { inlineData: { data: base64Pdf, mimeType: 'application/pdf' } },
-          { text: directPrompt },
-        ]),
-        22000,
-        `gemini-pdf:${modelName}`
-      );
-      const parsed = parseExtractedQuestionsPayload(res.response.text());
-      if (parsed.length > 0) {
-        return { questions: parsed, providerUsed: `gemini-pdf:${modelName}` };
+  for (let keyIndex = 0; keyIndex < apiKeys.length; keyIndex++) {
+    const genAI = new GoogleGenerativeAI(apiKeys[keyIndex]);
+    for (const modelName of models) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            maxOutputTokens: 16384,
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+          },
+        });
+        const res = await withTimeout(
+          model.generateContent([
+            { inlineData: { data: base64Pdf, mimeType: 'application/pdf' } },
+            { text: directPrompt },
+          ]),
+          22000,
+          `gemini-pdf:${modelName}`
+        );
+        const rawText = res.response.text();
+        const parsed = parseExtractedQuestionsPayload(rawText);
+        if (parsed.length > 0) {
+          return {
+            questions: parsed,
+            providerUsed: `gemini-pdf:${modelName}${keyIndex > 0 ? ':backup-key' : ''}`,
+            declaredTotal: parseDeclaredTotal(rawText),
+          };
+        }
+      } catch (err: any) {
+        console.warn(`[PastPaperOCR] Gemini PDF direct (${modelName}, key ${keyIndex + 1}) notice:`, err?.message || err);
       }
-    } catch (err: any) {
-      console.warn(`[PastPaperOCR] Gemini PDF direct (${modelName}) notice:`, err?.message || err);
     }
   }
 
@@ -275,37 +376,44 @@ async function extractDirectPdfWithGemini(
 async function extractChunkWithGeminiVision(
   chunk: PageImagePart[],
   prompt: string
-): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null }> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return { questions: [], providerUsed: null };
+): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null; declaredTotal?: number | null }> {
+  const apiKeys = getGeminiApiKeys();
+  if (apiKeys.length === 0) return { questions: [], providerUsed: null };
 
-  const genAI = new GoogleGenerativeAI(apiKey);
   const models = Array.from(new Set([...GEMINI_CANDIDATE_MODELS])).slice(0, 3);
   const parts = chunk.map((img) => ({
     inlineData: { data: img.data, mimeType: img.mimeType as 'image/jpeg' },
   }));
 
-  for (const modelName of models) {
-    try {
-      const model = genAI.getGenerativeModel({
-        model: modelName,
-        generationConfig: {
-          maxOutputTokens: 8192,
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-        },
-      });
-      const result = await withTimeout(
-        model.generateContent([prompt, ...parts]),
-        20000,
-        `gemini-vision:${modelName}`
-      );
-      const parsed = parseExtractedQuestionsPayload(result.response.text());
-      if (parsed.length > 0) {
-        return { questions: parsed, providerUsed: `gemini-vision:${modelName}` };
+  for (let keyIndex = 0; keyIndex < apiKeys.length; keyIndex++) {
+    const genAI = new GoogleGenerativeAI(apiKeys[keyIndex]);
+    for (const modelName of models) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            maxOutputTokens: 8192,
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+          },
+        });
+        const result = await withTimeout(
+          model.generateContent([prompt, ...parts]),
+          20000,
+          `gemini-vision:${modelName}`
+        );
+        const rawText = result.response.text();
+        const parsed = parseExtractedQuestionsPayload(rawText);
+        if (parsed.length > 0) {
+          return {
+            questions: parsed,
+            providerUsed: `gemini-vision:${modelName}${keyIndex > 0 ? ':backup-key' : ''}`,
+            declaredTotal: parseDeclaredTotal(rawText),
+          };
+        }
+      } catch (err: any) {
+        console.warn(`[PastPaperOCR] Gemini Vision (${modelName}, key ${keyIndex + 1}) notice:`, err?.message || err);
       }
-    } catch (err: any) {
-      console.warn(`[PastPaperOCR] Gemini Vision (${modelName}) notice:`, err?.message || err);
     }
   }
 
@@ -315,7 +423,7 @@ async function extractChunkWithGeminiVision(
 async function extractChunkWithGroqVision(
   chunk: PageImagePart[],
   prompt: string
-): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null }> {
+): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null; declaredTotal?: number | null }> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) return { questions: [], providerUsed: null };
 
@@ -345,7 +453,7 @@ async function extractChunkWithGroqVision(
       const content = completion.choices?.[0]?.message?.content || '';
       const parsed = parseExtractedQuestionsPayload(content);
       if (parsed.length > 0) {
-        return { questions: parsed, providerUsed: `groq-vision:${model}` };
+        return { questions: parsed, providerUsed: `groq-vision:${model}`, declaredTotal: parseDeclaredTotal(content) };
       }
     } catch (err: any) {
       console.warn(`[PastPaperOCR] Groq Vision (${model}) notice:`, err?.message || err);
@@ -358,7 +466,7 @@ async function extractChunkWithGroqVision(
 async function extractChunkWithOpenRouterVision(
   chunk: PageImagePart[],
   prompt: string
-): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null }> {
+): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null; declaredTotal?: number | null }> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) return { questions: [], providerUsed: null };
 
@@ -395,7 +503,7 @@ async function extractChunkWithOpenRouterVision(
       const content = data?.choices?.[0]?.message?.content || '';
       const parsed = parseExtractedQuestionsPayload(content);
       if (parsed.length > 0) {
-        return { questions: parsed, providerUsed: `openrouter-vision:${model}` };
+        return { questions: parsed, providerUsed: `openrouter-vision:${model}`, declaredTotal: parseDeclaredTotal(content) };
       }
     } catch (err: any) {
       console.warn(`[PastPaperOCR] OpenRouter Vision (${model}) notice:`, err?.message || err);
@@ -409,7 +517,7 @@ async function extractDirectPdfWithOpenRouter(
   pdfBuffer: Buffer,
   courseCode: string,
   paperTitle: string
-): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null }> {
+): Promise<{ questions: ExtractedQuestionItem[]; providerUsed: string | null; declaredTotal?: number | null }> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey || pdfBuffer.byteLength > 12 * 1024 * 1024) {
     return { questions: [], providerUsed: null };
@@ -449,7 +557,7 @@ async function extractDirectPdfWithOpenRouter(
       const content = data?.choices?.[0]?.message?.content || '';
       const parsed = parseExtractedQuestionsPayload(content);
       if (parsed.length > 0) {
-        return { questions: parsed, providerUsed: `openrouter-pdf:${model}` };
+        return { questions: parsed, providerUsed: `openrouter-pdf:${model}`, declaredTotal: parseDeclaredTotal(content) };
       }
     } catch (err: any) {
       console.warn(`[PastPaperOCR] OpenRouter PDF (${model}) notice:`, err?.message || err);
@@ -484,16 +592,47 @@ export async function extractQuestionsFromPaper(options: {
   const { paperIdHint, paperTitle, courseCode, pdfBuffer, fileUrl, mimeType } = options;
   const isImageUpload = Boolean(mimeType && mimeType.startsWith('image/'));
 
-  // 1. Direct PDF extraction first when PDF buffer is available
+  // Partial passes are merged at the end so nothing extracted early is lost.
+  const partials: ExtractedQuestionItem[][] = [];
+
+  // 0. Text-layer first (exact characters, no OCR guessing). Only runs when the
+  // PDF actually has an embedded text layer; scanned papers fall through.
+  if (pdfBuffer && !isImageUpload) {
+    const textLayer = await extractPdfTextLayer(pdfBuffer);
+    if (textLayer.replace(/\s+/g, ' ').length >= 400) {
+      const textRes = await extractQuestionsFromTextLayer(textLayer, courseCode, paperTitle);
+      if (textRes.questions.length > 0) {
+        const declared = textRes.declaredTotal ?? null;
+        if (declared === null || textRes.questions.length >= declared) {
+          return {
+            questions: textRes.questions,
+            upgradedCloudinaryUrl: null,
+            providerUsed: textRes.providerUsed,
+          };
+        }
+        partials.push(textRes.questions);
+      }
+    }
+  }
+
+  // 1. Direct PDF extraction first when PDF buffer is available. Only accept
+  // it as final when it covered everything the model itself declared; a
+  // truncated pass is merged with the per-page pass below so the remaining
+  // questions are never silently lost.
   if (pdfBuffer && !isImageUpload) {
     const directGemini = await extractDirectPdfWithGemini(pdfBuffer, courseCode, paperTitle);
-    if (directGemini.questions.length > 0) {
+    const declared = directGemini.declaredTotal ?? null;
+    const looksComplete =
+      directGemini.questions.length > 0 &&
+      (declared === null || directGemini.questions.length >= declared);
+    if (looksComplete) {
       return {
         questions: directGemini.questions,
         upgradedCloudinaryUrl: null,
         providerUsed: directGemini.providerUsed,
       };
     }
+    if (directGemini.questions.length > 0) partials.push(directGemini.questions);
   }
 
   // 2. Rasterize pages into JPEGs (critical for camera-photo / scanned PDFs!)
@@ -536,7 +675,7 @@ export async function extractQuestionsFromPaper(options: {
       })
     );
 
-    const merged = mergeExtractedQuestionChunks(chunkResults);
+    const merged = mergeExtractedQuestionChunks([...partials, ...chunkResults]);
     if (merged.length > 0) {
       return {
         questions: merged,

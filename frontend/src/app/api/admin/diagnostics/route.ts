@@ -81,31 +81,58 @@ export async function POST() {
 
   const results: CheckResult[] = [];
 
-  // --- Gemini ---
+  // --- Gemini (checks primary + backup keys) ---
   {
-    const key = process.env.GEMINI_API_KEY;
-    const base: CheckResult = { provider: 'gemini', label: 'Google Gemini', configured: Boolean(key), ok: null };
-    if (!key) {
+    const keys = [
+      ['primary', process.env.GEMINI_API_KEY],
+      ['backup', process.env.GEMINI_API_KEY_BACKUP],
+      ['key3', process.env.GEMINI_API_KEY_2],
+    ].filter(([, k]) => Boolean(k)) as [string, string][];
+
+    const base: CheckResult = { provider: 'gemini', label: 'Google Gemini', configured: keys.length > 0, ok: null };
+    if (keys.length === 0) {
       results.push({ ...base, detail: 'GEMINI_API_KEY is missing' });
     } else {
-      const { value, error: err, latencyMs } = await timed(async () => {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`, {
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+      const keyStatus: Record<string, string> = {};
+      let workingModels: string[] | null = null;
+      let firstError: string | undefined;
+      let totalLatency = 0;
+
+      for (const [label, key] of keys) {
+        const { value, error: err, latencyMs } = await timed(async () => {
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`, {
+            signal: AbortSignal.timeout(TIMEOUT_MS),
+          });
+          const json = await res.json();
+          if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}`);
+          return (json.models || [])
+            .filter((m: any) => (m.supportedGenerationMethods || []).includes('generateContent'))
+            .map((m: any) => String(m.name).replace('models/', ''));
         });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}`);
-        return (json.models || [])
-          .filter((m: any) => (m.supportedGenerationMethods || []).includes('generateContent'))
-          .map((m: any) => String(m.name).replace('models/', ''));
-      });
-      const available = value || [];
+        totalLatency += latencyMs;
+        if (err) {
+          keyStatus[label] = `FAILING (${err.slice(0, 60)})`;
+          firstError = firstError || `${label}: ${err}`;
+        } else {
+          keyStatus[label] = `ok (${(value || []).length} models)`;
+          if (!workingModels) workingModels = value || [];
+        }
+      }
+
       results.push({
         ...base,
-        ok: !err,
-        latencyMs,
-        detail: err,
-        availableModels: available,
-        staleModels: err ? [] : staleModels(GEMINI_CANDIDATE_MODELS, available),
+        ok: workingModels !== null,
+        latencyMs: totalLatency,
+        detail:
+          workingModels === null
+            ? firstError
+            : Object.entries(keyStatus)
+                .filter(([, s]) => s.startsWith('FAILING'))
+                .map(([k, s]) => `${k} key ${s}`)
+                .join(' · ') || undefined,
+        availableModels: workingModels || [],
+        staleModels: workingModels ? staleModels(GEMINI_CANDIDATE_MODELS, workingModels) : [],
+        meta: keyStatus,
       });
     }
   }
