@@ -16,11 +16,20 @@ const FIRST_SEEN_KEY = 'unistudy_review_first_seen_v1';
 
 function safeGet(key: string) {
   if (typeof window === 'undefined') return null;
-  try { return localStorage.getItem(key); } catch { return null; }
+  try {
+    const v = localStorage.getItem(key);
+    if (v !== null) return v;
+  } catch {}
+  // Cookie fallback: localStorage may be blocked or cleared between visits.
+  const match = document.cookie.match(new RegExp(`(?:^|; )${key}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
 }
 function safeSet(key: string, value: string) {
   if (typeof window === 'undefined') return;
   try { localStorage.setItem(key, value); } catch {}
+  try {
+    document.cookie = `${key}=${encodeURIComponent(value)}; Max-Age=31536000; Path=/; SameSite=Lax`;
+  } catch {}
 }
 
 export function ReviewPrompt() {

@@ -5,6 +5,37 @@ import Link from 'next/link';
 import { Cookie, X } from 'lucide-react';
 
 const NOTICE_ACK_KEY = 'unistudy_storage_notice_ack_v1';
+const NOTICE_ACK_COOKIE = 'unistudy_storage_notice_ack';
+
+/**
+ * Reads the acknowledgement from localStorage first, then from a first-party
+ * cookie. localStorage can be blocked/cleared (private mode, extensions,
+ * storage pressure), which previously made this banner reappear forever.
+ */
+function hasAcknowledged(): boolean {
+  try {
+    if (window.localStorage.getItem(NOTICE_ACK_KEY)) return true;
+  } catch {
+    // storage blocked
+  }
+  return document.cookie
+    .split(';')
+    .some((part) => part.trim().startsWith(`${NOTICE_ACK_COOKIE}=`));
+}
+
+function persistAcknowledgement() {
+  const value = new Date().toISOString();
+  try {
+    window.localStorage.setItem(NOTICE_ACK_KEY, value);
+  } catch {
+    // Ignore storage errors – the cookie below is the fallback
+  }
+  try {
+    document.cookie = `${NOTICE_ACK_COOKIE}=${encodeURIComponent(value)}; Max-Age=31536000; Path=/; SameSite=Lax`;
+  } catch {
+    // Ignore cookie errors
+  }
+}
 
 /**
  * Lightweight, non-blocking disclosure banner for strictly essential auth cookies
@@ -14,22 +45,11 @@ export function StorageNoticeBanner() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    try {
-      const ack = window.localStorage.getItem(NOTICE_ACK_KEY);
-      if (!ack) {
-        setVisible(true);
-      }
-    } catch {
-      // Ignore storage access restriction
-    }
+    setVisible(!hasAcknowledged());
   }, []);
 
   const dismiss = () => {
-    try {
-      window.localStorage.setItem(NOTICE_ACK_KEY, new Date().toISOString());
-    } catch {
-      // Ignore storage errors
-    }
+    persistAcknowledgement();
     setVisible(false);
   };
 

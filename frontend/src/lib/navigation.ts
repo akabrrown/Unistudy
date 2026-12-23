@@ -3,7 +3,7 @@ import {
   LayoutDashboard, BrainCircuit, BookOpen, CalendarDays, Camera, FileText, LineChart,
   Accessibility, CreditCard, PlaySquare, User as UserIcon, Award, Calculator, Plus,
   Archive, Upload, Clock, Pin, Compass, Target, Timer, Search, Shield, Users, Settings, Gift,
-  Activity, ShieldAlert, Cpu, Mail, UserPlus, Building, Globe, LifeBuoy, CloudDownload,
+  Activity, ShieldAlert, Cpu, Mail, UserPlus, Building, Globe, LifeBuoy, CloudDownload, MessageSquare,
 } from 'lucide-react';
 
 export type AppRole = 'student' | 'admin';
@@ -81,6 +81,7 @@ export const ADMIN_NAV_GROUPS = [
     { id:'admin-onboarding', label:'Onboarding & Help', href:'/admin/onboarding', icon:Compass },
     { id:'admin-ai', label:'AI Infrastructure', href:'/admin/ai-infrastructure', icon:Cpu },
     { id:'admin-announcements', label:'Announcements', href:'/admin/announcements', icon:Mail },
+    { id:'admin-reviews', label:'Student Reviews', href:'/admin/reviews', icon:MessageSquare },
     { id:'admin-referrals', label:'Referrals', href:'/admin/referrals', icon:UserPlus },
     { id:'admin-audit', label:'Audit Logs', href:'/admin/audit', icon:Activity },
     { id:'admin-settings', label:'Platform Settings', href:'/admin/settings', icon:Settings },
