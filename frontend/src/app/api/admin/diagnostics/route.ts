@@ -95,24 +95,39 @@ export async function POST() {
       results.push({ ...base, detail: 'GEMINI_API_KEY is missing' });
     } else {
       const keyStatus: Record<string, string> = {};
+      const keyHints: Record<string, string> = {};
       let workingModels: string[] | null = null;
       let firstError: string | undefined;
       let totalLatency = 0;
 
       for (const [label, key] of keys) {
+        // Flag common Vercel paste mistakes without ever exposing key characters.
+        const quoted = /^["']|["']$/.test(key);
+        const whitespace = /\s/.test(key);
+        if (quoted || whitespace) {
+          keyHints[`${label}_env`] = quoted
+            ? 'value appears quoted - remove surrounding quotes in Vercel'
+            : 'value contains whitespace - remove spaces/newlines in Vercel';
+        } else if (!/^AQ\.|^AIza/.test(key)) {
+          keyHints[`${label}_env`] = 'unexpected key prefix (expected AQ. or AIza)';
+        }
+
         const { value, error: err, latencyMs } = await timed(async () => {
           const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`, {
             signal: AbortSignal.timeout(TIMEOUT_MS),
           });
           const json = await res.json();
-          if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}`);
+          if (!res.ok) {
+            const code = json?.error?.status ? `${json.error.status}: ` : '';
+            throw new Error(`HTTP ${res.status} ${code}${json?.error?.message || 'request failed'}`);
+          }
           return (json.models || [])
             .filter((m: any) => (m.supportedGenerationMethods || []).includes('generateContent'))
             .map((m: any) => String(m.name).replace('models/', ''));
         });
         totalLatency += latencyMs;
         if (err) {
-          keyStatus[label] = `FAILING (${err.slice(0, 60)})`;
+          keyStatus[label] = `FAILING (${err.slice(0, 90)})`;
           firstError = firstError || `${label}: ${err}`;
         } else {
           keyStatus[label] = `ok (${(value || []).length} models)`;
@@ -133,7 +148,7 @@ export async function POST() {
                 .join(' · ') || undefined,
         availableModels: workingModels || [],
         staleModels: workingModels ? staleModels(GEMINI_CANDIDATE_MODELS, workingModels) : [],
-        meta: keyStatus,
+        meta: { ...keyStatus, ...keyHints },
       });
     }
   }
