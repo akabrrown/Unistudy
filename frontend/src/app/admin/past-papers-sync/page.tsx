@@ -3,7 +3,7 @@ import { PastPapersSyncClient, type SyncStateRow } from './PastPapersSyncClient'
 
 export const metadata = {
   title: 'Past Questions Sync | UniStudy Admin',
-  description: 'Run and monitor the KLOK past-paper bank sync',
+  description: 'Run and monitor the past-paper bank sync',
 };
 
 export const dynamic = 'force-dynamic';

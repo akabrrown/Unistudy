@@ -93,6 +93,7 @@ export function PastPapersSyncClient({
     lastUpdated: string | null;
     stale: boolean;
     sourceEnabled: boolean;
+    paperSource?: 'klok' | 'upsa';
   } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState<'rebuild' | 'search' | 'status' | null>(null);
   const [archiveQuery, setArchiveQuery] = useState('');
@@ -109,6 +110,7 @@ export function PastPapersSyncClient({
           lastUpdated: data.lastUpdated ?? null,
           stale: Boolean(data.stale),
           sourceEnabled: Boolean(data.sourceEnabled),
+          paperSource: data.paperSource === 'upsa' ? 'upsa' : 'klok',
         });
       }
     } finally {
@@ -207,8 +209,9 @@ export function PastPapersSyncClient({
       }
 
       setSummary(data);
+      const sourceName = data.source === 'upsa' ? 'UPSA-Virtual archive' : 'KLOK';
       if (data.rateLimited) {
-        toast.warning('KLOK rate-limited the sync. It backed off and stopped this batch.');
+        toast.warning(`${sourceName} rate-limited the sync. It backed off and stopped this batch.`);
       } else {
         toast.success(`Sync finished: ${data.newlyIngested ?? 0} new paper(s) ingested`);
       }
@@ -227,7 +230,7 @@ export function PastPapersSyncClient({
     <>
       <AdminPageHeader
         title="Past Questions Sync"
-        subtitle="Pull KLOK past papers into the central bank. Scoped, capped and single-flight so KLOK and the server stay healthy."
+        subtitle={`Pull past papers into the central bank via ${archiveStatus?.paperSource === 'upsa' ? 'UPSA-Virtual archive' : 'KLOK'}. Scoped, capped and single-flight so the source and the server stay healthy.`}
         actions={
           <Button
             variant="outline"
