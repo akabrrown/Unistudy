@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAdminApi } from '@/lib/security/adminGuard';
+import { getAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
 import {
   GEMINI_CANDIDATE_MODELS,
@@ -249,7 +250,9 @@ export async function POST() {
       results.push({ ...base, detail: 'Supabase URL / service role key missing' });
     } else {
       const { error: err, latencyMs } = await timed(async () => {
-        const supabase = await createClient();
+        // Use service-role client: this is an admin-only diagnostics endpoint and
+        // the anon SSR client is subject to RLS/cookie context.
+        const supabase = getAdminClient();
         const { error: dbErr } = await supabase.from('profiles').select('id', { head: true, count: 'exact' }).limit(1);
         if (dbErr) throw new Error(dbErr.message);
       });
@@ -265,7 +268,9 @@ export async function POST() {
       results.push({ ...base, detail: 'UPSA_MOODLE_USERNAME / UPSA_MOODLE_PASSWORD missing' });
     } else {
       const { value, error: err, latencyMs } = await timed(async () => {
-        const supabase = await createClient();
+        // moodle_paper_index is service-role-only (RLS enabled, anon/auth revoked),
+        // so this check must use the admin client.
+        const supabase = getAdminClient();
         const { count, error: dbErr } = await supabase
           .from('moodle_paper_index')
           .select('*', { count: 'exact', head: true });
