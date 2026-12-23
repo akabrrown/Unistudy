@@ -80,6 +80,7 @@ export const ADMIN_NAV_GROUPS = [
     { id:'admin-support', label:'Support Desk', href:'/admin/support', icon:LifeBuoy },
     { id:'admin-onboarding', label:'Onboarding & Help', href:'/admin/onboarding', icon:Compass },
     { id:'admin-ai', label:'AI Infrastructure', href:'/admin/ai-infrastructure', icon:Cpu },
+    { id:'admin-diagnostics', label:'System & Keys Health', href:'/admin/diagnostics', icon:Activity },
     { id:'admin-announcements', label:'Announcements', href:'/admin/announcements', icon:Mail },
     { id:'admin-reviews', label:'Student Reviews', href:'/admin/reviews', icon:MessageSquare },
     { id:'admin-referrals', label:'Referrals', href:'/admin/referrals', icon:UserPlus },
