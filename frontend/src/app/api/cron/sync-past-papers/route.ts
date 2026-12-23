@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
+  getPaperSource,
   isKlokIngestEnabled,
   syncAllBankPapers,
   syncCoursePapersFromKlokWithLock,
@@ -66,6 +67,7 @@ async function handleSync(req: NextRequest) {
       return NextResponse.json(
         {
           success: false,
+          source: getPaperSource(),
           error: 'paper_source_credentials_missing',
           message: `The past-paper source is not configured: ${source} is missing from the server environment.`,
         },
@@ -83,6 +85,7 @@ async function handleSync(req: NextRequest) {
       if (out.locked) {
         return NextResponse.json({
           success: false,
+          source: getPaperSource(),
           mode: 'single-course',
           courseCode: specificCourseCode.toUpperCase(),
           error: 'sync_in_progress',
@@ -96,6 +99,7 @@ async function handleSync(req: NextRequest) {
       const result = out.result!;
       return NextResponse.json({
         success: true,
+        source: getPaperSource(),
         mode: 'single-course',
         courseCode: specificCourseCode.toUpperCase(),
         ...result,
@@ -111,6 +115,7 @@ async function handleSync(req: NextRequest) {
     if (summary.locked) {
       return NextResponse.json({
         success: false,
+        source: getPaperSource(),
         mode: 'all-courses',
         error: 'sync_in_progress',
         lockOwner: summary.lockOwner || null,
@@ -122,6 +127,7 @@ async function handleSync(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      source: getPaperSource(),
       mode: 'all-courses',
       ...summary,
       timestamp: new Date().toISOString(),

@@ -32,6 +32,7 @@ interface LockRow {
 
 interface SyncSummary {
   success?: boolean;
+  source?: 'klok' | 'upsa';
   mode?: string;
   error?: string;
   courseCode?: string;
@@ -325,6 +326,7 @@ export function PastPapersSyncClient({
                 {summary.error ? (
                   <p className="text-amber-600 dark:text-amber-400">{summary.error}</p>
                 ) : null}
+                {summary.source && <p>source: {summary.source === 'upsa' ? 'UPSA-Virtual archive' : 'KLOK (legacy)'}</p>}
                 {summary.mode && <p>mode: {summary.mode}</p>}
                 {summary.courseCode && <p>course: {summary.courseCode}</p>}
                 {summary.checkedCodes && <p>checked: {summary.checkedCodes.join(', ') || '-'}</p>}
@@ -332,7 +334,7 @@ export function PastPapersSyncClient({
                 {typeof summary.newlyIngested === 'number' && <p>newly ingested: {summary.newlyIngested}</p>}
                 {typeof summary.skippedExisting === 'number' && <p>skipped (already banked): {summary.skippedExisting}</p>}
                 {typeof summary.downloads === 'number' && <p>downloads: {summary.downloads}</p>}
-                {typeof summary.klokErrors === 'number' && <p>KLOK errors: {summary.klokErrors}</p>}
+                {typeof summary.klokErrors === 'number' && <p>{summary.source === 'upsa' ? 'UPSA archive' : 'KLOK'} errors: {summary.klokErrors}</p>}
                 {typeof summary.rateLimited === 'boolean' && <p>rate limited: {String(summary.rateLimited)}</p>}
                 {typeof summary.durationMs === 'number' && <p>duration: {(summary.durationMs / 1000).toFixed(1)}s</p>}
               </div>
