@@ -27,7 +27,6 @@ interface PastPaperItem {
   exam_type?: string | null;
   created_at?: string | null;
   user_id?: string | null;
-  isKlok?: boolean;
   download_url?: string | null;
   file_url?: string | null;
   question_count?: number;
@@ -75,7 +74,7 @@ export default function CoursePastPapersPage() {
       setCourse(courseData);
 
       // Bank-only read: server API returns this course's papers (course_id
-      // match OR exact normalized course-code match). It never calls KLOK.
+      // match OR exact normalized course-code match).
       const papersRes = await fetch(
         `/api/v1/past-questions?courseId=${encodeURIComponent(courseId)}`,
         { cache: 'no-store' }

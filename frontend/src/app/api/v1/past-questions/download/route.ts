@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
-// Bank-only: this route never contacts the external KLOK repository. Papers are
+// Bank-only: this route never contacts the UPSA-Virtual archive directly. Papers are
 // ingested into the local Supabase bank by the scheduled sync job, and every
 // request here is served from that bank.
 
@@ -208,7 +208,7 @@ export async function GET(req: NextRequest) {
     let resolvedPaperId: string | null = isUuid ? paperId : null;
 
     // 1. Resolve the paper from the local bank only. Non-UUID ids are legacy
-    // external ids, so they are matched against the stored klok_id column.
+    // archive ids, matched against the stored archive id column.
     const paperSelect =
       '*, past_paper_pages!past_paper_pages_past_paper_id_fkey(image_url), past_paper_questions(id, question_number, text_content, marks_available)';
 

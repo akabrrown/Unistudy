@@ -174,9 +174,9 @@ export async function POST(request: Request) {
           console.warn('[Courses POST] Notice linking past papers:', linkErr);
         }
 
-        // KLOK is never contacted on a user request. This course code is picked
-        // up by the once-a-day /api/cron/sync-past-papers job, which ingests new
-        // papers into the shared bank.
+        // The archive is never contacted on a user request. This course code is
+        // picked up by the once-a-day /api/cron/sync-past-papers job, which
+        // ingests new papers into the shared bank.
       }
     }
 

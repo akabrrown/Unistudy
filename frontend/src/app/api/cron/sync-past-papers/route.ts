@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
-  getPaperSource,
-  isKlokIngestEnabled,
+  isPaperSyncEnabled,
   syncAllBankPapers,
-  syncCoursePapersFromKlokWithLock,
+  syncCoursePapersWithLock,
 } from '@/lib/past-papers/ingestion';
 
 export const dynamic = 'force-dynamic';
@@ -62,14 +61,13 @@ async function handleSync(req: NextRequest) {
     const specificCourseCode = (searchParams.get('courseCode') || '').trim();
     const force = searchParams.get('force') === 'true';
 
-    if (!isKlokIngestEnabled()) {
-      const source = process.env.PAST_PAPER_SOURCE === 'upsa' ? 'UPSA archive (UPSA_MOODLE_USERNAME/PASSWORD)' : 'KLOK (KLOK_API_KEY)';
+    if (!isPaperSyncEnabled()) {
       return NextResponse.json(
         {
           success: false,
-          source: getPaperSource(),
+          source: 'upsa',
           error: 'paper_source_credentials_missing',
-          message: `The past-paper source is not configured: ${source} is missing from the server environment.`,
+          message: 'The UPSA-Virtual archive source is not configured: UPSA_MOODLE_USERNAME/PASSWORD are missing from the server environment.',
         },
         { status: 503 }
       );
@@ -77,7 +75,7 @@ async function handleSync(req: NextRequest) {
 
     // 2. Perform Bank Sync (single-flight lock prevents overlapping runs).
     if (specificCourseCode) {
-      const out = await syncCoursePapersFromKlokWithLock(specificCourseCode, {
+      const out = await syncCoursePapersWithLock(specificCourseCode, {
         force,
         owner: actor,
       });
@@ -85,7 +83,7 @@ async function handleSync(req: NextRequest) {
       if (out.locked) {
         return NextResponse.json({
           success: false,
-          source: getPaperSource(),
+          source: 'upsa',
           mode: 'single-course',
           courseCode: specificCourseCode.toUpperCase(),
           error: 'sync_in_progress',
@@ -99,7 +97,7 @@ async function handleSync(req: NextRequest) {
       const result = out.result!;
       return NextResponse.json({
         success: true,
-        source: getPaperSource(),
+        source: 'upsa',
         mode: 'single-course',
         courseCode: specificCourseCode.toUpperCase(),
         ...result,
@@ -115,7 +113,7 @@ async function handleSync(req: NextRequest) {
     if (summary.locked) {
       return NextResponse.json({
         success: false,
-        source: getPaperSource(),
+        source: 'upsa',
         mode: 'all-courses',
         error: 'sync_in_progress',
         lockOwner: summary.lockOwner || null,
@@ -127,7 +125,7 @@ async function handleSync(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      source: getPaperSource(),
+      source: 'upsa',
       mode: 'all-courses',
       ...summary,
       timestamp: new Date().toISOString(),

@@ -62,7 +62,6 @@ export async function GET() {
     { id: 'cloudinary', label: 'Cloudinary (file storage)', env: 'CLOUDINARY_API_KEY', models: [] },
     { id: 'supabase', label: 'Supabase', env: 'SUPABASE_SERVICE_ROLE_KEY', models: [] },
     { id: 'upsa', label: 'UPSA-Virtual archive', env: 'UPSA_MOODLE_USERNAME', models: [] },
-    { id: 'klok', label: 'KLOK (legacy source)', env: 'KLOK_API_KEY', models: [] },
   ].map((p) => ({
     ...p,
     configured: Boolean(process.env[p.env]),
@@ -70,7 +69,7 @@ export async function GET() {
   }));
 
   return NextResponse.json({
-    paperSource: process.env.PAST_PAPER_SOURCE === 'upsa' ? 'upsa' : 'klok',
+    paperSource: 'upsa',
     providers,
   });
 }
@@ -302,21 +301,9 @@ export async function POST() {
     }
   }
 
-  // --- KLOK (presence only) ---
-  {
-    const configured = Boolean(process.env.KLOK_API_KEY);
-    results.push({
-      provider: 'klok',
-      label: 'KLOK (legacy source)',
-      configured,
-      ok: null,
-      detail: configured ? 'configured (not called by any read path)' : 'KLOK_API_KEY missing',
-    });
-  }
-
   return NextResponse.json({
     checkedAt: new Date().toISOString(),
-    paperSource: process.env.PAST_PAPER_SOURCE === 'upsa' ? 'upsa' : 'klok',
+    paperSource: 'upsa',
     results,
   });
 }

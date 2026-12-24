@@ -8,7 +8,7 @@ import {
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // 60 seconds max duration for PDF / Vision OCR analysis
 
-// Bank-only: this route never contacts the external KLOK repository. Papers are
+// Bank-only: this route never contacts the UPSA-Virtual archive directly. Papers are
 // ingested into the local Supabase bank by the scheduled sync job.
 
 function extractCourseCode(name: string): string {
@@ -46,7 +46,7 @@ export async function POST(
     const isUuidInput =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
 
-    // 1. Resolve legacy external ids against the local bank (klok_id) only.
+    // 1. Resolve legacy archive ids against the local bank only.
     let resolvedId = paperId;
     if (!isUuidInput) {
       const { data: bankRow } = await supabase
@@ -230,15 +230,46 @@ export async function POST(
     // 7. Persist authentic extracted questions into Supabase
     if (resolvedPaperRecord) {
       try {
-        const rowsToInsert = extraction.questions.map((q, idx) => ({
-          past_paper_id: resolvedPaperRecord.id,
-          question_number: String(q.question_number || idx + 1),
-          text_content: String(q.text_content),
-          extracted_topic: String(q.extracted_topic || 'THEORY|Examination Problem'),
-          marks_available: Number(q.marks_available ?? (q.question_type === 'mcq' ? 1 : 20)),
-        }));
+        // Deduplicate and disambiguate question numbers first: two sections can
+        // legitimately both have "Question 1", and a unique constraint must not
+        // silently drop one of them.
+        const usedNumbers = new Map<string, number>();
+        const seenRows = new Set<string>();
+        const rowsToInsert = extraction.questions
+          .map((q, idx) => {
+            const base = String(q.question_number || idx + 1).trim();
+            const occurrence = (usedNumbers.get(base) || 0) + 1;
+            usedNumbers.set(base, occurrence);
+            return {
+              past_paper_id: resolvedPaperRecord.id,
+              question_number: occurrence === 1 ? base : `${base}.${occurrence}`,
+              text_content: String(q.text_content),
+              extracted_topic: String(q.extracted_topic || 'THEORY|Examination Problem'),
+              marks_available: Number(q.marks_available ?? (q.question_type === 'mcq' ? 1 : 20)),
+            };
+          })
+          .filter((row) => {
+            const key = `${row.question_number}::${row.text_content.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 80)}`;
+            if (seenRows.has(key)) return false;
+            seenRows.add(key);
+            return true;
+          });
 
-        await writeClient.from('past_paper_questions').insert(rowsToInsert);
+        const { error: bulkErr } = await writeClient
+          .from('past_paper_questions')
+          .insert(rowsToInsert);
+
+        if (bulkErr) {
+          // Retry row by row so one bad row cannot drop the whole extraction.
+          let saved = 0;
+          for (const row of rowsToInsert) {
+            const { error } = await writeClient.from('past_paper_questions').insert(row);
+            if (!error) saved += 1;
+          }
+          console.warn(
+            `[extract] bulk insert failed (${bulkErr.message}); saved ${saved}/${rowsToInsert.length} individually`
+          );
+        }
       } catch (insertErr: any) {
         console.warn('[extract] Supabase persistence notice:', insertErr.message);
       }

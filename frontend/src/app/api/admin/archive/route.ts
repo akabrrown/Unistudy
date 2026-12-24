@@ -6,7 +6,6 @@ import {
   getArchiveIndexStatus,
   isArchiveSourceEnabled,
 } from '@/lib/past-papers/upsaArchive';
-import { getPaperSource } from '@/lib/past-papers/ingestion';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -28,7 +27,6 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ...status,
     sourceEnabled: isArchiveSourceEnabled(),
-    paperSource: getPaperSource(),
   });
 }
 

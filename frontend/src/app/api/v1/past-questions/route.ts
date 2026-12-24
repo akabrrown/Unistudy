@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 /**
  * Bank-only read endpoint.
  *
- * This route NEVER calls the external KLOK endpoint on a user request. Papers are
+ * This route NEVER contacts the UPSA-Virtual archive on a user request. Papers are
  * synced into the central bank once a day by `/api/cron/sync-past-papers` (and on
  * course creation), so browsing always reads from Supabase and stays fast.
  */
@@ -207,7 +207,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 3. Deduplicate bank papers by id and by (course, year, exam type, title).
-    // Bank papers are the single source of truth; external KLOK results are
+    // Bank papers are the single source of truth; archive papers are
     // ingested by the daily cron worker, never fetched here.
     const seenKeys = new Set<string>();
     const finalPapers: any[] = [];

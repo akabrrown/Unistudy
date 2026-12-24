@@ -297,7 +297,7 @@ export function buildArchiveSearchQuery(query?: string): string {
 }
 
 /**
- * KLOK-shaped search over the local index (no Moodle traffic).
+ * Past-paper search over the local archive index (no Moodle traffic).
  */
 export async function searchArchivePapers(query?: string): Promise<any[]> {
   const supabase = getServiceClient();

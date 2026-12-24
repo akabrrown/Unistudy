@@ -187,7 +187,7 @@ export default function PastPaperDetails() {
 
       try {
         // The [id] route is bank-only and resolves both UUIDs and legacy
-        // external ids via klok_id. It never calls KLOK.
+        // archive ids against the local bank.
         const res = await fetch(`/api/v1/past-questions/${encodeURIComponent(idStr)}`, {
           cache: 'no-store',
         });
@@ -406,7 +406,7 @@ export default function PastPaperDetails() {
                 <FolderInput className="w-3.5 h-3.5" />
                 Assign to Course
               </DropdownMenuItem>
-              {paper.source !== 'klok' && (
+              {paper.source !== 'archive_ingested' && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem

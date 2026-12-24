@@ -24,7 +24,7 @@ UniStudy AI is an enterprise-grade university learning platform designed for hig
          ┌───────────────────┬───────────────────┼───────────────────┬───────────────────┐
          ▼                   ▼                   ▼                   ▼                   ▼
 ┌──────────────────┐ ┌───────────────┐   ┌─────────────────┐ ┌───────────────┐   ┌───────────────────┐
-│ Supabase Cloud   │ │ Cloudinary    │   │ Gemini Vision   │ │ Groq LPU Cloud│   │ KLOK Search API   │
+│ Supabase Cloud   │ │ Cloudinary    │   │ Gemini Vision   │ │ Groq LPU Cloud│   │ UPSA-Virtual Arch │
 │ Postgres + Auth  │ │ CDN Storage   │   │ Flash 2.0 / 2.5 │ │ Qwen / Llama3 │   │ University Exam   │
 │ RLS Policies     │ │ PDF & Images  │   │ OCR & Multimodal│ │ Fast Synthesis│   │ Question Archive  │
 └──────────────────┘ └───────────────┘   └─────────────────┘ └───────────────┘   └───────────────────┘
@@ -50,7 +50,7 @@ UniStudy AI is an enterprise-grade university learning platform designed for hig
 ### 📝 Past Examination Question Bank & Central Repository
 - **Fast DB-First Central Bank:** Ultra-fast (<50ms) past questions delivery querying indexed database records rather than making blocking external HTTP calls during student requests.
 - **Auto-Linking on Course Creation:** When a student creates a course (e.g. `BCPC 201`), central bank papers matching `normalized_course_code` are automatically associated and immediately surfaced on their dashboard.
-- **Decoupled Background Sync Worker:** `/api/cron/sync-past-papers` background worker periodically checks external university endpoints (KLOK) for new past papers, downloads PDFs, caches to Cloudinary, extracts questions via Gemini, and persists to the bank without blocking student browsing.
+- **Decoupled Background Sync Worker:** `/api/cron/sync-past-papers` background worker periodically checks the UPSA-Virtual archive index for new past papers, downloads PDFs, caches to Cloudinary, extracts questions via Gemini, and persists to the bank without blocking student browsing.
 - **Instant 0ms Local-First Cache:** Client-side in-memory and session storage renders past examination papers in 0ms on page mount with smooth background revalidation.
 - **Native Direct Upload:** PDF past papers uploaded via web UI are processed natively in Next.js, stored in Cloudinary, and parsed into structured question records via Gemini Multimodal OCR.
 - **Interactive Practice & Mock Exams:** Full simulated timed examination attempts with instant AI batch grading and rubrics.
@@ -105,9 +105,11 @@ GEMINI_API_KEY=<google-gemini-key>
 GROQ_API_KEY=<groq-api-key>
 OPENROUTER_API_KEY=<openrouter-key>
 
-# External Gateways
-KLOK_BASE_URL=https://kloksearch.vercel.app
-KLOK_API_KEY=<klok-key>
+# Past-Paper Archive (own UPSA-Virtual proxy)
+UPSA_MOODLE_BASE_URL=https://join.upsavirtual.site
+UPSA_MOODLE_FOLDER_ID=1669
+UPSA_MOODLE_USERNAME=<upsa-username>
+UPSA_MOODLE_PASSWORD=<upsa-password>
 NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:8005
 ```
 
@@ -145,7 +147,7 @@ The web application will be live at `http://localhost:3000`.
 - **Slide Progress & Resume Prompt:** Automatically remembers a student's reading position in any lecture slide deck. When returning to the deck from the dashboard or another page, a collegiate prompt allows resuming at their exact slide or starting fresh from Slide 1.
 - **Progressive Web App (PWA) & Offline Shell:** Added Web App Manifest (`manifest.ts`), production Service Worker (`sw.js`), collegiate offline fallback screen (`/offline`), and `PwaManager` install/connectivity listener with Dexie IndexedDB local-first persistence.
 - **Native Past Paper Uploads:** Past paper PDF uploads now run through a dedicated native Next.js API route (`/api/past-papers/upload`) featuring Gemini Multimodal PDF parsing and Cloudinary storage.
-- **Removed Moodle Portal Sync:** Eliminated third-party Moodle credential scrapers (`MoodleSyncModal` and crawler background tasks) in favor of the resilient native past paper endpoint and KLOK repository search.
+- **Removed Moodle Portal Sync:** Eliminated third-party Moodle credential scrapers (`MoodleSyncModal` and crawler background tasks) in favor of the resilient native past paper endpoint and the UPSA-Virtual archive proxy.
 - **Multimodal AI Slide Vision:** Added substantive text threshold logic in `explain.ts` and `ai.ts`. When a slide contains graphical code or sparse text (e.g. only `"Slide 12"`), text-only models are bypassed in favor of Gemini Vision directly inspecting the slide image.
 - **Scholar Handle Dashboard Greeting:** Dashboard header dynamically greets scholars using their personalized `@username` handle.
 - **Course Workspace Hardening:** Removed references to non-existent database columns (`courses.department_id`, `courses.academic_year`, `lectures.cover_image_url`) to guarantee zero `400 Bad Request` queries across the application.

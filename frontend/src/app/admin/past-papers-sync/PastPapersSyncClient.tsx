@@ -32,7 +32,6 @@ interface LockRow {
 
 interface SyncSummary {
   success?: boolean;
-  source?: 'klok' | 'upsa';
   mode?: string;
   error?: string;
   courseCode?: string;
@@ -42,7 +41,7 @@ interface SyncSummary {
   newlyIngested?: number;
   skippedExisting?: number;
   downloads?: number;
-  klokErrors?: number;
+  sourceErrors?: number;
   rateLimited?: boolean;
   locked?: boolean;
   lockUntil?: string | null;
@@ -93,7 +92,6 @@ export function PastPapersSyncClient({
     lastUpdated: string | null;
     stale: boolean;
     sourceEnabled: boolean;
-    paperSource?: 'klok' | 'upsa';
   } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState<'rebuild' | 'search' | 'status' | null>(null);
   const [archiveQuery, setArchiveQuery] = useState('');
@@ -110,7 +108,6 @@ export function PastPapersSyncClient({
           lastUpdated: data.lastUpdated ?? null,
           stale: Boolean(data.stale),
           sourceEnabled: Boolean(data.sourceEnabled),
-          paperSource: data.paperSource === 'upsa' ? 'upsa' : 'klok',
         });
       }
     } finally {
@@ -209,9 +206,8 @@ export function PastPapersSyncClient({
       }
 
       setSummary(data);
-      const sourceName = data.source === 'upsa' ? 'UPSA-Virtual archive' : 'KLOK';
       if (data.rateLimited) {
-        toast.warning(`${sourceName} rate-limited the sync. It backed off and stopped this batch.`);
+        toast.warning('UPSA-Virtual archive rate-limited the sync. It backed off and stopped this batch.');
       } else {
         toast.success(`Sync finished: ${data.newlyIngested ?? 0} new paper(s) ingested`);
       }
@@ -230,7 +226,7 @@ export function PastPapersSyncClient({
     <>
       <AdminPageHeader
         title="Past Questions Sync"
-        subtitle={`Pull past papers into the central bank via ${archiveStatus?.paperSource === 'upsa' ? 'UPSA-Virtual archive' : 'KLOK'}. Scoped, capped and single-flight so the source and the server stay healthy.`}
+        subtitle="Pull past papers into the central bank via the UPSA-Virtual archive. Scoped, capped and single-flight so the source and the server stay healthy."
         actions={
           <Button
             variant="outline"
@@ -329,7 +325,7 @@ export function PastPapersSyncClient({
                 {summary.error ? (
                   <p className="text-amber-600 dark:text-amber-400">{summary.error}</p>
                 ) : null}
-                {summary.source && <p>source: {summary.source === 'upsa' ? 'UPSA-Virtual archive' : 'KLOK (legacy)'}</p>}
+                <p>source: UPSA-Virtual archive</p>
                 {summary.mode && <p>mode: {summary.mode}</p>}
                 {summary.courseCode && <p>course: {summary.courseCode}</p>}
                 {summary.checkedCodes && <p>checked: {summary.checkedCodes.join(', ') || '-'}</p>}
@@ -337,7 +333,7 @@ export function PastPapersSyncClient({
                 {typeof summary.newlyIngested === 'number' && <p>newly ingested: {summary.newlyIngested}</p>}
                 {typeof summary.skippedExisting === 'number' && <p>skipped (already banked): {summary.skippedExisting}</p>}
                 {typeof summary.downloads === 'number' && <p>downloads: {summary.downloads}</p>}
-                {typeof summary.klokErrors === 'number' && <p>{summary.source === 'upsa' ? 'UPSA archive' : 'KLOK'} errors: {summary.klokErrors}</p>}
+                {typeof summary.sourceErrors === 'number' && <p>UPSA archive errors: {summary.sourceErrors}</p>}
                 {typeof summary.rateLimited === 'boolean' && <p>rate limited: {String(summary.rateLimited)}</p>}
                 {typeof summary.durationMs === 'number' && <p>duration: {(summary.durationMs / 1000).toFixed(1)}s</p>}
               </div>
@@ -395,7 +391,7 @@ export function PastPapersSyncClient({
             <Archive className="w-4 h-4 text-primary" /> Archive Source (own UPSA-Virtual proxy)
           </CardTitle>
           <CardDescription className="text-xs">
-            Your own past-questions endpoint. Index the UPSA archive once, then syncs download from it instead of KLOK (set PAST_PAPER_SOURCE=upsa).
+            Your own past-questions endpoint. Index the UPSA archive once, then scheduled syncs download papers from it into the bank.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-4 space-y-4">

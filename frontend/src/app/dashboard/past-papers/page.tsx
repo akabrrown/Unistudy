@@ -1061,7 +1061,7 @@ export default function PastPapersDashboard() {
                       className="mt-4 pt-3 border-t border-border/60 flex flex-wrap items-center gap-2"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {paper.source === 'klok' ? (
+                      {paper.source === 'archive_ingested' ? (
                         <a
                           href={paper.download_url || `/api/v1/past-questions/download?id=${encodeURIComponent(paper.id)}`}
                           target="_blank"
@@ -1089,7 +1089,7 @@ export default function PastPapersDashboard() {
                           </Link>
                         </>
                       )}
-                      {paper.source === 'klok' ? (
+                      {paper.source === 'archive_ingested' ? (
                         <a
                           href={paper.download_url || `/api/v1/past-questions/download?id=${encodeURIComponent(paper.id)}`}
                           target="_blank"

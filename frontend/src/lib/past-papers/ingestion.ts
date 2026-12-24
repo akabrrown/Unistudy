@@ -7,16 +7,10 @@ import {
   downloadArchivePaper,
 } from '@/lib/past-papers/upsaArchive';
 
-const KLOK_BASE_URL = process.env.KLOK_BASE_URL || 'https://kloksearch.vercel.app';
-// Credentials must come from the environment. Never hardcode provider keys.
-const KLOK_API_KEY = process.env.KLOK_API_KEY || '';
-const hasKlokCredentials = Boolean(KLOK_API_KEY);
-// Paper source: 'klok' (external gateway) or 'upsa' (own UPSA-Virtual archive proxy).
-const PAPER_SOURCE = (process.env.PAST_PAPER_SOURCE || 'klok').toLowerCase();
-const useArchiveSource = PAPER_SOURCE === 'upsa' || PAPER_SOURCE === 'archive';
-const KLOK_UA = 'UniStudyBankSync/1.0 (+https://unistudy.app)';
-const KLOK_TIMEOUT_MS = 15000;
-const DOWNLOAD_TIMEOUT_MS = 30000;
+// The only past-paper source is UniStudy's own UPSA-Virtual archive proxy
+// (see lib/past-papers/upsaArchive.ts). Credentials come from the environment.
+// Note: the past_papers.klok_id column is a legacy name; it stores the UPSA
+// archive file id for each banked paper.
 const MAX_ITEMS_PER_COURSE = 25;
 const MAX_NEW_DOWNLOADS_PER_COURSE = 5;
 const DEFAULT_MAX_CODES = 3;
@@ -27,7 +21,7 @@ const COURSE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const FAILURE_COOLDOWN_MS = 30 * 60 * 1000;
 const RATE_LIMIT_COOLDOWN_MS = 60 * 60 * 1000;
 
-type KlokFetchResult = {
+type ArchiveFetchResult = {
   items: any[];
   status: number;
   ok: boolean;
@@ -42,7 +36,7 @@ export type CourseSyncStats = {
   newlyIngested: number;
   skippedExisting: number;
   downloads: number;
-  klokErrors: number;
+  sourceErrors: number;
   rateLimited: boolean;
   status: 'ok' | 'cooldown' | 'rate_limited' | 'error' | 'partial_error' | 'locked';
 };
@@ -53,7 +47,7 @@ export type SyncSummary = {
   newlyIngested: number;
   skippedExisting: number;
   downloads: number;
-  klokErrors: number;
+  sourceErrors: number;
   rateLimited: boolean;
   locked: boolean;
   lockOwner?: string | null;
@@ -62,22 +56,8 @@ export type SyncSummary = {
   codeResults: CourseSyncStats[];
 };
 
-export function isKlokIngestEnabled(): boolean {
-  return useArchiveSource ? isArchiveSourceEnabled() : hasKlokCredentials;
-}
-
-export function getPaperSource(): 'klok' | 'upsa' {
-  return useArchiveSource ? 'upsa' : 'klok';
-}
-
-async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = KLOK_TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+export function isPaperSyncEnabled(): boolean {
+  return isArchiveSourceEnabled();
 }
 
 cloudinary.config({
@@ -104,85 +84,26 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function parseRetryAfterMs(value: string | null): number | undefined {
-  if (!value) return undefined;
-  const secs = Number(value);
-  if (Number.isFinite(secs) && secs >= 0) return Math.min(secs * 1000, 10 * 60 * 1000);
-  const date = Date.parse(value);
-  if (Number.isFinite(date)) return Math.max(0, Math.min(date - Date.now(), 10 * 60 * 1000));
-  return undefined;
-}
+const archiveCache = new Map<string, { data: any[]; expiresAt: number }>();
+const ARCHIVE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
 
-function isRateLimitedStatus(status: number) {
-  return status === 429 || status === 402 || status === 403 || status === 503;
-}
-
-const klokCache = new Map<string, { data: any[]; expiresAt: number }>();
-const KLOK_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
-
-async function fetchKlokPapersDetailed(query?: string): Promise<KlokFetchResult> {
-  if (useArchiveSource) {
-    if (!isArchiveSourceEnabled()) {
-      return { items: [], status: 0, ok: false, rateLimited: false, error: 'missing_credentials' };
-    }
-    const cacheKey = `archive:${(query || '').toLowerCase().trim()}`;
-    const cachedArchive = klokCache.get(cacheKey);
-    if (cachedArchive && Date.now() < cachedArchive.expiresAt) {
-      return { items: cachedArchive.data, status: 200, ok: true, rateLimited: false };
-    }
-    const items = await searchArchivePapers(query);
-    klokCache.set(cacheKey, { data: items, expiresAt: Date.now() + KLOK_CACHE_TTL_MS });
-    return { items, status: 200, ok: true, rateLimited: false };
+async function fetchArchivePapersDetailed(query?: string): Promise<ArchiveFetchResult> {
+  if (!isArchiveSourceEnabled()) {
+    return { items: [], status: 0, ok: false, rateLimited: false, error: 'missing_credentials' };
   }
-
-  if (!hasKlokCredentials) return { items: [], status: 0, ok: false, rateLimited: false, error: 'missing_credentials' };
-  const cacheKey = (query || '').toLowerCase().trim();
-  const cached = klokCache.get(cacheKey);
-  if (cached && Date.now() < cached.expiresAt) {
-    return { items: cached.data, status: 200, ok: true, rateLimited: false };
+  const cacheKey = `archive:${(query || '').toLowerCase().trim()}`;
+  const cachedArchive = archiveCache.get(cacheKey);
+  if (cachedArchive && Date.now() < cachedArchive.expiresAt) {
+    return { items: cachedArchive.data, status: 200, ok: true, rateLimited: false };
   }
-
-  try {
-    const url = new URL('/api/v1/past-questions', KLOK_BASE_URL);
-    if (query) url.searchParams.set('q', query);
-
-    const res = await fetchWithTimeout(url.toString(), {
-      headers: {
-        'x-klok-api-key': KLOK_API_KEY,
-        'Accept': 'application/json',
-        'User-Agent': KLOK_UA,
-      },
-      next: { revalidate: 300 },
-    } as RequestInit, KLOK_TIMEOUT_MS);
-
-    if (!res.ok) {
-      return {
-        items: [],
-        status: res.status,
-        ok: false,
-        rateLimited: isRateLimitedStatus(res.status),
-        retryAfterMs: parseRetryAfterMs(res.headers.get('retry-after')),
-        error: `http_${res.status}`,
-      };
-    }
-
-    const data = await res.json().catch(() => ({}));
-    const items = (data?.items && Array.isArray(data.items))
-      ? data.items
-      : (Array.isArray(data) ? data : []);
-
-    klokCache.set(cacheKey, { data: items, expiresAt: Date.now() + KLOK_CACHE_TTL_MS });
-    return { items, status: res.status, ok: true, rateLimited: false };
-  } catch (err: any) {
-    const msg = err?.name === 'AbortError' ? 'timeout' : (err?.message || 'fetch_failed');
-    console.warn(`[fetchKlokPapers] failed for query "${query}":`, msg);
-    return { items: cached ? cached.data : [], status: 0, ok: false, rateLimited: false, error: msg };
-  }
+  const items = await searchArchivePapers(query);
+  archiveCache.set(cacheKey, { data: items, expiresAt: Date.now() + ARCHIVE_CACHE_TTL_MS });
+  return { items, status: 200, ok: true, rateLimited: false };
 }
 
 /** Public compat export */
-export async function fetchKlokPapers(query?: string): Promise<any[]> {
-  const result = await fetchKlokPapersDetailed(query);
+export async function fetchArchivePapers(query?: string): Promise<any[]> {
+  const result = await fetchArchivePapersDetailed(query);
   return result.items;
 }
 
@@ -225,32 +146,11 @@ async function uploadPaperPdfToCloudinaryDetailed(paperId: string, publicId: str
     let buf: Buffer;
     let status = 200;
 
-    if (useArchiveSource) {
-      // Own UPSA-Virtual archive proxy: throttled, session-reusing download.
-      const dl = await downloadArchivePaper(paperId);
-      if (!dl) return { url: null, status: 0, rateLimited: false, error: 'archive_download_failed' };
-      buf = dl.buffer;
-    } else {
-      if (!hasKlokCredentials) return { url: null, status: 0, rateLimited: false, error: 'missing_credentials' };
-      const downloadUrl = `${KLOK_BASE_URL}/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}&download=1`;
-      const res = await fetchWithTimeout(downloadUrl, {
-        headers: {
-          'x-klok-api-key': KLOK_API_KEY,
-          'Accept': 'application/pdf,*/*',
-          'User-Agent': KLOK_UA,
-        },
-      }, DOWNLOAD_TIMEOUT_MS);
-
-      status = res.status;
-      if (!res.ok) {
-        console.warn(`[uploadPaperPdfToCloudinary] Failed to download paper ${paperId}: status ${res.status}`);
-        return { url: null, status: res.status, rateLimited: isRateLimitedStatus(res.status), error: `http_${res.status}` };
-      }
-
-      const arrayBuf = await res.arrayBuffer();
-      buf = Buffer.from(arrayBuf);
-      if (buf.length === 0) return { url: null, status: res.status, rateLimited: false, error: 'empty_pdf' };
-    }
+    // Own UPSA-Virtual archive proxy: throttled, session-reusing download.
+    const dl = await downloadArchivePaper(paperId);
+    if (!dl) return { url: null, status: 0, rateLimited: false, error: 'archive_download_failed' };
+    buf = dl.buffer;
+    if (buf.length === 0) return { url: null, status, rateLimited: false, error: 'empty_pdf' };
 
     const url = await uploadBufferToCloudinary(buf, publicId);
     return { url, status, rateLimited: false, error: url ? undefined : 'cloudinary_upload_failed' };
@@ -259,12 +159,6 @@ async function uploadPaperPdfToCloudinaryDetailed(paperId: string, publicId: str
     console.warn('[uploadPaperPdfToCloudinary] Exception:', msg);
     return { url: null, status: 0, rateLimited: false, error: msg };
   }
-}
-
-/** Public compat export */
-export async function uploadPaperPdfToCloudinary(paperId: string, publicId: string): Promise<string | null> {
-  const result = await uploadPaperPdfToCloudinaryDetailed(paperId, publicId);
-  return result.url;
 }
 
 async function findExistingPaper(supabase: any, args: {
@@ -277,16 +171,16 @@ async function findExistingPaper(supabase: any, args: {
 }) {
   const { paperItem, courseId, normalizedCode, year, examType, cleanSearchTitle } = args;
 
-  // Fast path: klok_id lookup (avoids fuzzy scan/download decisions).
+  // Fast path: archive id lookup (avoids fuzzy scan/download decisions).
   if (paperItem?.id) {
     try {
-      const { data: byKlok } = await supabase
+      const { data: byArchiveId } = await supabase
         .from('past_papers')
         .select('id, title, course_id, klok_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
         .eq('klok_id', String(paperItem.id))
         .limit(1)
         .maybeSingle();
-      if (byKlok?.id) return byKlok;
+      if (byArchiveId?.id) return byArchiveId;
     } catch { /* ignore */ }
   }
 
@@ -508,7 +402,7 @@ function pickCodesForRun(codes: string[], stateMap: Map<string, any>, maxCodes: 
   return source.slice(0, maxCodes).map((s) => s.code);
 }
 
-export async function syncCoursePapersFromKlok(
+export async function syncCoursePapersFromArchive(
   courseCode: string,
   courseId?: string | null,
   userId?: string | null,
@@ -516,11 +410,11 @@ export async function syncCoursePapersFromKlok(
 ): Promise<CourseSyncStats> {
   const cleanCode = (courseCode || '').toUpperCase().trim();
   const normalizedCode = cleanCode.replace(/[^A-Z0-9]/g, '');
-  const empty: CourseSyncStats = { code: normalizedCode || cleanCode, totalFound: 0, newlyIngested: 0, skippedExisting: 0, downloads: 0, klokErrors: 0, rateLimited: false, status: 'ok' };
+  const empty: CourseSyncStats = { code: normalizedCode || cleanCode, totalFound: 0, newlyIngested: 0, skippedExisting: 0, downloads: 0, sourceErrors: 0, rateLimited: false, status: 'ok' };
   if (!normalizedCode) return empty;
 
   const supabase = getServiceSupabase();
-  if (!supabase) return { ...empty, status: 'error', klokErrors: 1 };
+  if (!supabase) return { ...empty, status: 'error', sourceErrors: 1 };
 
   const now = Date.now();
   const stateMap = await getSyncStateMap(supabase, [normalizedCode]);
@@ -536,15 +430,15 @@ export async function syncCoursePapersFromKlok(
 
   const stats: CourseSyncStats = { ...empty, code: normalizedCode };
   try {
-    // Sequential metadata lookups to avoid KLOK bursts.
+    // Sequential metadata lookups to avoid archive bursts.
     const queries = Array.from(new Set([cleanCode, normalizedCode]));
     const allItems: any[] = [];
     const seenIds = new Set<string>();
 
     for (const q of queries) {
-      const result = await fetchKlokPapersDetailed(q);
+      const result = await fetchArchivePapersDetailed(q);
       if (!result.ok) {
-        stats.klokErrors++;
+        stats.sourceErrors++;
         if (result.rateLimited) {
           stats.rateLimited = true;
           const cooldownMs = result.retryAfterMs ?? RATE_LIMIT_COOLDOWN_MS;
@@ -556,7 +450,7 @@ export async function syncCoursePapersFromKlok(
             papers_found: stats.totalFound,
             papers_ingested: stats.newlyIngested,
           });
-          console.warn('[KLOK sync] rate limited', { code: normalizedCode, status: result.status, cooldownMs });
+          console.warn('[PaperSync] rate limited', { code: normalizedCode, status: result.status, cooldownMs });
           return { ...stats, status: 'rate_limited' };
         }
         continue;
@@ -575,14 +469,14 @@ export async function syncCoursePapersFromKlok(
     if (allItems.length === 0) {
       await upsertSyncState(supabase, normalizedCode, {
         last_success_at: new Date().toISOString(),
-        last_status: stats.klokErrors ? 'partial_error' : 'ok',
-        last_error: stats.klokErrors ? 'metadata_fetch_errors' : null,
+        last_status: stats.sourceErrors ? 'partial_error' : 'ok',
+        last_error: stats.sourceErrors ? 'metadata_fetch_errors' : null,
         papers_found: 0,
         papers_ingested: 0,
-        consecutive_failures: stats.klokErrors ? Number(state?.consecutive_failures || 0) + 1 : 0,
-        next_retry_at: stats.klokErrors ? new Date(Date.now() + FAILURE_COOLDOWN_MS).toISOString() : null,
+        consecutive_failures: stats.sourceErrors ? Number(state?.consecutive_failures || 0) + 1 : 0,
+        next_retry_at: stats.sourceErrors ? new Date(Date.now() + FAILURE_COOLDOWN_MS).toISOString() : null,
       });
-      return { ...stats, status: stats.klokErrors ? 'partial_error' : 'ok' };
+      return { ...stats, status: stats.sourceErrors ? 'partial_error' : 'ok' };
     }
 
     let downloads = 0;
@@ -599,7 +493,7 @@ export async function syncCoursePapersFromKlok(
         (cleanDetect.length >= 4 && normalizedCode.includes(cleanDetect));
       if (!matches) continue;
 
-      // Cheap existence check by klok_id before ingest/download.
+      // Cheap existence check by archive id before ingest/download.
       if (item?.id) {
         try {
           const { data: existingById } = await supabase
@@ -626,7 +520,7 @@ export async function syncCoursePapersFromKlok(
 
       if (res.rateLimited) {
         stats.rateLimited = true;
-        stats.klokErrors++;
+        stats.sourceErrors++;
         await upsertSyncState(supabase, normalizedCode, {
           last_status: 'rate_limited',
           last_error: res.error || 'rate_limited',
@@ -635,7 +529,7 @@ export async function syncCoursePapersFromKlok(
           papers_found: stats.totalFound,
           papers_ingested: stats.newlyIngested,
         });
-        console.warn('[KLOK sync] download rate limited', { code: normalizedCode, error: res.error });
+        console.warn('[PaperSync] download rate limited', { code: normalizedCode, error: res.error });
         return { ...stats, status: 'rate_limited' };
       }
 
@@ -647,24 +541,24 @@ export async function syncCoursePapersFromKlok(
       } else if (res.status === 'existing') {
         stats.skippedExisting++;
       } else if (res.status === 'error') {
-        stats.klokErrors++;
+        stats.sourceErrors++;
       }
     }
 
     await upsertSyncState(supabase, normalizedCode, {
       last_success_at: new Date().toISOString(),
-      last_status: stats.rateLimited ? 'rate_limited' : (stats.klokErrors ? 'partial_error' : 'ok'),
-      last_error: stats.klokErrors ? 'partial_errors' : null,
+      last_status: stats.rateLimited ? 'rate_limited' : (stats.sourceErrors ? 'partial_error' : 'ok'),
+      last_error: stats.sourceErrors ? 'partial_errors' : null,
       papers_found: stats.totalFound,
       papers_ingested: stats.newlyIngested,
       consecutive_failures: 0,
       next_retry_at: null,
     });
 
-    console.log('[KLOK sync] course done', { code: normalizedCode, found: stats.totalFound, ingested: stats.newlyIngested, skipped: stats.skippedExisting, downloads: stats.downloads, errors: stats.klokErrors });
-    return { ...stats, status: stats.klokErrors ? 'partial_error' : 'ok' };
+    console.log('[PaperSync] course done', { code: normalizedCode, found: stats.totalFound, ingested: stats.newlyIngested, skipped: stats.skippedExisting, downloads: stats.downloads, errors: stats.sourceErrors });
+    return { ...stats, status: stats.sourceErrors ? 'partial_error' : 'ok' };
   } catch (err: any) {
-    console.warn(`[syncCoursePapersFromKlok] Sync error for ${cleanCode}:`, err?.message || err);
+    console.warn(`[syncCoursePapersFromArchive] Sync error for ${cleanCode}:`, err?.message || err);
     await upsertSyncState(supabase, normalizedCode, {
       last_status: 'error',
       last_error: err?.message || 'sync_error',
@@ -673,25 +567,25 @@ export async function syncCoursePapersFromKlok(
       papers_found: stats.totalFound,
       papers_ingested: stats.newlyIngested,
     });
-    return { ...stats, status: 'error', klokErrors: stats.klokErrors + 1 };
+    return { ...stats, status: 'error', sourceErrors: stats.sourceErrors + 1 };
   }
 }
 
 
-export async function syncCoursePapersFromKlokWithLock(
+export async function syncCoursePapersWithLock(
   courseCode: string,
   opts?: { courseId?: string | null; userId?: string | null; force?: boolean; owner?: string }
 ): Promise<{ locked: boolean; lockOwner?: string | null; lockUntil?: string | null; result?: CourseSyncStats; durationMs: number }> {
   const started = Date.now();
   const supabase = getServiceSupabase();
-  if (!supabase) return { locked: false, durationMs: Date.now() - started, result: { code: courseCode, totalFound: 0, newlyIngested: 0, skippedExisting: 0, downloads: 0, klokErrors: 1, rateLimited: false, status: 'error' } };
+  if (!supabase) return { locked: false, durationMs: Date.now() - started, result: { code: courseCode, totalFound: 0, newlyIngested: 0, skippedExisting: 0, downloads: 0, sourceErrors: 1, rateLimited: false, status: 'error' } };
   const owner = opts?.owner || `sync-${courseCode}-${Date.now()}`;
   const lock = await acquireSyncLock(supabase, owner);
   if (!lock.acquired) {
     return { locked: true, lockOwner: lock.lockedBy, lockUntil: lock.lockedUntil, durationMs: Date.now() - started };
   }
   try {
-    const result = await syncCoursePapersFromKlok(courseCode, opts?.courseId ?? null, opts?.userId ?? null, { force: opts?.force });
+    const result = await syncCoursePapersFromArchive(courseCode, opts?.courseId ?? null, opts?.userId ?? null, { force: opts?.force });
     return { locked: false, result, durationMs: Date.now() - started };
   } finally {
     await releaseSyncLock(supabase, owner);
@@ -705,8 +599,8 @@ export async function syncAllBankPapers(opts?: {
 }): Promise<SyncSummary> {
   const started = Date.now();
   const supabase = getServiceSupabase();
-  const empty: SyncSummary = { checkedCodes: [], totalFound: 0, newlyIngested: 0, skippedExisting: 0, downloads: 0, klokErrors: 0, rateLimited: false, locked: false, durationMs: 0, codeResults: [] };
-  if (!supabase) return { ...empty, durationMs: Date.now() - started, klokErrors: 1 };
+  const empty: SyncSummary = { checkedCodes: [], totalFound: 0, newlyIngested: 0, skippedExisting: 0, downloads: 0, sourceErrors: 0, rateLimited: false, locked: false, durationMs: 0, codeResults: [] };
+  if (!supabase) return { ...empty, durationMs: Date.now() - started, sourceErrors: 1 };
 
   const owner = opts?.owner || `sync-${Date.now()}`;
   const lock = await acquireSyncLock(supabase, owner);
@@ -749,39 +643,39 @@ export async function syncAllBankPapers(opts?: {
       newlyIngested: 0,
       skippedExisting: 0,
       downloads: 0,
-      klokErrors: 0,
+      sourceErrors: 0,
       rateLimited: false,
       locked: false,
       durationMs: 0,
       codeResults: [],
     };
 
-    console.log('[KLOK sync] start batch', { selected, maxCodes, totalCandidates: allCodes.length, owner });
+    console.log('[PaperSync] start batch', { selected, maxCodes, totalCandidates: allCodes.length, owner });
 
-    // Concurrency = 1 (sequential) to protect KLOK and local CPU/bandwidth.
+    // Concurrency = 1 (sequential) to protect the archive and local CPU/bandwidth.
     for (const code of selected) {
-      const result = await syncCoursePapersFromKlok(code, null, null, { force: opts?.force });
+      const result = await syncCoursePapersFromArchive(code, null, null, { force: opts?.force });
       summary.codeResults.push(result);
       summary.totalFound += result.totalFound;
       summary.newlyIngested += result.newlyIngested;
       summary.skippedExisting += result.skippedExisting;
       summary.downloads += result.downloads;
-      summary.klokErrors += result.klokErrors;
+      summary.sourceErrors += result.sourceErrors;
       summary.rateLimited = summary.rateLimited || result.rateLimited;
 
-      // Global backoff: stop the batch if KLOK is rate-limiting / unavailable.
+      // Global backoff: stop the batch if the archive is rate-limiting / unavailable.
       if (result.rateLimited) {
-        console.warn('[KLOK sync] stopping batch due to rate limit', { code });
+        console.warn('[PaperSync] stopping batch due to rate limit', { code });
         break;
       }
     }
 
     summary.durationMs = Date.now() - started;
-    console.log('[KLOK sync] batch done', { ...summary, codeResults: undefined, codes: summary.checkedCodes });
+    console.log('[PaperSync] batch done', { ...summary, codeResults: undefined, codes: summary.checkedCodes });
     return summary;
   } catch (err: any) {
     console.error('[syncAllBankPapers] Fatal error:', err);
-    return { ...empty, durationMs: Date.now() - started, klokErrors: 1 };
+    return { ...empty, durationMs: Date.now() - started, sourceErrors: 1 };
   } finally {
     await releaseSyncLock(supabase, owner);
   }

@@ -125,7 +125,7 @@ export async function GET(
       }
     }
 
-    // 2. KLOK / External Past Question Resolution
+    // 2. Archive-id resolution (banked papers only)
     try {
       let decodedPath = '';
       try {
@@ -137,18 +137,18 @@ export async function GET(
       const cleanTitle = normalizePastPaperTitle(decodedPath || paperId);
       const detectedCode = extractCourseCode(cleanTitle);
 
-      // Check if this KLOK paper has already been ingested into the DB
-      // by matching on klok_id or normalized title+course_code
+      // Check if this archive paper has already been ingested into the DB
+      // by matching on archive id or normalized title+course_code
       let ingestedPaper: any = null;
       let ingestedQuestions: any[] = [];
       try {
-        const { data: klokRows } = await supabase
+        const { data: archiveRows } = await supabase
           .from('past_papers')
           .select('id, title, course_code, year, file_url, past_paper_questions(id, question_number, text_content, extracted_topic, marks_available)')
           .or(`klok_id.eq.${paperId},title.eq.${cleanTitle}`)
           .limit(1);
-        if (klokRows && klokRows.length > 0) {
-          ingestedPaper = klokRows[0];
+        if (archiveRows && archiveRows.length > 0) {
+          ingestedPaper = archiveRows[0];
           ingestedQuestions = filterAuthenticQuestions(
             Array.isArray(ingestedPaper.past_paper_questions)
               ? ingestedPaper.past_paper_questions
@@ -209,7 +209,7 @@ export async function GET(
           status: 'ready',
           created_at: new Date().toISOString(),
           download_url: ingestedPaper.file_url || directPdfUrl || `/api/v1/past-questions/download?id=${encodeURIComponent(paperId)}`,
-          source: 'klok_ingested',
+          source: 'archive_ingested',
           courses: matchingCourse ? {
             id: matchingCourse.id,
             course_code: courseCode,
@@ -225,7 +225,7 @@ export async function GET(
         });
       }
 
-      // No banked row and no KLOK fallback: be honest instead of returning a
+      // No banked row and no archive fallback: be honest instead of returning a
       // phantom paper whose file can never load.
       return NextResponse.json(
         {
@@ -402,7 +402,7 @@ export async function PATCH(
     }
 
     // Create the private copy. Identity/ownership columns are stripped; the
-    // external klok_id is retained so future resolves still work.
+    // archive file id is retained so future resolves still work.
     const {
       id: _bankId,
       user_id: _bankUser,

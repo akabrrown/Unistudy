@@ -142,7 +142,7 @@ router.get('/download', async (req: any, res) => {
             return res.status(400).json({ error: 'Missing past question paper id (?id=...)' });
         }
 
-        // Bank-only: legacy external ids resolve through the stored klok_id.
+        // Bank-only: legacy archive ids resolve through the stored archive id.
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
         let resolvedPaperId = paperId;
         if (!isUuid) {
@@ -239,7 +239,7 @@ router.get('/:id', async (req: any, res) => {
         const paperId = req.params.id;
         const userId = req.user!.id;
 
-        // 1. Legacy external ids resolve against the local bank only (klok_id).
+        // 1. Legacy archive ids resolve against the local bank only.
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(paperId);
         let resolvedPaperId = paperId;
         if (!isUuid) {
