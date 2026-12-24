@@ -216,7 +216,7 @@ export async function GET(req: NextRequest) {
       const query = supabase.from('past_papers').select(paperSelect);
       const { data: paper } = isUuid
         ? await query.eq('id', paperId).maybeSingle()
-        : await query.eq('klok_id', paperId).limit(1).maybeSingle();
+        : await query.eq('archive_file_id', paperId).limit(1).maybeSingle();
       paperRecord = paper;
       if (paperRecord?.id) resolvedPaperId = paperRecord.id;
     } catch (dbErr: any) {
@@ -240,7 +240,7 @@ export async function GET(req: NextRequest) {
             .is('user_id', null);
           const { data: adminPaper } = isUuid
             ? await baseQuery.eq('id', paperId).maybeSingle()
-            : await baseQuery.eq('klok_id', paperId).limit(1).maybeSingle();
+            : await baseQuery.eq('archive_file_id', paperId).limit(1).maybeSingle();
           if (adminPaper) {
             paperRecord = adminPaper;
             if (adminPaper.id) resolvedPaperId = adminPaper.id;

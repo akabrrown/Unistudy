@@ -149,7 +149,7 @@ router.get('/download', async (req: any, res) => {
             const { data: bankRow } = await supabaseAdmin
                 .from('past_papers')
                 .select('id')
-                .eq('klok_id', paperId)
+                .eq('archive_file_id', paperId)
                 .limit(1)
                 .maybeSingle();
             if (!bankRow?.id) {
@@ -246,7 +246,7 @@ router.get('/:id', async (req: any, res) => {
             const { data: bankRow } = await supabaseAdmin
                 .from('past_papers')
                 .select('id')
-                .eq('klok_id', paperId)
+                .eq('archive_file_id', paperId)
                 .limit(1)
                 .maybeSingle();
             if (!bankRow?.id) {

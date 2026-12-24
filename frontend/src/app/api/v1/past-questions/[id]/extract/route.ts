@@ -52,7 +52,7 @@ export async function POST(
       const { data: bankRow } = await supabase
         .from('past_papers')
         .select('id')
-        .eq('klok_id', paperId)
+        .eq('archive_file_id', paperId)
         .limit(1)
         .maybeSingle();
       if (!bankRow?.id) {

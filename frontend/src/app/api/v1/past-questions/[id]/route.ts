@@ -145,7 +145,7 @@ export async function GET(
         const { data: archiveRows } = await supabase
           .from('past_papers')
           .select('id, title, course_code, year, file_url, past_paper_questions(id, question_number, text_content, extracted_topic, marks_available)')
-          .or(`klok_id.eq.${paperId},title.eq.${cleanTitle}`)
+          .or(`archive_file_id.eq.${paperId},title.eq.${cleanTitle}`)
           .limit(1);
         if (archiveRows && archiveRows.length > 0) {
           ingestedPaper = archiveRows[0];
@@ -336,7 +336,7 @@ export async function PATCH(
 
     bankQuery = isUuid
       ? bankQuery.eq('id', paperId)
-      : bankQuery.eq('klok_id', paperId);
+      : bankQuery.eq('archive_file_id', paperId);
 
     const { data: bankRow, error: bankErr } = await bankQuery.limit(1).maybeSingle();
 
@@ -368,8 +368,8 @@ export async function PATCH(
         .select(selection)
         .eq('user_id', user.id);
 
-      existingQuery = bankRow.klok_id
-        ? existingQuery.eq('klok_id', bankRow.klok_id)
+      existingQuery = bankRow.archive_file_id
+        ? existingQuery.eq('archive_file_id', bankRow.archive_file_id)
         : existingQuery.eq('title', bankRow.title || '');
 
       const { data: existing } = await existingQuery.limit(1).maybeSingle();

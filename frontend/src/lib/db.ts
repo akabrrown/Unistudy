@@ -48,7 +48,7 @@ export interface OfflinePastPaper {
   download_url?: string | null;
   question_count?: number;
   courses?: any;
-  klok_id?: string | null;
+  archive_file_id?: string | null;
   cachedAt: number;
 }
 

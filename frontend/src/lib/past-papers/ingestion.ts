@@ -9,8 +9,7 @@ import {
 
 // The only past-paper source is UniStudy's own UPSA-Virtual archive proxy
 // (see lib/past-papers/upsaArchive.ts). Credentials come from the environment.
-// Note: the past_papers.klok_id column is a legacy name; it stores the UPSA
-// archive file id for each banked paper.
+// past_papers.archive_file_id stores the UPSA archive file id for each banked paper.
 const MAX_ITEMS_PER_COURSE = 25;
 const MAX_NEW_DOWNLOADS_PER_COURSE = 5;
 const DEFAULT_MAX_CODES = 3;
@@ -176,8 +175,8 @@ async function findExistingPaper(supabase: any, args: {
     try {
       const { data: byArchiveId } = await supabase
         .from('past_papers')
-        .select('id, title, course_id, klok_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
-        .eq('klok_id', String(paperItem.id))
+        .select('id, title, course_id, archive_file_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
+        .eq('archive_file_id', String(paperItem.id))
         .limit(1)
         .maybeSingle();
       if (byArchiveId?.id) return byArchiveId;
@@ -186,7 +185,7 @@ async function findExistingPaper(supabase: any, args: {
 
   let checkQuery = supabase
     .from('past_papers')
-    .select('id, title, course_id, klok_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
+    .select('id, title, course_id, archive_file_id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id, image_url)')
     .eq('year', year)
     .eq('exam_type', examType);
 
@@ -236,8 +235,8 @@ export async function ensurePaperIngested(
       if (course.id && !existing.course_id) {
         void supabase.from('past_papers').update({ course_id: course.id }).eq('id', existing.id);
       }
-      if (paperItem?.id && !existing.klok_id) {
-        void supabase.from('past_papers').update({ klok_id: String(paperItem.id) }).eq('id', existing.id).is('klok_id', null);
+      if (paperItem?.id && !existing.archive_file_id) {
+        void supabase.from('past_papers').update({ archive_file_id: String(paperItem.id) }).eq('id', existing.id).is('archive_file_id', null);
       }
       const existingPages = (existing as any).past_paper_pages;
       const existingUrl = Array.isArray(existingPages) && existingPages.length > 0 ? existingPages[0]?.image_url : null;
@@ -277,7 +276,7 @@ export async function ensurePaperIngested(
         course_code: course.course_code || 'EXAM',
         normalized_course_code: normalizedCode || null,
         shared_to_community: true,
-        klok_id: paperItem.id ? String(paperItem.id) : null,
+        archive_file_id: paperItem.id ? String(paperItem.id) : null,
       })
       .select('id')
       .single();
@@ -499,7 +498,7 @@ export async function syncCoursePapersFromArchive(
           const { data: existingById } = await supabase
             .from('past_papers')
             .select('id, past_paper_pages!past_paper_pages_past_paper_id_fkey(id)')
-            .eq('klok_id', String(item.id))
+            .eq('archive_file_id', String(item.id))
             .limit(1)
             .maybeSingle();
           const hasFile = Array.isArray((existingById as any)?.past_paper_pages) && (existingById as any).past_paper_pages.length > 0;
