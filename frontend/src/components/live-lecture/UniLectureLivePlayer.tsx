@@ -1,0 +1,727 @@
+'use client';
+
+/**
+ * UniLecture Live player.
+ *
+ * Plays a generated Professor Uni narration script per slide via TTS
+ * (ElevenLabs when configured server-side, browser speechSynthesis
+ * fallback), pauses for push-to-talk questions and voice micro-checkpoints
+ * between slides, then resumes and auto-advances. Narration scripts are
+ * cached per slide in Dexie so replays are instant and cost no quota.
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Play, Pause, Square, Mic, X, ChevronLeft, ChevronRight, Check,
+  GraduationCap, Loader2, FileText, Radio,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import { apiFetch } from '@/lib/api/client';
+import { db } from '@/lib/db';
+import { getOptimizedSlideUrl, isPlaceholderSlideUrl } from '@/lib/images';
+import { useSpeechInput } from '@/components/chat/useSpeechInput';
+import { LiveLectureSpeech, type SpeechChunkInput } from '@/lib/live-lecture/ttsEngine';
+import {
+  splitNarrationSegments,
+  parseNarrationPayload,
+  type NarrationScript,
+  type MicCheckpoint,
+} from '../../../../shared/lib/lectureNarrator';
+
+export interface LiveSlide {
+  id?: string;
+  slide_number?: number;
+  image_url?: string | null;
+  raw_text?: string | null;
+  explanation?: string | null;
+}
+
+interface UniLectureLivePlayerProps {
+  lectureId: string;
+  slides: LiveSlide[];
+  slideIndex: number;
+  onSlideChange: (index: number) => void;
+  courseName?: string | null;
+  onClose: () => void;
+}
+
+type PlayerState =
+  | 'idle' | 'loading' | 'speaking' | 'paused'
+  | 'asking' | 'answering'
+  | 'checkpoint-loading' | 'checkpoint' | 'checkpoint-grading'
+  | 'done' | 'error';
+
+const RATES = [0.9, 1, 1.1, 1.25];
+const STAGE_LABELS: Record<string, string> = {
+  hook: 'The Hook',
+  deep_dive: 'Deep Dive',
+  takeaway: 'Exam Takeaway',
+};
+
+function slideTextFor(slide?: LiveSlide): string {
+  const parts = [slide?.raw_text, slide?.explanation]
+    .map((t) => String(t || '').trim())
+    .filter((t) => t && t !== 'Explanation pending.' && t !== 'Text extraction failed.');
+  return parts.join('\n');
+}
+
+export function UniLectureLivePlayer({
+  lectureId,
+  slides,
+  slideIndex,
+  onSlideChange,
+  courseName,
+  onClose,
+}: UniLectureLivePlayerProps) {
+  const [state, setState] = useState<PlayerState>('idle');
+  const [script, setScript] = useState<NarrationScript | null>(null);
+  const [activeChunk, setActiveChunk] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showTranscript, setShowTranscript] = useState(true);
+  const [checkpointsEnabled, setCheckpointsEnabled] = useState(true);
+  const [rateIdx, setRateIdx] = useState(1);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceURI, setVoiceURI] = useState<string>('');
+  const [askText, setAskText] = useState('');
+  const [askAnswer, setAskAnswer] = useState<string | null>(null);
+  const [checkpoint, setCheckpoint] = useState<MicCheckpoint | null>(null);
+  const [checkpointAnswer, setCheckpointAnswer] = useState('');
+  const [speechMode, setSpeechMode] = useState<string | null>(null);
+
+  const engineRef = useRef<LiveLectureSpeech | null>(null);
+  const runTokenRef = useRef(0);
+  const stateRef = useRef<PlayerState>('idle');
+  const slideIndexRef = useRef(slideIndex);
+  const activeChunkRef = useRef(0);
+  const chunksRef = useRef<SpeechChunkInput[]>([]);
+  const startedAtRef = useRef<number | null>(null);
+  const prefetchingRef = useRef<Set<string>>(new Set());
+  const prevSlideIndexRef = useRef(slideIndex);
+
+  if (!engineRef.current && typeof window !== 'undefined') {
+    engineRef.current = new LiveLectureSpeech();
+  }
+
+  useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { slideIndexRef.current = slideIndex; }, [slideIndex]);
+  useEffect(() => { activeChunkRef.current = activeChunk; }, [activeChunk]);
+
+  // Voice list (browser TTS).
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const load = () => {
+      const all = window.speechSynthesis.getVoices();
+      setVoices(all.filter((v) => v.lang?.toLowerCase().startsWith('en')));
+    };
+    load();
+    window.speechSynthesis.addEventListener?.('voiceschanged', load);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load);
+  }, []);
+
+  const slideKeyAt = useCallback((idx: number) => {
+    const slide = slides[idx];
+    return String(slide?.id || `${lectureId}-${idx}`);
+  }, [slides, lectureId]);
+
+  const cacheKeyAt = useCallback((idx: number) => `${lectureId}:${slideKeyAt(idx)}`, [lectureId, slideKeyAt]);
+
+  const logSession = useCallback(async (completedSlides: number, finished: boolean) => {
+    try {
+      await apiFetch('/ai/live-lecture/session', {
+        method: 'POST',
+        body: JSON.stringify({
+          lectureId,
+          slideNumber: slideIndexRef.current + 1,
+          completedSlides,
+          durationSeconds: startedAtRef.current ? Math.round((Date.now() - startedAtRef.current) / 1000) : 0,
+          finished,
+        }),
+      });
+    } catch {
+      // Fire-and-forget: logging tables may not be deployed yet.
+    }
+  }, [lectureId]);
+
+  const loadNarration = useCallback(async (idx: number): Promise<NarrationScript> => {
+    const cacheKey = cacheKeyAt(idx);
+    try {
+      const cached = await db.lecture_narrations.get(cacheKey);
+      if (cached?.scriptJson) {
+        const parsed = parseNarrationPayload(cached.scriptJson);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Cache read is best-effort.
+    }
+    const slide = slides[idx];
+    const imageUrl = slide?.image_url && !isPlaceholderSlideUrl(slide.image_url)
+      ? getOptimizedSlideUrl(String(slide.image_url))
+      : undefined;
+    const data = await apiFetch('/ai/narrate-slide', {
+      method: 'POST',
+      body: JSON.stringify({
+        slideText: slideTextFor(slide),
+        imageUrl,
+        slideNumber: idx + 1,
+        totalSlides: slides.length,
+        courseContext: courseName || undefined,
+        previousContext: idx > 0 ? slideTextFor(slides[idx - 1]).slice(0, 1500) : undefined,
+      }),
+    });
+    const parsed = parseNarrationPayload(JSON.stringify(data?.script ?? {}));
+    if (!parsed) throw new Error('Narration could not be generated for this slide.');
+    try {
+      await db.lecture_narrations.put({
+        cacheKey,
+        lectureId,
+        slideKey: slideKeyAt(idx),
+        scriptJson: JSON.stringify(data.script),
+        provider: data?.provider || null,
+        updatedAt: Date.now(),
+      });
+    } catch {
+      // Cache write is best-effort.
+    }
+    return parsed;
+  }, [cacheKeyAt, slides, lectureId, slideKeyAt, courseName]);
+
+  const prefetchNext = useCallback((idx: number) => {
+    const next = idx + 1;
+    if (next >= slides.length) return;
+    const key = cacheKeyAt(next);
+    if (prefetchingRef.current.has(key)) return;
+    prefetchingRef.current.add(key);
+    loadNarration(next)
+      .catch(() => {})
+      .finally(() => prefetchingRef.current.delete(key));
+  }, [slides.length, cacheKeyAt, loadNarration]);
+
+  const advanceFrom = useCallback(async (idx: number, token: number, playNext: boolean) => {
+    void logSession(idx + 1, false);
+    if (idx + 1 >= slides.length) {
+      setState('done');
+      void logSession(slides.length, true);
+      toast.success('Lecture complete. Great work — review the exam tips in the transcript.');
+      return;
+    }
+    onSlideChange(idx + 1);
+    if (playNext) {
+      // playSlide is defined below via ref indirection to avoid hook ordering issues.
+      playSlideRef.current?.(idx + 1, 0);
+    }
+    void token;
+  }, [slides.length, onSlideChange, logSession]);
+
+  const runCheckpoint = useCallback(async (idx: number, token: number) => {
+    setState('checkpoint-loading');
+    setCheckpoint(null);
+    setCheckpointAnswer('');
+    try {
+      const slide = slides[idx];
+      const data = await apiFetch('/ai/narrate-checkpoint', {
+        method: 'POST',
+        body: JSON.stringify({
+          slideText: slideTextFor(slide),
+          imageUrl: slide?.image_url && !isPlaceholderSlideUrl(slide.image_url) ? getOptimizedSlideUrl(String(slide.image_url)) : undefined,
+          courseContext: courseName || undefined,
+          slideNumber: idx + 1,
+          nextSlideNumber: idx + 2,
+        }),
+      });
+      if (runTokenRef.current !== token) return;
+      const cp: MicCheckpoint | null = data?.checkpoint?.question
+        ? { question: data.checkpoint.question, acceptedAnswers: data.checkpoint.acceptedAnswers || [] }
+        : null;
+      if (!cp) throw new Error('no checkpoint');
+      setCheckpoint(cp);
+      setState('checkpoint');
+    } catch {
+      if (runTokenRef.current !== token) return;
+      // Checkpoint generation is enrichment: never block the lecture on it.
+      void advanceFrom(idx, token, true);
+    }
+  }, [slides, courseName, advanceFrom]);
+
+  const playSlide = useCallback(async (idx: number, fromChunk = 0) => {
+    const token = ++runTokenRef.current;
+    if (startedAtRef.current === null) {
+      startedAtRef.current = Date.now();
+      void logSession(0, false);
+    }
+    setState('loading');
+    setErrorMessage(null);
+    setAskAnswer(null);
+    let loaded: NarrationScript;
+    try {
+      loaded = await loadNarration(idx);
+    } catch (err: any) {
+      if (runTokenRef.current !== token) return;
+      setErrorMessage(err?.message || 'Narration failed to load.');
+      setState('error');
+      return;
+    }
+    if (runTokenRef.current !== token) return;
+    setScript(loaded);
+    const chunks = splitNarrationSegments(loaded);
+    chunksRef.current = chunks;
+    setActiveChunk(fromChunk);
+    activeChunkRef.current = fromChunk;
+    prefetchNext(idx);
+    setState('speaking');
+    const engine = engineRef.current;
+    if (!engine) {
+      setState('error');
+      setErrorMessage('Speech is not available in this browser.');
+      return;
+    }
+    const result = await engine.speakChunks(chunks.slice(fromChunk), {
+      rate: RATES[rateIdx],
+      voiceURI: voiceURI || null,
+      onChunkStart: (j) => {
+        if (runTokenRef.current === token) setActiveChunk(fromChunk + j);
+      },
+    });
+    setSpeechMode(engine.mode);
+    if (runTokenRef.current !== token || result === 'cancelled') return;
+    if (checkpointsEnabled) {
+      await runCheckpoint(idx, token);
+    } else {
+      await advanceFrom(idx, token, true);
+    }
+  }, [loadNarration, prefetchNext, rateIdx, voiceURI, checkpointsEnabled, runCheckpoint, advanceFrom, logSession]);
+
+  const playSlideRef = useRef(playSlide);
+  useEffect(() => { playSlideRef.current = playSlide; }, [playSlide]);
+
+  const stopPlayback = useCallback((announceIdle = true) => {
+    runTokenRef.current += 1;
+    engineRef.current?.stop();
+    speechInput.stop();
+    if (announceIdle) setState('idle');
+  }, []); // speechInput referenced below via closure hoisting workaround
+
+  const pausePlayback = useCallback(() => {
+    runTokenRef.current += 1;
+    engineRef.current?.stop();
+    setState('paused');
+  }, []);
+
+  const answerCurrentQuestion = useCallback(async (questionText: string) => {
+    const idx = slideIndexRef.current;
+    const token = ++runTokenRef.current;
+    setState('answering');
+    setAskAnswer(null);
+    try {
+      const slide = slides[idx];
+      const data = await apiFetch('/ai/narrate-ask', {
+        method: 'POST',
+        body: JSON.stringify({
+          question: questionText,
+          slideText: slideTextFor(slide),
+          imageUrl: slide?.image_url && !isPlaceholderSlideUrl(slide.image_url) ? getOptimizedSlideUrl(String(slide.image_url)) : undefined,
+          courseContext: courseName || undefined,
+          slideNumber: idx + 1,
+        }),
+      });
+      if (runTokenRef.current !== token) return;
+      const answer = String(data?.answer || '').trim();
+      setAskAnswer(answer || 'I could not generate an answer for that just now.');
+      const engine = engineRef.current;
+      if (engine && answer) {
+        await engine.speakText(answer, { rate: RATES[rateIdx], voiceURI: voiceURI || null });
+      }
+      if (runTokenRef.current !== token) return;
+      setState('paused');
+    } catch {
+      if (runTokenRef.current !== token) return;
+      setAskAnswer('Sorry, I could not answer that right now. Tap resume to continue the lecture.');
+      setState('paused');
+    }
+  }, [slides, courseName, rateIdx, voiceURI]);
+
+  const speechInput = useSpeechInput({
+    onFinalText: (text) => {
+      const q = text.trim();
+      if (q) {
+        setAskText(q);
+        void answerCurrentQuestion(q);
+      }
+    },
+    onError: () => {
+      toast.error('Microphone input failed. Type your question instead.');
+    },
+  });
+
+  // External slide changes (thumbnail clicks) while live: follow along.
+  useEffect(() => {
+    if (slideIndex === prevSlideIndexRef.current) return;
+    const wasPlaying = ['speaking', 'loading', 'checkpoint', 'checkpoint-loading'].includes(stateRef.current);
+    prevSlideIndexRef.current = slideIndex;
+    if (wasPlaying) {
+      runTokenRef.current += 1;
+      engineRef.current?.stop();
+      void playSlideRef.current?.(slideIndex, 0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slideIndex]);
+
+  // Teardown on unmount.
+  useEffect(() => {
+    return () => {
+      runTokenRef.current += 1;
+      engineRef.current?.stop();
+    };
+  }, []);
+
+  const submitCheckpointAnswer = async (answerOverride?: string) => {
+    const cp = checkpoint;
+    if (!cp) return;
+    const idx = slideIndexRef.current;
+    const token = ++runTokenRef.current;
+    const answer = (answerOverride ?? checkpointAnswer).trim();
+    setState('checkpoint-grading');
+    let passed = false;
+    try {
+      const data = await apiFetch('/ai/narrate-grade', {
+        method: 'POST',
+        body: JSON.stringify({
+          question: cp.question,
+          acceptedAnswers: cp.acceptedAnswers,
+          userAnswer: answer,
+        }),
+      });
+      passed = Boolean(data?.passed);
+    } catch {
+      passed = false;
+    }
+    try {
+      await apiFetch('/ai/live-lecture/checkpoint', {
+        method: 'POST',
+        body: JSON.stringify({
+          lectureId,
+          slideNumber: idx + 1,
+          question: cp.question,
+          userAnswer: answer,
+          passed,
+        }),
+      });
+    } catch {
+      // Fire-and-forget logging.
+    }
+    if (runTokenRef.current !== token) return;
+    const feedback = passed
+      ? 'Spot on. That is exactly right.'
+      : 'Not quite. Review that point on this slide, then we move on.';
+    const engine = engineRef.current;
+    if (engine) {
+      await engine.speakText(feedback, { rate: RATES[rateIdx], voiceURI: voiceURI || null });
+    }
+    if (runTokenRef.current !== token) return;
+    setCheckpoint(null);
+    await advanceFrom(idx, token, true);
+  };
+
+  const currentSlide = slides[slideIndex];
+  const isActive = ['loading', 'speaking', 'answering', 'checkpoint-loading', 'checkpoint-grading'].includes(state);
+  const chunks = chunksRef.current;
+  const progressPct = slides.length
+    ? Math.min(100, ((slideIndex + (chunks.length ? activeChunk / chunks.length : 0)) / slides.length) * 100)
+    : 0;
+
+  return (
+    <div className="flex-shrink-0 border-t border-border bg-card px-3 sm:px-6 py-3 space-y-2.5">
+      {/* Header row */}
+      <div className="flex items-center gap-2">
+        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]">
+          <Radio size={15} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-foreground leading-tight">UniLecture Live</p>
+          <p className="text-[11px] text-muted-foreground leading-tight">
+            Slide {slideIndex + 1} of {slides.length}
+            {speechMode ? ` · ${speechMode === 'elevenlabs' ? 'Studio voice' : 'Device voice'}` : ''}
+            {state === 'speaking' ? ' · narrating…' : state === 'loading' ? ' · preparing narration…' : ''}
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setCheckpointsEnabled((v) => !v)}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+              checkpointsEnabled
+                ? 'border-[#D89A06] text-[#8a6104] dark:text-[#D89A06] bg-[#D89A06]/10'
+                : 'border-border text-muted-foreground hover:text-foreground'
+            )}
+            title="Toggle voice checkpoints between slides"
+          >
+            <GraduationCap size={13} /> Checkpoints {checkpointsEnabled ? 'on' : 'off'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTranscript((v) => !v)}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+              showTranscript ? 'border-[#00004E] text-[#00004E] dark:text-[#D89A06] dark:border-[#D89A06]' : 'border-border text-muted-foreground hover:text-foreground'
+            )}
+            title="Toggle transcript"
+          >
+            <FileText size={13} /> Transcript
+          </button>
+          <button
+            type="button"
+            onClick={() => { stopPlayback(); onClose(); }}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            title="Close UniLecture Live"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </div>
+
+      {/* Progress */}
+      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+        <div
+          className="h-full bg-[#D89A06] transition-all duration-500"
+          style={{ width: `${progressPct}%` }}
+        />
+      </div>
+
+      {/* Transport controls */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          disabled={slideIndex === 0 || isActive}
+          onClick={() => onSlideChange(Math.max(0, slideIndex - 1))}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+          title="Previous slide"
+        >
+          <ChevronLeft size={15} />
+        </button>
+        {state === 'speaking' || state === 'answering' ? (
+          <button
+            type="button"
+            onClick={pausePlayback}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold hover:opacity-90 transition-opacity"
+          >
+            <Pause size={14} /> Pause
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={isActive}
+            onClick={() => {
+              if (state === 'paused' && script) {
+                void playSlide(slideIndex, activeChunkRef.current);
+              } else {
+                void playSlide(slideIndex, 0);
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            {state === 'loading' ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+            {state === 'paused' ? 'Resume' : state === 'done' ? 'Replay slide' : 'Start narration'}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => stopPlayback()}
+          disabled={state === 'idle'}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+          title="Stop"
+        >
+          <Square size={13} />
+        </button>
+        <button
+          type="button"
+          disabled={slideIndex + 1 >= slides.length || isActive}
+          onClick={() => onSlideChange(Math.min(slides.length - 1, slideIndex + 1))}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+          title="Next slide"
+        >
+          <ChevronRight size={15} />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (state === 'asking') {
+              speechInput.stop();
+              setState(script ? 'paused' : 'idle');
+              return;
+            }
+            if (state === 'speaking' || state === 'answering') pausePlayback();
+            setAskAnswer(null);
+            setState('asking');
+            if (speechInput.isSupported) speechInput.start();
+          }}
+          className={cn(
+            'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors',
+            state === 'asking'
+              ? 'bg-[#D89A06] text-[#00004E]'
+              : 'border border-border text-foreground hover:bg-muted'
+          )}
+          title={speechInput.isSupported ? 'Ask Professor Uni (voice)' : 'Ask Professor Uni (type)'}
+        >
+          <Mic size={14} className={state === 'asking' ? 'animate-pulse' : ''} />
+          {state === 'asking' ? 'Listening…' : 'Ask'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setRateIdx((i) => (i + 1) % RATES.length)}
+          className="inline-flex h-8 items-center rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          title="Speech speed"
+        >
+          {RATES[rateIdx]}x
+        </button>
+
+        {voices.length > 1 && (
+          <select
+            value={voiceURI}
+            onChange={(e) => setVoiceURI(e.target.value)}
+            className="h-8 max-w-[180px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground"
+            title="Voice"
+          >
+            <option value="">Default voice</option>
+            {voices.slice(0, 12).map((v) => (
+              <option key={v.voiceURI} value={v.voiceURI}>
+                {v.name}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {state === 'error' && errorMessage && (
+          <span className="text-xs text-rose-600 dark:text-rose-400">{errorMessage}</span>
+        )}
+        {state === 'done' && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+            <Check size={13} /> Lecture complete
+          </span>
+        )}
+      </div>
+
+      {/* Ask bar */}
+      {(state === 'asking' || state === 'answering') && (
+        <div className="flex flex-col gap-2 rounded-lg border border-[#D89A06]/50 bg-[#D89A06]/5 p-3">
+          <div className="flex items-center gap-2">
+            <input
+              value={askText}
+              onChange={(e) => setAskText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && askText.trim()) {
+                  speechInput.stop();
+                  void answerCurrentQuestion(askText.trim());
+                }
+              }}
+              placeholder={speechInput.isSupported ? 'Ask a question out loud, or type it here…' : 'Type your question…'}
+              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-[#D89A06]"
+            />
+            <button
+              type="button"
+              disabled={!askText.trim() || state === 'answering'}
+              onClick={() => { speechInput.stop(); void answerCurrentQuestion(askText.trim()); }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold disabled:opacity-50"
+            >
+              {state === 'answering' ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />} Ask
+            </button>
+          </div>
+          {askAnswer && <p className="text-sm text-foreground leading-relaxed">{askAnswer}</p>}
+        </div>
+      )}
+
+      {/* Checkpoint card */}
+      {(state === 'checkpoint-loading' || state === 'checkpoint' || state === 'checkpoint-grading') && (
+        <div className="rounded-lg border border-[#00004E]/30 dark:border-[#D89A06]/50 bg-[#00004E]/5 dark:bg-[#D89A06]/5 p-3 space-y-2">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#00004E] dark:text-[#D89A06]">
+            <GraduationCap size={14} /> Quick check before Slide {slideIndex + 2}
+          </p>
+          {state === 'checkpoint-loading' ? (
+            <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 size={14} className="animate-spin" /> Preparing your checkpoint…
+            </p>
+          ) : checkpoint ? (
+            <>
+              <p className="text-sm font-medium text-foreground leading-relaxed">{checkpoint.question}</p>
+              <div className="flex items-center gap-2">
+                <input
+                  value={checkpointAnswer}
+                  onChange={(e) => setCheckpointAnswer(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && checkpointAnswer.trim()) void submitCheckpointAnswer();
+                  }}
+                  placeholder={speechInput.isSupported ? 'Answer out loud, or type it…' : 'Type your answer…'}
+                  className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-[#D89A06]"
+                />
+                <button
+                  type="button"
+                  disabled={state === 'checkpoint-grading'}
+                  onClick={() => {
+                    if (speechInput.isSupported) {
+                      speechInput.start();
+                    } else {
+                      toast.info('Microphone input is not supported in this browser — type your answer.');
+                    }
+                  }}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground hover:bg-muted"
+                  title="Answer by voice"
+                >
+                  <Mic size={15} className={speechInput.isListening ? 'animate-pulse text-[#D89A06]' : ''} />
+                </button>
+                <button
+                  type="button"
+                  disabled={!checkpointAnswer.trim() || state === 'checkpoint-grading'}
+                  onClick={() => void submitCheckpointAnswer()}
+                  className="inline-flex h-9 items-center rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold disabled:opacity-50"
+                >
+                  {state === 'checkpoint-grading' ? <Loader2 size={14} className="animate-spin" /> : 'Check'}
+                </button>
+                <button
+                  type="button"
+                  disabled={state === 'checkpoint-grading'}
+                  onClick={() => void submitCheckpointAnswer('')}
+                  className="inline-flex h-9 items-center rounded-md border border-border px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                >
+                  Skip
+                </button>
+              </div>
+              {speechInput.isListening && (
+                <p className="text-[11px] text-[#8a6104] dark:text-[#D89A06]">Listening… speak your answer.</p>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
+
+      {/* Transcript */}
+      {showTranscript && script && (
+        <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-background/60 p-3">
+          {script.segments.map((segment, i) => {
+            const isSegmentActive = state === 'speaking' && activeChunk === i;
+            return (
+              <div
+                key={i}
+                className={cn(
+                  'rounded-md border-l-4 px-2.5 py-1.5 transition-colors',
+                  isSegmentActive
+                    ? 'border-[#D89A06] bg-[#D89A06]/10'
+                    : 'border-transparent'
+                )}
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#00004E] dark:text-[#D89A06]">
+                  {STAGE_LABELS[segment.stage] || segment.stage}
+                </p>
+                <p className="text-sm leading-relaxed text-foreground">{segment.text.replace(/<[^>]*>/g, ' ')}</p>
+              </div>
+            );
+          })}
+          {!currentSlide && (
+            <p className="text-xs text-muted-foreground">Waiting for slides to load…</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

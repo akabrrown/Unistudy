@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw, RotateCw } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, MoreHorizontal, Microscope, Volume2, PenTool, StickyNote, Monitor, Eye, EyeOff, Loader2, PlaySquare, Play, X, Pin, Frown, Meh, Smile, Zap, Flame, Square, Eraser, RefreshCw, MessageCircle, Send, Hourglass, Pause, Calculator, FileText, DownloadCloud, BookOpen, ChevronDown, SlidersHorizontal, Maximize, Minimize, Layers, Check, ArrowRight, GraduationCap, Bot, ZoomIn, ZoomOut, RotateCcw, RotateCw, Radio } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FocusTimer, FocusTimerRef } from '@/components/study/FocusTimer'
 import { CalculatorPanel } from '@/components/study/CalculatorPanel'
 import { TutorFeedbackView } from '@/components/study/TutorFeedbackView'
+import { UniLectureLivePlayer } from '@/components/live-lecture/UniLectureLivePlayer'
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo'
 import { generateSlideExplanation } from '@/app/actions/explain'
 import { downloadLecturePack } from '@/lib/downloadPack'
@@ -202,6 +203,7 @@ export default function LectureViewer() {
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [isDrawMode, setIsDrawMode] = useState(false)
   const [isNotesOpen, setIsNotesOpen] = useState(false)
+  const [showLiveLecture, setShowLiveLecture] = useState(false)
   const [showExplanation, setShowExplanation] = useState(true)
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
@@ -1991,6 +1993,15 @@ export default function LectureViewer() {
                   {isSpeaking ? <Square size={16} className="fill-current" /> : <Volume2 size={16} />}
                 </Button>
                 <Button 
+                  onClick={() => setShowLiveLecture(!showLiveLecture)} 
+                  variant={showLiveLecture ? "secondary" : "ghost"} 
+                  size="icon-sm" 
+                  className={showLiveLecture ? "text-[#00004E] dark:text-[#D89A06] bg-[#D89A06]/15" : "text-muted-foreground hover:bg-muted"}
+                  title="UniLecture Live — listen to your lecture narrated aloud"
+                >
+                  <Radio size={16} />
+                </Button>
+                <Button 
                   onClick={() => setIsNotesOpen(!isNotesOpen)} 
                   variant={isNotesOpen ? "secondary" : "ghost"} 
                   size="icon-sm" 
@@ -2099,6 +2110,16 @@ export default function LectureViewer() {
               </div>
             </div>
           </div>
+
+          {showLiveLecture && (
+            <UniLectureLivePlayer
+              lectureId={lectureId}
+              slides={slides}
+              slideIndex={slideIndex}
+              onSlideChange={setSlideIndex}
+              onClose={() => setShowLiveLecture(false)}
+            />
+          )}
 
           {/* Thumbnail strip */}
           <div 

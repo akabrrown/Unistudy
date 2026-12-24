@@ -137,6 +137,15 @@ export interface SyncQueueItem {
   retries: number;
 }
 
+export interface LectureNarrationCacheRow {
+  cacheKey: string;
+  lectureId: string;
+  slideKey: string;
+  scriptJson: string;
+  provider?: string | null;
+  updatedAt: number;
+}
+
 export class UniStudyDB extends Dexie {
   downloaded_courses!: Table<DownloadedCourse>;
   downloaded_lectures!: Table<DownloadedLecture>;
@@ -154,6 +163,7 @@ export class UniStudyDB extends Dexie {
   cached_calendar_events!: Table<CachedCalendarEvent, string>;
   cached_timetable!: Table<CachedTimetable, string>;
   workspace_states!: Table<CachedWorkspaceState, string>;
+  lecture_narrations!: Table<LectureNarrationCacheRow, string>;
 
   constructor() {
     super('UniStudyDB');
@@ -188,6 +198,10 @@ export class UniStudyDB extends Dexie {
     // v6: user-scoped persistent math history, graph plots, and saved page filters
     this.version(6).stores({
       workspace_states: 'storageKey, userId, scope, updatedAt',
+    });
+    // v7: UniLecture Live narration script cache (per lecture + slide)
+    this.version(7).stores({
+      lecture_narrations: 'cacheKey, lectureId, updatedAt',
     });
   }
 }

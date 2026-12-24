@@ -10,6 +10,7 @@ export type Feature =
   | 'slide_embedding' | 'search_embedding' | 'flashcard_embedding'
   | 'semantic_search_rerank' | 'youtube_search'
   | 'revision_song' | 'study_poster' | 'cheat_sheet' | 'generate_mnemonics' | 'exam_focus'
+  | 'live_lecture_narration'
 
 export type PoolType = 'credit_funded' | 'free_daily' | 'free_rate_limit'
 
@@ -63,7 +64,8 @@ export const FEATURE_PROVIDER_MAP: Record<Feature, ProviderName> = {
   study_poster: 'gemini',
   cheat_sheet: 'gemini',
   generate_mnemonics: 'gemini',
-  exam_focus: 'gemini'
+  exam_focus: 'gemini',
+  live_lecture_narration: 'gemini'
 }
 
 export const FEATURE_COSTS: Record<Feature, number> = {
@@ -85,6 +87,7 @@ export const FEATURE_COSTS: Record<Feature, number> = {
   cheat_sheet: 200,
   generate_mnemonics: 200,
   exam_focus: 200,
+  live_lecture_narration: 200,
 
   calculator: 100,
   chat_message: 100,
