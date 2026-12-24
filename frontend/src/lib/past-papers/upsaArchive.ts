@@ -280,29 +280,38 @@ function decodePaperId(paperId: string): string | null {
 }
 
 /**
+ * Builds the PostgREST filter for an archive search. Course-code lookups must
+ * match the exact normalized code (plus filename spelling variants) — a short
+ * 4-character prefix wildcard matches every course in that faculty and pushes
+ * the requested papers off the page.
+ */
+export function buildArchiveSearchQuery(query?: string): string {
+  const q = (query || '').trim();
+  if (!q) return '';
+  const code = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const spaced = q.toUpperCase().replace(/[,()]/g, '');
+  if (/^[A-Z]{2,5}\d{3}$/.test(code)) {
+    return `normalized_code.eq.${code},filename.ilike.%${spaced}%`;
+  }
+  return `filename.ilike.%${spaced}%`;
+}
+
+/**
  * KLOK-shaped search over the local index (no Moodle traffic).
  */
 export async function searchArchivePapers(query?: string): Promise<any[]> {
   const supabase = getServiceClient();
   if (!supabase) return [];
 
-  const q = (query || '').trim();
   let request = supabase
     .from('moodle_paper_index')
     .select('file_url, filename, academic_year, level, normalized_code')
     .order('academic_year', { ascending: false })
     .limit(50);
 
-  if (q) {
-    const code = q.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const spaced = q.toUpperCase();
-    if (code.length >= 3) {
-      request = request.or(
-        `normalized_code.eq.${code},normalized_code.ilike.${code.slice(0, 4)}%,filename.ilike.%${spaced}%`
-      );
-    } else {
-      request = request.ilike('filename', `%${spaced}%`);
-    }
+  const filter = buildArchiveSearchQuery(query);
+  if (filter) {
+    request = request.or(filter);
   }
 
   const { data, error } = await request;
