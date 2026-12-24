@@ -107,6 +107,44 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
+  // Suspended accounts: cancel the session server-side and deny access.
+  if (user) {
+    let suspended = false
+    try {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle()
+      suspended = profile?.role === 'suspended'
+    } catch {
+      suspended = false
+    }
+    if (suspended) {
+      await supabase.auth.signOut().catch(() => {})
+      const copyClearedCookies = (res: NextResponse) => {
+        supabaseResponse.cookies.getAll().forEach((c) => {
+          res.cookies.set(c.name, c.value, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            path: c.path ?? '/',
+            expires: c.expires,
+            maxAge: c.maxAge,
+          })
+        })
+        return res
+      }
+      if (isApiRoute) {
+        return copyClearedCookies(NextResponse.json({ error: 'Account suspended' }, { status: 403 }))
+      }
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      url.searchParams.set('message', 'Your account has been suspended.')
+      return copyClearedCookies(NextResponse.redirect(url))
+    }
+  }
+
   if (!user && !isPublic && !pathname.startsWith('/_next') && !isApiRoute) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'

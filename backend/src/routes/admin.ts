@@ -269,12 +269,26 @@ router.patch('/users/:userId/role', async (req: Request, res: Response) => {
 
     if (error) throw error;
 
+    // Server-side session cancellation: ban the auth user on suspend so GoTrue
+    // refuses token refresh/sign-in, and lift the ban on unsuspend. Best-effort:
+    // the profiles.role check in authenticateUser still enforces suspension.
+    let authBanned: boolean | null = null;
+    try {
+      const { error: banError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+        ban_duration: role === 'suspended' ? '876000h' : 'none',
+      });
+      authBanned = !banError;
+      if (banError) console.warn('[admin] auth ban update failed:', banError.message);
+    } catch (banErr: any) {
+      console.warn('[admin] auth ban update failed:', banErr?.message || banErr);
+    }
+
     await logAuditAction(
       req.user!.id,
       role === 'suspended' ? 'USER_SUSPENDED' : (role === 'admin' ? 'USER_ROLE_CHANGED_ADMIN' : 'USER_ROLE_CHANGED_STUDENT'),
       userId,
       'user',
-      { role, suspendReason }
+      { role, suspendReason, authBanned }
     );
 
     res.json({ success: true, profile: data });
@@ -298,11 +312,25 @@ router.post('/users/batch-role', async (req: Request, res: Response) => {
 
     if (error) throw error;
 
+    // Ban/unban each auth user alongside the role change (best-effort per user).
+    const banResults = await Promise.allSettled(
+      userIds.slice(0, 200).map((uid: string) =>
+        supabaseAdmin.auth.admin.updateUserById(uid, {
+          ban_duration: role === 'suspended' ? '876000h' : 'none',
+        })
+      )
+    );
+    const authBannedCount = banResults.filter(
+      (r) => r.status === 'fulfilled' && !(r.value as any)?.error
+    ).length;
+
     await Promise.all(
       userIds.slice(0, 50).map((uid: string) =>
         logAuditAction(req.user!.id, 'USER_ROLE_BATCH_UPDATED', uid, 'user', { role, count: userIds.length })
       )
     );
+
+    console.log('[admin] batch role auth-ban applied:', { role, authBannedCount, total: Math.min(userIds.length, 200) });
 
     res.json({ success: true, count: userIds.length, role });
   } catch (err: any) {

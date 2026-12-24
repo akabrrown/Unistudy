@@ -38,12 +38,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to suspend user' }, { status: 500 });
     }
 
+    // Server-side session cancellation: ban the auth user so GoTrue refuses
+    // token refresh/sign-in. Best-effort — middleware role enforcement remains
+    // as the backstop for already-issued access tokens.
+    let authBanned = false;
+    try {
+      const { error: banError } = await supabase.auth.admin.updateUserById(userId, {
+        ban_duration: '876000h',
+      });
+      authBanned = !banError;
+      if (banError) console.warn('[admin suspend] auth ban failed:', banError.message);
+    } catch (banErr: any) {
+      console.warn('[admin suspend] auth ban failed:', banErr?.message || banErr);
+    }
+
     await supabase.from('admin_audit_logs').insert({
       admin_id: adminId,
       action_type: 'USER_SUSPENDED',
       target_id: userId,
       target_type: 'profiles',
-      details: { reason: reason || null },
+      details: { reason: reason || null, authBanned },
     });
 
     return NextResponse.json({ success: true });

@@ -47,6 +47,10 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
 
   const cached = tokenAuthCache.get(tokenKey);
   if (cached) {
+    if (cached.role === 'suspended') {
+      tokenAuthCache.delete(tokenKey);
+      return res.status(403).json({ error: 'Account suspended' });
+    }
     if (!cached.expMs || cached.expMs > now) {
       req.user = {
         id: cached.id,
@@ -100,6 +104,10 @@ export async function authenticateUser(req: Request, res: Response, next: NextFu
       role = profile?.role || 'student';
     } catch {
       role = 'student';
+    }
+
+    if (role === 'suspended') {
+      return res.status(403).json({ error: 'Account suspended' });
     }
 
     if (expMs && expMs <= now) {
