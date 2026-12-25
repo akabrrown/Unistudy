@@ -60,6 +60,8 @@ const aiTutor_1 = require("../../../shared/lib/aiTutor");
 const groundingVerifier_1 = require("../../../shared/lib/groundingVerifier");
 const latexNormalizer_1 = require("../../../shared/lib/latexNormalizer");
 const mathSolver_1 = require("../../../shared/lib/mathSolver");
+const zod_1 = require("zod");
+const lectureNarrator_1 = require("../../../shared/lib/lectureNarrator");
 const upload = (0, multer_1.default)({ storage: multer_1.default.memoryStorage() });
 const GEMINI_VISION_MODELS = [...aiModels_1.GEMINI_CANDIDATE_MODELS];
 async function callWithFallback(genAI, models, buildRequest) {
@@ -669,7 +671,7 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
                             { role: 'user', content: prompt }
                         ],
                         stream: true,
-                        temperature: 0.5,
+                        temperature: 0.55,
                     });
                     for await (const chunk of groqStream) {
                         const delta = chunk.choices[0]?.delta?.content || '';
@@ -805,7 +807,7 @@ CRITICAL COPY CONSTRAINTS (Human Voice Only):
                                 { role: 'user', content: prompt }
                             ],
                             stream: true,
-                            temperature: 0.5,
+                            temperature: 0.55,
                         });
                         for await (const chunk of groqStream) {
                             const delta = chunk.choices[0]?.delta?.content || '';
@@ -1009,6 +1011,491 @@ router.post('/grade-essay', async (req, res) => {
     catch (err) {
         console.error('Backend essay grading error:', err);
         res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+// ---------------------------------------------------------------------------
+// UniLecture Live — AI lecturer narration, checkpoints, Q&A, TTS, logging.
+// Narration scripts are generated grounded in slide text + slide image and
+// delivered as structured JSON the Live player speaks via TTS.
+// ---------------------------------------------------------------------------
+const NarrateSlideSchema = zod_1.z.object({
+    slideText: zod_1.z.string().max(12000).optional(),
+    imageUrl: zod_1.z.string().max(2048).optional(),
+    slideNumber: zod_1.z.number().int().min(1).max(10000).optional(),
+    totalSlides: zod_1.z.number().int().min(1).max(10000).optional(),
+    courseContext: zod_1.z.string().max(500).optional(),
+    previousContext: zod_1.z.string().max(4000).optional(),
+});
+const NarrateCheckpointSchema = zod_1.z.object({
+    slideText: zod_1.z.string().min(1).max(12000),
+    imageUrl: zod_1.z.string().max(2048).optional(),
+    courseContext: zod_1.z.string().max(500).optional(),
+    slideNumber: zod_1.z.number().int().min(1).max(10000).optional(),
+    nextSlideNumber: zod_1.z.number().int().min(1).max(10000).optional(),
+});
+const NarrateAskSchema = zod_1.z.object({
+    question: zod_1.z.string().min(1).max(2000),
+    slideText: zod_1.z.string().max(12000).optional(),
+    imageUrl: zod_1.z.string().max(2048).optional(),
+    courseContext: zod_1.z.string().max(500).optional(),
+    slideNumber: zod_1.z.number().int().min(1).max(10000).optional(),
+});
+const NarrateGradeSchema = zod_1.z.object({
+    question: zod_1.z.string().max(1000).optional(),
+    acceptedAnswers: zod_1.z.array(zod_1.z.string().max(300)).max(10),
+    userAnswer: zod_1.z.string().max(2000),
+});
+const TtsSchema = zod_1.z.object({
+    text: zod_1.z.string().min(1).max(1200),
+});
+const LiveLectureSessionSchema = zod_1.z.object({
+    lectureId: zod_1.z.string().uuid(),
+    slideNumber: zod_1.z.number().int().min(0).max(100000).optional(),
+    completedSlides: zod_1.z.number().int().min(0).max(100000).optional(),
+    durationSeconds: zod_1.z.number().int().min(0).max(1000000).optional(),
+    finished: zod_1.z.boolean().optional(),
+});
+const LiveLectureCheckpointLogSchema = zod_1.z.object({
+    lectureId: zod_1.z.string().uuid(),
+    slideNumber: zod_1.z.number().int().min(0).max(100000),
+    question: zod_1.z.string().max(1000),
+    userAnswer: zod_1.z.string().max(2000),
+    passed: zod_1.z.boolean(),
+});
+function liveLectureGeminiKeys() {
+    return [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_BACKUP].filter(Boolean);
+}
+async function fetchSlideImageBase64(imageUrl) {
+    if (!imageUrl || !/^https:\/\//i.test(imageUrl))
+        return null;
+    try {
+        const res = await fetch(imageUrl, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok)
+            return null;
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.byteLength === 0 || buf.byteLength > 12 * 1024 * 1024)
+            return null;
+        const mimeType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+        return { data: buf.toString('base64'), mimeType: mimeType || 'image/jpeg' };
+    }
+    catch {
+        return null;
+    }
+}
+async function generateLiveLectureJson(prompt, image, maxOutputTokens = 2048) {
+    const keys = liveLectureGeminiKeys();
+    const models = Array.from(new Set(aiModels_1.GEMINI_CANDIDATE_MODELS)).slice(0, 3);
+    for (let ki = 0; ki < keys.length; ki++) {
+        const genAI = new generative_ai_1.GoogleGenerativeAI(keys[ki]);
+        for (const modelName of models) {
+            try {
+                const model = genAI.getGenerativeModel({
+                    model: modelName,
+                    generationConfig: {
+                        maxOutputTokens,
+                        temperature: 0.55,
+                        responseMimeType: 'application/json',
+                    },
+                });
+                const parts = [{ text: prompt }];
+                if (image)
+                    parts.push({ inlineData: image });
+                const res = await model.generateContent(parts);
+                const raw = res.response.text();
+                if (raw)
+                    return { raw, provider: `gemini:${modelName}${ki > 0 ? ':backup-key' : ''}` };
+            }
+            catch (err) {
+                console.warn(`[UniLecture] Gemini (${modelName}, key ${ki + 1}) notice:`, err?.message || err);
+            }
+        }
+    }
+    if (process.env.GROQ_API_KEY) {
+        try {
+            const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
+            const completion = await groq.chat.completions.create({
+                model: aiModels_1.GROQ_SMART_MODELS[0] || 'qwen/qwen3.8-27b',
+                temperature: 0.55,
+                max_tokens: maxOutputTokens,
+                messages: [{ role: 'user', content: prompt }],
+                response_format: { type: 'json_object' },
+            });
+            const raw = completion.choices?.[0]?.message?.content || '';
+            if (raw)
+                return { raw, provider: `groq:${aiModels_1.GROQ_SMART_MODELS[0]}` };
+        }
+        catch (err) {
+            console.warn('[UniLecture] Groq JSON notice:', err?.message || err);
+        }
+    }
+    return null;
+}
+async function generateLiveLectureText(prompt, image) {
+    const keys = liveLectureGeminiKeys();
+    const models = Array.from(new Set(aiModels_1.GEMINI_CANDIDATE_MODELS)).slice(0, 3);
+    for (let ki = 0; ki < keys.length; ki++) {
+        const genAI = new generative_ai_1.GoogleGenerativeAI(keys[ki]);
+        for (const modelName of models) {
+            try {
+                const model = genAI.getGenerativeModel({
+                    model: modelName,
+                    generationConfig: { maxOutputTokens: 512, temperature: 0.55 },
+                });
+                const parts = [{ text: prompt }];
+                if (image)
+                    parts.push({ inlineData: image });
+                const res = await model.generateContent(parts);
+                const text = res.response.text();
+                if (text)
+                    return { text, provider: `gemini:${modelName}${ki > 0 ? ':backup-key' : ''}` };
+            }
+            catch (err) {
+                console.warn(`[UniLecture] Gemini text (${modelName}, key ${ki + 1}) notice:`, err?.message || err);
+            }
+        }
+    }
+    if (process.env.GROQ_API_KEY) {
+        try {
+            const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
+            const completion = await groq.chat.completions.create({
+                model: aiModels_1.GROQ_SMART_MODELS[0] || 'qwen/qwen3.8-27b',
+                temperature: 0.55,
+                max_tokens: 512,
+                messages: [{ role: 'user', content: prompt }],
+            });
+            const text = completion.choices?.[0]?.message?.content || '';
+            if (text)
+                return { text, provider: `groq:${aiModels_1.GROQ_SMART_MODELS[0]}` };
+        }
+        catch (err) {
+            console.warn('[UniLecture] Groq text notice:', err?.message || err);
+        }
+    }
+    return null;
+}
+function mapReadingLevelLabel(aiReadingLevel) {
+    switch (String(aiReadingLevel || '').toLowerCase()) {
+        case 'simplified':
+        case 'beginner':
+            return 'beginner undergraduate (Level 100 style, simple analogies)';
+        case 'advanced':
+            return 'advanced undergraduate (Level 400, technical trade-offs)';
+        case 'expert':
+            return 'expert undergraduate (Level 400+, deep mechanisms)';
+        default:
+            return 'intermediate undergraduate (Level 200-300)';
+    }
+}
+async function loadLiveLecturePersonalization(userId) {
+    let academicLevel = 'intermediate undergraduate (Level 200-300)';
+    let tone = 'Scholarly and encouraging (Oxford/UPSA collegiate standard)';
+    let learningStyle = null;
+    try {
+        const { data: settings } = await supabase_1.supabaseAdmin
+            .from('user_settings')
+            .select('ai_reading_level, ai_tone, learning_style')
+            .eq('user_id', userId)
+            .maybeSingle();
+        if (settings) {
+            academicLevel = mapReadingLevelLabel(settings.ai_reading_level);
+            tone = settings.ai_tone === 'casual'
+                ? 'Warm and conversational'
+                : 'Scholarly and encouraging (Oxford/UPSA collegiate standard)';
+            const style = String(settings.learning_style || '').toLowerCase();
+            learningStyle = style === 'reading_writing' || style === 'auditory' ? 'verbal' : style === 'kinaesthetic' ? 'active' : style || null;
+        }
+    }
+    catch {
+        // Defaults apply; personalization is enrichment, never a hard dependency.
+    }
+    return { academicLevel, tone, learningStyle };
+}
+function quotaTier(req) {
+    return req.body?.model_tier || req.headers?.['x-model-tier'] || 'default';
+}
+function cleanSpokenText(text) {
+    return text
+        .replace(/```[\s\S]*?```/g, ' ')
+        .replace(/[*#_`>]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 1200);
+}
+router.post('/narrate-slide', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 60, maxConcurrent: 4 }), (0, quotaGuard_1.withAIQuota)('live_lecture_narration'), async (req, res) => {
+    const parsed = NarrateSlideSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    try {
+        const { slideText, imageUrl, slideNumber, totalSlides, courseContext, previousContext } = parsed.data;
+        const rawSlideText = typeof slideText === 'string' ? slideText.trim() : '';
+        const cleanText = rawSlideText && rawSlideText !== 'Text extraction failed.' && rawSlideText.length > 25
+            ? rawSlideText
+            : '';
+        const image = await fetchSlideImageBase64(imageUrl);
+        if (!cleanText && !image) {
+            return res.status(400).json({ error: 'slide_content_required', message: 'Slide text or image is required for narration.' });
+        }
+        const personalization = await loadLiveLecturePersonalization(req.user.id);
+        const basePrompt = (0, lectureNarrator_1.buildSlideNarrationPrompt)({
+            courseName: courseContext || null,
+            academicLevel: personalization.academicLevel,
+            learningStyle: personalization.learningStyle,
+            tone: personalization.tone,
+            slideNumber: slideNumber ?? null,
+            totalSlides: totalSlides ?? null,
+            slideText: cleanText,
+            hasImage: Boolean(image),
+            previousContext: previousContext ?? null,
+        });
+        let generated = await generateLiveLectureJson(basePrompt, image);
+        let script = generated ? (0, lectureNarrator_1.parseNarrationPayload)(generated.raw) : null;
+        let provider = generated?.provider || null;
+        let verbatim = false;
+        if (script && cleanText) {
+            const spoken = script.segments.map((s) => s.text).join(' ');
+            if ((0, lectureNarrator_1.detectVerbatimRead)(spoken, cleanText)) {
+                verbatim = true;
+                const retry = await generateLiveLectureJson(`${basePrompt}\n\nRETRY RULE: your previous draft copied slide bullets verbatim. Rewrite fully in your own spoken words; never copy a slide line.`, image);
+                const retryScript = retry ? (0, lectureNarrator_1.parseNarrationPayload)(retry.raw) : null;
+                if (retryScript) {
+                    script = retryScript;
+                    provider = retry?.provider || provider;
+                    verbatim = (0, lectureNarrator_1.detectVerbatimRead)(script.segments.map((s) => s.text).join(' '), cleanText);
+                }
+            }
+        }
+        if (!script) {
+            return res.status(502).json({ error: 'narration_generation_failed' });
+        }
+        (0, quota_1.consumeUserQuota)(req.user.id, 'live_lecture_narration', quotaTier(req)).catch(() => { });
+        return res.json({ script, provider, verbatim });
+    }
+    catch (err) {
+        console.error('[UniLecture] narrate-slide error:', err);
+        return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+router.post('/narrate-checkpoint', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 60, maxConcurrent: 3 }), (0, quotaGuard_1.withAIQuota)('live_lecture_narration'), async (req, res) => {
+    const parsed = NarrateCheckpointSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    try {
+        const { slideText, imageUrl, courseContext, slideNumber, nextSlideNumber } = parsed.data;
+        const image = await fetchSlideImageBase64(imageUrl);
+        const personalization = await loadLiveLecturePersonalization(req.user.id);
+        const prompt = (0, lectureNarrator_1.buildCheckpointPrompt)({
+            courseName: courseContext || null,
+            academicLevel: personalization.academicLevel,
+            slideText,
+            slideNumber: slideNumber ?? null,
+            nextSlideNumber: nextSlideNumber ?? null,
+        });
+        const generated = await generateLiveLectureJson(prompt, image, 1024);
+        const checkpoint = generated ? (0, lectureNarrator_1.parseCheckpointPayload)(generated.raw) : null;
+        if (!checkpoint) {
+            return res.status(502).json({ error: 'checkpoint_generation_failed' });
+        }
+        (0, quota_1.consumeUserQuota)(req.user.id, 'live_lecture_narration', quotaTier(req)).catch(() => { });
+        return res.json({ checkpoint, provider: generated.provider });
+    }
+    catch (err) {
+        console.error('[UniLecture] narrate-checkpoint error:', err);
+        return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+router.post('/narrate-ask', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 60, maxConcurrent: 4 }), (0, quotaGuard_1.withAIQuota)('live_lecture_narration'), async (req, res) => {
+    const parsed = NarrateAskSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    try {
+        const { question, slideText, imageUrl, courseContext, slideNumber } = parsed.data;
+        const image = await fetchSlideImageBase64(imageUrl);
+        const persona = await loadLiveLecturePersonalization(req.user.id);
+        const prompt = [
+            'You are Professor Uni, answering a student who interrupted your live lecture to ask a question.',
+            `Course: ${courseContext || 'this course'}. Student level: ${persona.academicLevel}. Tone: ${persona.tone}.`,
+            slideNumber ? `Current slide: Slide ${slideNumber}.` : '',
+            '',
+            'SLIDE CONTENT (ground strictly in this):',
+            String(slideText || '').slice(0, 6000) || '(see attached slide image)',
+            '',
+            `STUDENT QUESTION: ${question}`,
+            '',
+            'Answer in 2-4 short spoken sentences, plain text only (no markdown, no headings).',
+            'If the question falls outside this slide, say so briefly and connect it back to the slide.',
+        ].filter(Boolean).join('\n');
+        const generated = await generateLiveLectureText(prompt, image);
+        if (!generated) {
+            return res.status(502).json({ error: 'answer_generation_failed' });
+        }
+        (0, quota_1.consumeUserQuota)(req.user.id, 'live_lecture_narration', quotaTier(req)).catch(() => { });
+        return res.json({ answer: cleanSpokenText(generated.text), provider: generated.provider });
+    }
+    catch (err) {
+        console.error('[UniLecture] narrate-ask error:', err);
+        return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+router.post('/narrate-grade', async (req, res) => {
+    const parsed = NarrateGradeSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    const result = (0, lectureNarrator_1.gradeCheckpointAnswer)({ question: parsed.data.question || '', acceptedAnswers: parsed.data.acceptedAnswers }, parsed.data.userAnswer);
+    return res.json(result);
+});
+router.post('/tts', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 120, maxConcurrent: 2 }), async (req, res) => {
+    const parsed = TtsSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    const apiKey = process.env.ELEVENLABS_API_KEY;
+    if (!apiKey) {
+        return res.status(503).json({ error: 'elevenlabs_not_configured' });
+    }
+    try {
+        const voiceId = process.env.ELEVENLABS_VOICE_ID || '21m00Tcm4TlvDq8ikWAM';
+        const modelId = process.env.ELEVENLABS_MODEL_ID || 'eleven_flash_v2_5';
+        const upstream = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+            method: 'POST',
+            signal: AbortSignal.timeout(20000),
+            headers: {
+                'xi-api-key': apiKey,
+                'Content-Type': 'application/json',
+                Accept: 'audio/mpeg',
+            },
+            body: JSON.stringify({
+                text: parsed.data.text,
+                model_id: modelId,
+                voice_settings: { stability: 0.55, similarity_boost: 0.75 },
+            }),
+        });
+        if (!upstream.ok) {
+            console.warn('[UniLecture] ElevenLabs TTS failed:', upstream.status);
+            return res.status(502).json({ error: 'tts_upstream_failed' });
+        }
+        const audio = Buffer.from(await upstream.arrayBuffer());
+        res.setHeader('Content-Type', 'audio/mpeg');
+        res.setHeader('Content-Length', String(audio.byteLength));
+        return res.send(audio);
+    }
+    catch (err) {
+        console.error('[UniLecture] tts error:', err);
+        return res.status(502).json({ error: 'tts_upstream_failed' });
+    }
+});
+// Voice fallback: browser SpeechRecognition is unavailable/unreliable in some
+// browsers/networks, so the player can record audio and transcribe here.
+const audioUploadSingle = (0, multer_1.default)({
+    storage: multer_1.default.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+}).single('audio');
+function transcribeUpload(req, res, next) {
+    audioUploadSingle(req, res, (err) => {
+        if (err) {
+            return res.status(400).json({ error: 'audio_upload_failed', message: String(err?.message || err) });
+        }
+        next();
+    });
+}
+router.post('/transcribe', transcribeUpload, (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 30, maxConcurrent: 2 }), (0, quotaGuard_1.withAIQuota)('live_lecture_narration'), async (req, res) => {
+    const file = req.file;
+    if (!file) {
+        return res.status(400).json({ error: 'audio_file_required' });
+    }
+    if (!process.env.GROQ_API_KEY) {
+        return res.status(503).json({ error: 'transcription_not_configured' });
+    }
+    try {
+        const groq = new groq_sdk_1.default({ apiKey: process.env.GROQ_API_KEY });
+        const audioFile = new File([Uint8Array.from(file.buffer)], file.originalname || 'audio.webm', {
+            type: file.mimetype || 'audio/webm',
+        });
+        const result = await groq.audio.transcriptions.create({
+            file: audioFile,
+            model: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo',
+            language: 'en',
+            response_format: 'json',
+        });
+        const text = String(result?.text || '').trim();
+        if (!text) {
+            return res.status(502).json({ error: 'transcription_empty' });
+        }
+        (0, quota_1.consumeUserQuota)(req.user.id, 'live_lecture_narration', quotaTier(req)).catch(() => { });
+        return res.json({ text, provider: `groq:${process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo'}` });
+    }
+    catch (err) {
+        console.error('[UniLecture] transcribe error:', err);
+        return res.status(502).json({ error: 'transcription_failed', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+async function assertLectureOwned(req, res, lectureId) {
+    const { data: lecture } = await supabase_1.supabaseAdmin
+        .from('lectures')
+        .select('user_id')
+        .eq('id', lectureId)
+        .maybeSingle();
+    if (!lecture) {
+        res.status(404).json({ error: 'lecture_not_found' });
+        return false;
+    }
+    if (lecture.user_id !== req.user.id) {
+        res.status(403).json({ error: 'lecture_not_owned' });
+        return false;
+    }
+    return true;
+}
+router.post('/live-lecture/session', async (req, res) => {
+    const parsed = LiveLectureSessionSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    try {
+        if (!(await assertLectureOwned(req, res, parsed.data.lectureId)))
+            return;
+        const { error } = await supabase_1.supabaseAdmin.from('live_lecture_sessions').insert({
+            user_id: req.user.id,
+            lecture_id: parsed.data.lectureId,
+            slide_number: parsed.data.slideNumber ?? null,
+            completed_slides: parsed.data.completedSlides ?? 0,
+            duration_seconds: parsed.data.durationSeconds ?? 0,
+            finished: parsed.data.finished ?? false,
+        });
+        if (error)
+            throw error;
+        return res.json({ ok: true });
+    }
+    catch (err) {
+        console.error('[UniLecture] session log error:', err);
+        return res.status(500).json({ error: 'session_log_failed', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+router.post('/live-lecture/checkpoint', async (req, res) => {
+    const parsed = LiveLectureCheckpointLogSchema.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    try {
+        if (!(await assertLectureOwned(req, res, parsed.data.lectureId)))
+            return;
+        const { error } = await supabase_1.supabaseAdmin.from('live_checkpoint_attempts').insert({
+            user_id: req.user.id,
+            lecture_id: parsed.data.lectureId,
+            slide_number: parsed.data.slideNumber,
+            question: parsed.data.question,
+            user_answer: parsed.data.userAnswer,
+            passed: parsed.data.passed,
+        });
+        if (error)
+            throw error;
+        return res.json({ ok: true });
+    }
+    catch (err) {
+        console.error('[UniLecture] checkpoint log error:', err);
+        return res.status(500).json({ error: 'checkpoint_log_failed', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
     }
 });
 exports.default = router;

@@ -255,3 +255,203 @@ const examFocus_1 = require("./examFocus");
     strict_1.default.ok(fallback.length >= 2);
     strict_1.default.ok(fallback.some((q) => q.type === 'THEORY'));
 });
+const BSIT307_GUIDE = `
+RESEARCH METHODS IN INFORMATION TECHNOLOGY (BSIT307)
+Level 300
+EXAMINATION PREPARATION GUIDE
+
+Structure:
+
+Section A – 20 multiple-choice questions for 20 marks
+
+Section B – 3 subjective questions, answer any two for 40 marks
+Topics coverage:
+
+Section A – all topics
+
+Section B – topics coverage as below:
+Week 1: Introduction to Research
+1.
+Research basics and planning: Be ready to explain why copying material from websites is not
+research, to classify a study as a type of research, and to draft a short research plan with a focused
+question, methodology, data collection and analysis.
+Weeks 2&3: Literature Review, Referencing and Ethics
+2.
+Literature review, referencing and ethics: Revise the definition and purpose of a literature
+review, the six levels of Bloom's Taxonomy as applied to writing one, and the meaning and
+importance of referencing, in-text citations, reference lists and research ethics.
+Weeks 4&5: Quantitative Research
+3.
+Survey design and sampling: Prepare how to choose and justify a probability sampling
+technique, build a sampling frame, decide sample size, write closed-ended questionnaire items
+(including Likert items) and control survey bias.
+4.
+Descriptive statistics: Practise calculating and interpreting the mean, median and range, spotting
+outliers, choosing a suitable chart, and explaining why descriptive statistics alone cannot prove
+cause and effect.
+5.
+Regression analysis: Be able to interpret multiple regression coefficients and p-values,
+distinguish correlation from regression, name the assumptions to check, and explain why
+regression findings do not automatically show causation.
+Week 6: Qualitative Research
+6.
+Qualitative data collection: Know the major qualitative data collection techniques (interviews,
+focus groups, observation, direct participation, document analysis) and how each helps us
+understand IT-related phenomena, with IT examples.
+7.
+Qualitative sampling, advantages and limitations: Know the difference between purposive
+and convenience sampling, and be able to explain two advantages and two limitations of
+qualitative research.
+Weeks 7&8: Research Proposals and System Design
+8.
+Critiquing a research proposal: Prepare to critique a weak research proposal and rewrite its
+title, background, problem statement, objectives and methodology so they are specific, evidence-
+based and achievable.
+9.
+Software development tools: Understand the purpose of use case diagrams, ER diagrams, data
+flow diagrams and flowcharts, and be able to explain with examples how each contributes to
+system design.
+`;
+(0, node_test_1.default)('parseExamBlueprint reads the BSIT307 guide as 2 sections and 9 week-mapped areas', () => {
+    const blueprint = (0, examFocus_1.parseExamBlueprint)(BSIT307_GUIDE);
+    strict_1.default.ok(blueprint);
+    strict_1.default.equal(blueprint.course_code, 'BSIT307');
+    strict_1.default.equal(blueprint.level, '300');
+    strict_1.default.equal(blueprint.sections.length, 2);
+    strict_1.default.equal(blueprint.areas.length, 9);
+    strict_1.default.equal(blueprint.total_marks, 60);
+    const sectionA = blueprint.sections.find((section) => section.id === 'a');
+    strict_1.default.ok(sectionA);
+    strict_1.default.equal(sectionA.question_type, 'MCQ');
+    strict_1.default.equal(sectionA.item_count, 20);
+    strict_1.default.equal(sectionA.marks_per_item, 1);
+    strict_1.default.equal(sectionA.total_marks, 20);
+    strict_1.default.equal(sectionA.scope, 'all');
+    const sectionB = blueprint.sections.find((section) => section.id === 'b');
+    strict_1.default.ok(sectionB);
+    strict_1.default.equal(sectionB.question_type, 'THEORY');
+    strict_1.default.equal(sectionB.item_count, 3);
+    strict_1.default.equal(sectionB.marks_per_item, 20);
+    strict_1.default.equal(sectionB.total_marks, 40);
+    strict_1.default.equal(sectionB.answer_count, 2);
+    strict_1.default.equal(sectionB.scope, 'listed');
+    const titles = blueprint.areas.map((area) => area.title);
+    strict_1.default.deepEqual(titles, [
+        'Research basics and planning',
+        'Literature review, referencing and ethics',
+        'Survey design and sampling',
+        'Descriptive statistics',
+        'Regression analysis',
+        'Qualitative data collection',
+        'Qualitative sampling, advantages and limitations',
+        'Critiquing a research proposal',
+        'Software development tools',
+    ]);
+    const firstArea = blueprint.areas[0];
+    strict_1.default.deepEqual(firstArea.weeks, [1]);
+    strict_1.default.ok(firstArea.verbs.includes('explain'));
+    strict_1.default.ok(firstArea.verbs.includes('classify'));
+    strict_1.default.ok(firstArea.verbs.includes('draft'));
+    strict_1.default.ok(firstArea.objectives[0].includes('copying material from websites'));
+    const literature = blueprint.areas.find((area) => area.title.startsWith('Literature'));
+    strict_1.default.deepEqual(literature?.weeks, [2, 3]);
+    const lastArea = blueprint.areas[8];
+    strict_1.default.deepEqual(lastArea.weeks, [7, 8]);
+    strict_1.default.ok(lastArea.verbs.includes('understand'));
+    strict_1.default.ok(blueprint.notes.some((note) => /answer any 2/i.test(note)));
+    strict_1.default.ok(blueprint.confidence >= 0.9);
+});
+(0, node_test_1.default)('parseExamBlueprint falls back to plain pasted topic lists without inventing sections', () => {
+    const blueprint = (0, examFocus_1.parseExamBlueprint)('1. Database Normalization\n2. ACID Transactions\n3. Two-Phase Locking');
+    strict_1.default.ok(blueprint);
+    strict_1.default.equal(blueprint.sections.length, 0);
+    strict_1.default.equal(blueprint.areas.length, 3);
+    strict_1.default.equal(blueprint.areas[0].title, 'Database Normalization');
+});
+(0, node_test_1.default)('buildDeterministicMockExam follows blueprint section counts, marks and answer rules', () => {
+    const blueprint = (0, examFocus_1.parseExamBlueprint)(BSIT307_GUIDE);
+    strict_1.default.ok(blueprint);
+    const mock = (0, examFocus_1.buildDeterministicMockExam)({
+        blueprint,
+        courseCode: blueprint.course_code,
+        courseTitle: blueprint.course_title,
+        matchedSlides: [],
+        now: new Date('2026-12-12T00:00:00Z'),
+    });
+    strict_1.default.equal(mock.sections.length, 2);
+    strict_1.default.equal(mock.questions.filter((q) => q.section_id === 'a').length, 20);
+    strict_1.default.equal(mock.questions.filter((q) => q.section_id === 'b').length, 3);
+    strict_1.default.ok(mock.questions.filter((q) => q.section_id === 'a').every((q) => q.type === 'MCQ' && q.marks_available === 1));
+    strict_1.default.ok(mock.questions.filter((q) => q.section_id === 'b').every((q) => q.type === 'THEORY' && q.marks_available === 20));
+    strict_1.default.equal(mock.total_marks, 60);
+});
+(0, node_test_1.default)('computeMockSectionScores counts only the best answerable theory questions', () => {
+    const blueprint = (0, examFocus_1.parseExamBlueprint)(BSIT307_GUIDE);
+    strict_1.default.ok(blueprint);
+    const mock = (0, examFocus_1.buildDeterministicMockExam)({
+        blueprint,
+        courseCode: blueprint.course_code,
+        courseTitle: blueprint.course_title,
+        matchedSlides: [],
+    });
+    const sectionA = mock.questions.filter((q) => q.section_id === 'a');
+    const sectionB = mock.questions.filter((q) => q.section_id === 'b');
+    const answers = [
+        ...sectionA.map((q, index) => ({
+            question_id: q.id,
+            area: q.area,
+            question_type: 'MCQ',
+            marks_available: 1,
+            marks_awarded: index < 15 ? 1 : 0,
+        })),
+        { question_id: sectionB[0].id, area: sectionB[0].area, question_type: 'THEORY', marks_available: 20, marks_awarded: 14 },
+        { question_id: sectionB[1].id, area: sectionB[1].area, question_type: 'THEORY', marks_available: 20, marks_awarded: 18 },
+        { question_id: sectionB[2].id, area: sectionB[2].area, question_type: 'THEORY', marks_available: 20, marks_awarded: 2 },
+    ];
+    const result = (0, examFocus_1.computeMockSectionScores)(mock, answers);
+    const sectionBScore = result.sections.find((section) => section.section_id === 'b');
+    strict_1.default.ok(sectionBScore);
+    strict_1.default.equal(sectionBScore.marks_available, 40);
+    strict_1.default.equal(sectionBScore.marks_awarded, 32);
+    strict_1.default.equal(result.score_available, 60);
+    strict_1.default.equal(result.score_awarded, 47);
+});
+(0, node_test_1.default)('updateMasteryFromEvidence and computeExamReadiness are evidence based and survive pack regeneration', () => {
+    const blueprint = (0, examFocus_1.parseExamBlueprint)(BSIT307_GUIDE);
+    strict_1.default.ok(blueprint);
+    const firstArea = blueprint.areas[0].title;
+    const secondArea = blueprint.areas[1].title;
+    const first = (0, examFocus_1.updateMasteryFromEvidence)({
+        existing: [],
+        evidence: [
+            { area: firstArea, marks_awarded: 18, marks_available: 20 },
+            { area: secondArea, marks_awarded: 6, marks_available: 20 },
+        ],
+        now: new Date('2026-12-12T00:00:00Z'),
+    });
+    const firstRecord = first.find((record) => record.area_title === firstArea);
+    strict_1.default.ok(firstRecord);
+    strict_1.default.equal(firstRecord.attempts, 1);
+    strict_1.default.equal(firstRecord.evidence_score, 90);
+    // A single strong attempt is encouraging evidence, but mastery needs a repeat proof.
+    strict_1.default.equal(firstRecord.status, 'reviewing');
+    strict_1.default.ok(firstRecord.next_review_at);
+    const readiness = (0, examFocus_1.computeExamReadiness)({ blueprint, records: first });
+    strict_1.default.ok(readiness.percent > 0);
+    strict_1.default.equal(readiness.strong_count, 1);
+    strict_1.default.equal(readiness.next_best_area?.evidence, 0);
+    const second = (0, examFocus_1.updateMasteryFromEvidence)({
+        existing: first,
+        evidence: [{ area: firstArea, marks_awarded: 19, marks_available: 20 }],
+    });
+    const secondRecord = second.find((record) => record.area_title === firstArea);
+    strict_1.default.ok(secondRecord);
+    strict_1.default.equal(secondRecord.attempts, 2);
+    strict_1.default.equal(secondRecord.status, 'mastered');
+    strict_1.default.ok((secondRecord.evidence_score ?? 0) >= 90);
+    // Regenerating a pack keeps mastery keyed by course + area key, not by pack id.
+    const regenerated = (0, examFocus_1.parseExamBlueprint)(BSIT307_GUIDE);
+    strict_1.default.ok(regenerated);
+    const rerun = (0, examFocus_1.computeExamReadiness)({ blueprint: regenerated, records: second });
+    strict_1.default.equal(rerun.areas.find((area) => area.area === firstArea)?.reviewed, true);
+});

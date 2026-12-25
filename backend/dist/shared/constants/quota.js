@@ -44,7 +44,8 @@ exports.FEATURE_PROVIDER_MAP = {
     study_poster: 'gemini',
     cheat_sheet: 'gemini',
     generate_mnemonics: 'gemini',
-    exam_focus: 'gemini'
+    exam_focus: 'gemini',
+    live_lecture_narration: 'gemini'
 };
 exports.FEATURE_COSTS = {
     slide_explanation: 200,
@@ -65,6 +66,7 @@ exports.FEATURE_COSTS = {
     cheat_sheet: 200,
     generate_mnemonics: 200,
     exam_focus: 200,
+    live_lecture_narration: 200,
     calculator: 100,
     chat_message: 100,
     debate_mode: 100,

@@ -31,15 +31,9 @@ async function getDualTierWallet(userId) {
         const now = Date.now();
         const tier = walletRow?.tier === 'pro' ? 'pro' : 'free';
         const maxFree = tier === 'pro' ? quota_1.DUAL_TIER_CONFIG.PRO_PASSES_LIMIT : quota_1.DUAL_TIER_CONFIG.FREE_PASSES_LIMIT;
+        // Read-only fallback when the RPC is unavailable. Balances are only ever
+        // mutated by the SECURITY DEFINER wallet RPCs, never by direct table writes.
         if (!walletRow) {
-            await supabase_1.supabaseAdmin.from('credit_wallets').upsert({
-                user_id: userId,
-                balance: 20,
-                free_passes: maxFree,
-                free_passes_refreshed_at: new Date(now).toISOString(),
-                tier,
-                updated_at: new Date(now).toISOString(),
-            }, { onConflict: 'user_id' });
             return {
                 freePasses: maxFree,
                 freePassesLimit: maxFree,
@@ -57,11 +51,6 @@ async function getDualTierWallet(userId) {
         if (now - refreshedAt >= quota_1.DUAL_TIER_CONFIG.REFRESH_INTERVAL_MS) {
             freePasses = maxFree;
             refreshedAt = now;
-            await supabase_1.supabaseAdmin.from('credit_wallets').update({
-                free_passes: maxFree,
-                free_passes_refreshed_at: new Date(now).toISOString(),
-                updated_at: new Date(now).toISOString(),
-            }).eq('user_id', userId);
         }
         const paidCredits = typeof walletRow.balance === 'number' ? walletRow.balance : 0;
         const nextRefill = refreshedAt + quota_1.DUAL_TIER_CONFIG.REFRESH_INTERVAL_MS;
@@ -182,57 +171,9 @@ async function consumeUserQuota(userId, feature, model_tier = 'default') {
         }
         console.warn('[Backend Quota] RPC fallback notice:', rpcErr);
     }
-    // Fallback JS deduction
-    const wallet = await getDualTierWallet(userId);
-    if (wallet.totalAvailable < cost) {
-        throw new Error('quota_exhausted');
-    }
-    let newFree = wallet.freePasses;
-    let newPaid = wallet.paidCredits;
-    let deductedFrom = 'free';
-    if (newFree >= cost) {
-        newFree -= cost;
-    }
-    else if (newFree > 0) {
-        const rem = cost - newFree;
-        newFree = 0;
-        newPaid = Math.max(0, newPaid - rem);
-        deductedFrom = 'mixed';
-    }
-    else {
-        newPaid = Math.max(0, newPaid - cost);
-        deductedFrom = 'paid';
-    }
-    await supabase_1.supabaseAdmin
-        .from('credit_wallets')
-        .update({
-        free_passes: newFree,
-        balance: newPaid,
-        updated_at: new Date().toISOString(),
-    })
-        .eq('user_id', userId);
-    try {
-        await supabase_1.supabaseAdmin.from('ai_request_log').insert({
-            user_id: userId,
-            provider,
-            feature,
-            pool_type: deductedFrom === 'free' ? 'free_daily' : 'credit_funded',
-            requests_cost: cost,
-            was_cached: false,
-            drew_from_pool: deductedFrom === 'free',
-            user_plan: 'credit_system',
-        });
-    }
-    catch (logErr) {
-        console.warn('[Backend Quota] Log insert notice:', logErr);
-    }
-    if (redis_1.redis) {
-        try {
-            await redis_1.redis.del(`user_quota:${userId}`);
-        }
-        catch (e) {
-            console.warn("Redis delete failed:", e);
-        }
-    }
-    return { success: true, remainingCredits: newFree + newPaid };
+    // The atomic RPC above is the only safe way to deduct credits. A JS
+    // read-modify-write fallback can race with concurrent requests and mint or
+    // destroy credits, so we fail closed instead of writing the wallet directly.
+    console.warn('[Backend Quota] Atomic wallet RPC unavailable; refusing unsafe fallback deduction.');
+    throw new Error('credit_service_unavailable');
 }

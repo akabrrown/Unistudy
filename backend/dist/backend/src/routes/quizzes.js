@@ -205,13 +205,28 @@ router.post('/attempt', async (req, res) => {
     const { lectureId, score, total, timeTaken } = req.body;
     const userId = req.user.id;
     try {
-        const { error: insertError } = await (0, supabase_1.supabaseAsUser)(req.user.jwt).from('quiz_attempts').insert({
+        // Best-effort course_id lookup for analytics/course scoping.
+        let courseId = null;
+        try {
+            const { data: lec } = await supabase_1.supabaseAdmin
+                .from('lectures')
+                .select('id, course_id')
+                .eq('id', lectureId)
+                .maybeSingle();
+            courseId = lec?.course_id || null;
+        }
+        catch { }
+        const payload = {
             user_id: userId,
             lecture_id: lectureId,
             score,
             total,
-            time_taken: timeTaken
-        });
+            time_taken: timeTaken,
+            completed_at: new Date().toISOString(),
+        };
+        if (courseId)
+            payload.course_id = courseId;
+        const { error: insertError } = await (0, supabase_1.supabaseAsUser)(req.user.jwt).from('quiz_attempts').insert(payload);
         if (insertError) {
             console.error('Failed to insert quiz attempt:', insertError);
             return res.status(500).json({ error: 'Failed to record attempt.' });

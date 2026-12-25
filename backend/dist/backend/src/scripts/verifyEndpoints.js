@@ -111,21 +111,11 @@ async function runHealthAudit() {
     else {
         console.warn('[SKIP] PAYSTACK_SECRET_KEY not configured.');
     }
-    // 3. UNIVERSITY REPOSITORY PROXY (Klok)
-    const klokKey = process.env.KLOK_API_KEY;
-    const klokBase = process.env.KLOK_BASE_URL;
-    if (klokKey && klokBase) {
-        await recordCheck('University Repository', 'Klok Past Papers Proxy', async () => {
-            const res = await axios_1.default.get(`${klokBase}/health`, {
-                headers: { Authorization: `Bearer ${klokKey}` },
-                timeout: 5000,
-            }).catch(err => {
-                if (err.response && err.response.status < 500) {
-                    return { data: { status: 'reachable' } };
-                }
-                throw err;
-            });
-            return 'Klok proxy responsive';
+    // 3. UPSA-VIRTUAL ARCHIVE (own past-paper source; index lives in Supabase)
+    const upsaConfigured = Boolean(process.env.UPSA_MOODLE_USERNAME && process.env.UPSA_MOODLE_PASSWORD);
+    if (upsaConfigured) {
+        await recordCheck('University Repository', 'UPSA-Virtual Archive', async () => {
+            return 'UPSA-Virtual archive credentials configured (indexed in moodle_paper_index)';
         });
     }
     // 4. AI PROVIDERS

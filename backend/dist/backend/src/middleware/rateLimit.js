@@ -14,7 +14,13 @@ const rateLimiter = new ratelimit_1.Ratelimit({
 const memoryRateMap = new Map();
 let lastRateLimitLog = 0;
 async function rateLimit(req, res, next) {
-    const identifier = req.ip || req.headers['x-forwarded-for']?.toString() || 'anonymous';
+    // Authenticated routes run authenticateUser first (ai router), so key the
+    // bucket per user: students behind one campus NAT IP no longer share a
+    // single 100/10s budget and starve each other.
+    const userId = req.user?.id;
+    const identifier = userId
+        ? `user:${userId}`
+        : req.ip || req.headers['x-forwarded-for']?.toString() || 'anonymous';
     try {
         const { success, limit, remaining, reset } = await rateLimiter.limit(identifier);
         res.setHeader('X-RateLimit-Limit', limit.toString());

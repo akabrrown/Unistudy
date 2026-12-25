@@ -16,7 +16,6 @@ const env_1 = require("../config/env");
 const slideDedupe_1 = require("../../../shared/lib/slideDedupe");
 const pptxFallbackRenderer_1 = require("./pptxFallbackRenderer");
 const activeLectures = new Set();
-const DEFAULT_CONVERTER_SECRET = 'zT9xK2mP7vL4wQ8rN5bH1jC6dF3gY0';
 function isLectureProcessingInFlight(lectureId) {
     return activeLectures.has(lectureId);
 }
@@ -97,9 +96,13 @@ async function dispatchToRemoteConverter(lectureId, userId, fileUrl) {
         console.warn(`[SlideProcessor] Skipping localhost CONVERTER_URL (${converterBase}) in production.`);
         return false;
     }
-    const secret = (env_1.env.CONVERTER_SECRET || DEFAULT_CONVERTER_SECRET)
+    const secret = (env_1.env.CONVERTER_SECRET || '')
         .trim()
         .replace(/^["']|["']$/g, '');
+    if (!secret) {
+        console.error('[SlideProcessor] CONVERTER_SECRET is not configured; refusing to call the converter.');
+        return false;
+    }
     const maxAttempts = 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
@@ -107,10 +110,9 @@ async function dispatchToRemoteConverter(lectureId, userId, fileUrl) {
             formData.append('lecture_id', String(lectureId));
             formData.append('user_id', String(userId));
             formData.append('file_url', String(fileUrl));
-            const headers = {};
-            if (secret) {
-                headers['X-Converter-Secret'] = secret;
-            }
+            const headers = {
+                'X-Converter-Secret': secret,
+            };
             const convertRes = await fetch(`${converterBase}/convert`, {
                 method: 'POST',
                 headers,

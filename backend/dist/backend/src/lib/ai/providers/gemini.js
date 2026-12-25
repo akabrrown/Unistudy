@@ -118,7 +118,7 @@ Return ONLY a JSON array of objects with the structure:
             }
             const result = await model.generateContent({
                 contents: [{ role: 'user', parts }],
-                generationConfig: { responseMimeType: "application/json", temperature: 0.3 }
+                generationConfig: { responseMimeType: "application/json", temperature: 0.15 }
             });
             return JSON.parse(result.response.text());
         }

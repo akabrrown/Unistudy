@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import { apiFetch } from '@/lib/api/client';
+import { apiFetch, apiFetchRaw } from '@/lib/api/client';
 import { db } from '@/lib/db';
 import { getOptimizedSlideUrl, isPlaceholderSlideUrl } from '@/lib/images';
 import { useSpeechInput } from '@/components/chat/useSpeechInput';
@@ -391,22 +391,14 @@ export function UniLectureLivePlayer({
   const transcribeAudio = async (blob: Blob, target: 'ask' | 'checkpoint') => {
     setTranscribing(true);
     try {
-      const { createClient } = await import('@/lib/supabase/client');
-      const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const base = (process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8005')
-        .replace(/\/+$/, '')
-        .replace(/\/api$/, '');
       const form = new FormData();
       const ext = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('ogg') ? 'ogg' : 'webm';
       form.append('audio', blob, `question.${ext}`);
-      const res = await fetch(`${base}/api/ai/transcribe`, {
-        method: 'POST',
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-        body: form,
-      });
+      // apiFetchRaw resolves the access token via the server cookie bridge
+      // (browser getSession() is empty under httpOnly SSR cookies) and keeps
+      // the multipart Content-Type intact for multer.
+      const res = await apiFetchRaw('/ai/transcribe', { method: 'POST', body: form });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || 'transcription_failed');
       const text = String(data?.text || '').trim();
       if (!text) {
         toast.error('Could not hear any speech in that recording. Try again or type.');
@@ -418,8 +410,17 @@ export function UniLectureLivePlayer({
         setAskText(text);
         void answerCurrentQuestion(text);
       }
-    } catch {
-      toast.error('Recording could not be transcribed. Type your question instead.');
+    } catch (err: any) {
+      const msg = String(err?.message || '');
+      if (/not configured|transcription_not_configured/i.test(msg)) {
+        toast.error('Voice transcription is not configured on the server yet — type your question instead.');
+      } else if (/not found|404/i.test(msg)) {
+        toast.error('Voice service is not deployed yet — type your question instead.');
+      } else if (/401|unauthorized|invalid or expired/i.test(msg)) {
+        toast.error('Your session expired. Sign in again, or type your question.');
+      } else {
+        toast.error('Recording could not be transcribed. Type your question instead.');
+      }
     } finally {
       setTranscribing(false);
     }

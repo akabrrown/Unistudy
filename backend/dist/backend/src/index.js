@@ -56,6 +56,23 @@ app.use((0, express_rate_limit_1.default)({
     standardHeaders: true,
     legacyHeaders: false,
     skip: (req) => HEALTH_PATHS.has(req.path),
+    // Key authenticated traffic by JWT subject (bucketing only — signature is
+    // still verified downstream) so students behind one campus NAT IP do not
+    // share a single 1000-request budget.
+    keyGenerator: (req) => {
+        try {
+            const auth = req.headers.authorization;
+            if (auth?.startsWith('Bearer ')) {
+                const payload = JSON.parse(Buffer.from(auth.slice(7).split('.')[1] || '', 'base64url').toString('utf8'));
+                if (payload?.sub)
+                    return `user:${payload.sub}`;
+            }
+        }
+        catch {
+            // fall through to IP bucket
+        }
+        return req.ip || 'unknown';
+    },
 }));
 app.use(botGuard_1.botGuard);
 // Defensive rewrite for client configurations that include duplicate /api prefixes

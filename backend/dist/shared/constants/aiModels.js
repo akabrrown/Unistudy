@@ -2,12 +2,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AGENTROUTER_CANDIDATE_MODELS = exports.OPENROUTER_CANDIDATE_MODELS = exports.OPENROUTER_VISION_MODELS = exports.MISTRAL_VISION_MODELS = exports.GROQ_VISION_MODELS = exports.GROQ_SMART_MODELS = exports.GROQ_FAST_MODELS = exports.GEMINI_CANDIDATE_MODELS = void 0;
 exports.GEMINI_CANDIDATE_MODELS = [
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
-    'gemini-2.0-flash-lite',
-    'gemini-1.5-flash',
-    'gemini-1.5-pro',
+    'gemini-3-flash-preview',
+    'gemini-3.1-flash-lite',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-flash-lite-latest',
+    'gemini-3.5-flash-lite',
 ];
 exports.GROQ_FAST_MODELS = [
     'qwen/qwen3.8-27b',

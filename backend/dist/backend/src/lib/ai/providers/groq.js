@@ -127,7 +127,7 @@ ${req.payload.prompt || ''}`;
                 { role: 'user', content: quizPrompt },
             ],
             model,
-            temperature: 0.3,
+            temperature: 0.15,
             response_format: { type: 'json_object' },
         }));
         return result.choices?.[0]?.message?.content || '{"questions": []}';

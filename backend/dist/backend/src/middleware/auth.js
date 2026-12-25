@@ -35,6 +35,10 @@ async function authenticateUser(req, res, next) {
     const now = Date.now();
     const cached = tokenAuthCache.get(tokenKey);
     if (cached) {
+        if (cached.role === 'suspended') {
+            tokenAuthCache.delete(tokenKey);
+            return res.status(403).json({ error: 'Account suspended' });
+        }
         if (!cached.expMs || cached.expMs > now) {
             req.user = {
                 id: cached.id,
@@ -58,7 +62,6 @@ async function authenticateUser(req, res, next) {
             });
             userId = payload.sub;
             email = payload.email || '';
-            role = payload.user_metadata?.role || 'student';
             if (typeof payload.exp === 'number') {
                 expMs = payload.exp * 1000;
             }
@@ -71,7 +74,25 @@ async function authenticateUser(req, res, next) {
             }
             userId = data.user.id;
             email = data.user.email || '';
-            role = data.user.user_metadata?.role || 'student';
+        }
+        if (!userId) {
+            return res.status(401).json({ error: 'Invalid or expired token' });
+        }
+        // Role comes from the authoritative profiles table. `user_metadata` is
+        // writable by the user, so trusting it would allow privilege escalation.
+        try {
+            const { data: profile } = await supabase_1.supabaseAdmin
+                .from('profiles')
+                .select('role')
+                .eq('id', userId)
+                .maybeSingle();
+            role = profile?.role || 'student';
+        }
+        catch {
+            role = 'student';
+        }
+        if (role === 'suspended') {
+            return res.status(403).json({ error: 'Account suspended' });
         }
         if (expMs && expMs <= now) {
             return res.status(401).json({ error: 'Invalid or expired token' });
