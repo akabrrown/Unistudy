@@ -47,6 +47,26 @@ const LectureUpdateSchema = z.object({
   processing: z.boolean().optional(),
 }).strict();
 
+const MAX_CONCURRENT_PROCESSING_LECTURES_PER_USER = 3;
+
+async function assertLectureProcessingCapacity(
+  supabase: any,
+  userId: string
+): Promise<{ ok: boolean; active: number }> {
+  const { count, error } = await supabase
+    .from('lectures')
+    .select('id, courses!inner(user_id)', { count: 'exact', head: true })
+    .eq('courses.user_id', userId)
+    .eq('processing', true);
+  if (error) {
+    // Fail open on count errors to avoid blocking legitimate uploads.
+    console.warn('[Lectures] processing capacity check failed:', error.message);
+    return { ok: true, active: 0 };
+  }
+  const active = count || 0;
+  return { ok: active < MAX_CONCURRENT_PROCESSING_LECTURES_PER_USER, active };
+}
+
 router.get('/detail/:lectureId', async (req: Request, res: Response) => {
   const lectureId = String(req.params.lectureId);
   const cacheKey = `${lectureId}:${req.user!.id}`;
@@ -158,6 +178,19 @@ router.post('/', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Invalid payload', details: parsed.error.format() });
   }
   const supabase = supabaseAsUser(req.user!.jwt);
+
+  // Abuse/cost guard: limit concurrent processing lectures per user.
+  if (parsed.data.file_url) {
+    const cap = await assertLectureProcessingCapacity(supabase, req.user!.id);
+    if (!cap.ok) {
+      return res.status(429).json({
+        error: 'Too many lectures are processing right now. Please wait for one to finish, then try again.',
+        activeProcessing: cap.active,
+        limit: MAX_CONCURRENT_PROCESSING_LECTURES_PER_USER,
+      });
+    }
+  }
+
   const { data, error } = await supabase.from('lectures').insert(parsed.data).select(LECTURE_COLUMNS).single();
 
   if (error) return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? error.message : undefined });
@@ -252,6 +285,14 @@ router.patch('/:id', async (req: Request, res: Response) => {
 
   // If file_url was updated, immediately initiate background slide extraction without waiting for user to open
   if (data && data.file_url && !isLectureProcessingInFlight(data.id)) {
+    const cap = await assertLectureProcessingCapacity(supabase, req.user!.id);
+    if (!cap.ok) {
+      return res.status(429).json({
+        error: 'Too many lectures are processing right now. Please wait for one to finish, then try again.',
+        activeProcessing: cap.active,
+        limit: MAX_CONCURRENT_PROCESSING_LECTURES_PER_USER,
+      });
+    }
     void enqueueLectureProcessing({ lectureId: data.id, userId: req.user!.id, fileUrl: data.file_url });
   }
 
@@ -276,6 +317,15 @@ router.post('/:id/convert', async (req: Request, res: Response) => {
     }
 
     invalidateLectureCaches(lectureId);
+
+    const cap = await assertLectureProcessingCapacity(supabaseAsUser(req.user!.jwt), userId);
+    if (!cap.ok) {
+      return res.status(429).json({
+        error: 'Too many lectures are processing right now. Please wait for one to finish, then try again.',
+        activeProcessing: cap.active,
+        limit: MAX_CONCURRENT_PROCESSING_LECTURES_PER_USER,
+      });
+    }
 
     // Immediately kick off background processing without blocking the client
     void enqueueLectureProcessing({ lectureId, userId, fileUrl });

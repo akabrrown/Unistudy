@@ -71,6 +71,9 @@ export function DiagnosticsClient() {
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [running, setRunning] = useState(false);
+  const [jobs, setJobs] = useState<any>(null);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [retryingJobs, setRetryingJobs] = useState(false);
 
   const loadConfig = useCallback(async () => {
     try {
@@ -109,9 +112,40 @@ export function DiagnosticsClient() {
     }
   };
 
+  const loadJobs = useCallback(async () => {
+    setJobsLoading(true);
+    try {
+      const res = await fetch('/api/admin/jobs', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to load jobs');
+      setJobs(data);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to load job queue status');
+    } finally {
+      setJobsLoading(false);
+    }
+  }, []);
+
+  const retryFailedJobs = async () => {
+    if (retryingJobs) return;
+    setRetryingJobs(true);
+    try {
+      const res = await fetch('/api/admin/jobs/retry-failed', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Retry failed');
+      toast.success(`Retried ${data.retried || 0} failed job(s)`);
+      await loadJobs();
+    } catch (err: any) {
+      toast.error(err.message || 'Retry failed');
+    } finally {
+      setRetryingJobs(false);
+    }
+  };
+
   useEffect(() => {
     void loadConfig();
-  }, [loadConfig]);
+    void loadJobs();
+  }, [loadConfig, loadJobs]);
 
   const providers = config?.providers || [];
   const healthy = [...results.values()].filter((r) => r.configured && r.ok === true).length;
@@ -229,6 +263,50 @@ export function DiagnosticsClient() {
           })}
         </div>
       )}
+
+      <Card className="shadow-sm border-border">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <CardTitle className="text-sm font-bold">Lecture Processing Queue</CardTitle>
+              <CardDescription className="text-xs">Background lecture jobs (BullMQ/Redis). No new paid infra.</CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="h-8 text-xs cursor-pointer" onClick={() => void loadJobs()} disabled={jobsLoading}>
+                <RefreshCw className={cn('w-3.5 h-3.5 mr-1.5', jobsLoading && 'animate-spin')} />
+                Refresh
+              </Button>
+              <Button size="sm" className="h-8 text-xs cursor-pointer bg-[#00004E] text-white hover:bg-[#00004E]/90" onClick={() => void retryFailedJobs()} disabled={retryingJobs || !jobs?.failed}>
+                {retryingJobs ? 'Retrying...' : 'Retry failed'}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 text-xs">
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="outline" className="font-mono text-[10px]">mode: {jobs?.mode || 'unknown'}</Badge>
+            <Badge variant="outline" className={cn('font-mono text-[10px]', jobs?.enabled ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30' : 'bg-amber-500/10 text-amber-700 border-amber-500/30')}>
+              {jobs?.enabled ? 'queue enabled' : 'queue disabled (inline fallback)'}
+            </Badge>
+            <Badge variant="outline" className="font-mono text-[10px]">waiting: {jobs?.waiting ?? 0}</Badge>
+            <Badge variant="outline" className="font-mono text-[10px]">active: {jobs?.active ?? 0}</Badge>
+            <Badge variant="outline" className="font-mono text-[10px]">delayed: {jobs?.delayed ?? 0}</Badge>
+            <Badge variant="outline" className={cn('font-mono text-[10px]', (jobs?.failed ?? 0) > 0 ? 'bg-rose-500/10 text-rose-700 border-rose-500/30' : '')}>failed: {jobs?.failed ?? 0}</Badge>
+            <Badge variant="outline" className="font-mono text-[10px]">completed: {jobs?.completed ?? 0}</Badge>
+          </div>
+          {Array.isArray(jobs?.recentFailed) && jobs.recentFailed.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold text-foreground">Recent failed jobs</p>
+              {jobs.recentFailed.slice(0, 8).map((j: any) => (
+                <div key={String(j.id)} className="rounded-md border border-border bg-muted/30 px-2 py-1.5 font-mono text-[10px] text-muted-foreground">
+                  <span className="text-foreground">{j.lectureId || j.id}</span>
+                  {j.failedReason ? <span> - {String(j.failedReason).slice(0, 140)}</span> : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-2">
