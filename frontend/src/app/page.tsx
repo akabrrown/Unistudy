@@ -49,20 +49,9 @@ export default function LandingPage() {
                 </Link>
               </div>
 
-              <div className="pt-2 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#4B526B] dark:text-[#A3A8C2]">
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
-                  Cited directly to your slides
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
-                  Level 100–400 past exam archive
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-[#D89A06]" />
-                  20 free credits on sign-up
-                </span>
-              </div>
+              <p className="pt-2 text-sm text-[#4B526B] dark:text-[#A3A8C2]">
+                Built for UPSA students. Cited to your slides. Ready for exams.
+              </p>
             </div>
 
             {/* Real student image */}
