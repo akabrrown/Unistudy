@@ -35,31 +35,32 @@ export default function SupportPage() {
   return (
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] transition-colors">
       <MarketingNavbar />
-      <main id="main-content" className="max-w-6xl mx-auto px-6 sm:px-8 pb-16 md:pb-24 space-y-12">
-        <div className="min-h-[calc(100svh-5rem)] flex items-center py-8">
-        <div className="grid lg:grid-cols-2 gap-10 items-center w-full">
-          <div className="space-y-5">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3 anim-fade-up anim-delay-1">
-              Student Helpdesk
+      <main id="main-content">
+        <section className="relative min-h-[100svh] flex items-end overflow-hidden">
+          <img
+            src="/images/marketing/support-team.jpg"
+            alt="People working together and supporting each other"
+            className="absolute inset-0 h-full w-full object-cover"
+            loading="eager"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#00004E]/88 via-[#00004E]/60 to-[#00004E]/20" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/70 via-transparent to-[#00004E]/15" />
+          <div className="relative z-10 max-w-6xl mx-auto px-6 sm:px-8 pt-28 pb-16 md:pt-32 md:pb-20 w-full">
+            <div className="max-w-3xl space-y-6">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#D89A06] border-l-2 border-[#D89A06] pl-3 anim-fade-up anim-delay-1">
+                Student Helpdesk
+              </div>
+              <h1 className="text-4xl md:text-6xl font-normal tracking-tight text-white text-balance anim-fade-up anim-delay-2">
+                Real help from real people.
+              </h1>
+              <p className="text-base md:text-xl text-white/85 leading-relaxed max-w-2xl anim-fade-up anim-delay-3">
+                Need help with passes, top-ups, uploads, or past papers? We are here.
+              </p>
             </div>
-            <h1 className="text-4xl md:text-6xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance anim-fade-up anim-delay-2">
-              Real help from real people.
-            </h1>
-            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed max-w-xl anim-fade-up anim-delay-3">
-              Need help with passes, top-ups, uploads, or past papers? We are here.
-            </p>
           </div>
-          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl min-h-[420px] lg:min-h-[72svh] anim-image-reveal anim-delay-2">
-            <img
-              src="/images/marketing/support-team.jpg"
-              alt="People working together and supporting each other"
-              className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 hover:scale-[1.02]"
-              loading="eager"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/55 via-transparent to-transparent" />
-          </div>
-        </div>
-        </div>
+        </section>
+
+        <div className="max-w-6xl mx-auto px-6 sm:px-8 py-16 md:py-24 space-y-12">
         <div className="grid lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 space-y-4">
             <h2 className="text-xl font-semibold text-[#00004E] dark:text-white tracking-tight">Common questions</h2>
@@ -111,6 +112,7 @@ export default function SupportPage() {
               </ul>
             </div>
           </div>
+        </div>
         </div>
       </main>
       <MarketingFooter />

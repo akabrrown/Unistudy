@@ -12,63 +12,51 @@ export default function LandingPage() {
       <MarketingNavbar />
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden min-h-[calc(100svh-5rem)] flex items-center border-b border-border/60 dark:border-white/10">
-        <div className="absolute top-0 right-1/4 w-[520px] h-[520px] bg-gradient-to-br from-[#FEF8E7] to-[#D89A06]/10 dark:from-[#D89A06]/10 dark:to-transparent rounded-full blur-[130px] pointer-events-none -z-10" />
+      <section className="relative overflow-hidden min-h-[100svh] flex items-end">
+        <img
+          src="/images/marketing/students-laptop.jpg"
+          alt="Student studying with a laptop and notes"
+          className="absolute inset-0 h-full w-full object-cover"
+          loading="eager"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#00004E]/88 via-[#00004E]/62 to-[#00004E]/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/70 via-transparent to-[#00004E]/20" />
 
-        <div className="max-w-7xl mx-auto px-6 sm:px-8 py-14 md:py-20 w-full">
-          <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
-            <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
-                <span>University of Professional Studies, Accra · Academic Study Suite</span>
-              </div>
-
-              <h1 className="text-4xl sm:text-5xl lg:text-[58px] font-normal leading-[1.06] tracking-tight text-[#00004E] dark:text-white text-balance">
-                Master Your Coursework.{' '}
-                <span className="text-[#D89A06]">Walk Into Finals Ready.</span>
-              </h1>
-
-              <p className="text-base md:text-lg text-[#3A4363] dark:text-[#A3A8C2] leading-relaxed max-w-lg">
-                Upload your lecture slides and past papers for cited slide notes, 120-minute timed mock exams, and step-by-step math solutions.
-              </p>
-
-              <div className="pt-1 flex flex-wrap items-center gap-3.5">
-                <Link
-                  href="/signup"
-                  className="inline-flex items-center justify-center gap-2 bg-[#00004E] hover:bg-[#000038] text-white border border-[#D89A06] dark:bg-[#D89A06] dark:text-[#00004E] dark:hover:bg-[#C28905] px-6 py-3.5 rounded-xl font-bold text-sm transition-all shadow-xs cursor-pointer active:scale-[0.98]"
-                >
-                  <span>Open Student Workspace</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-
-                <Link
-                  href="/features"
-                  className="inline-flex items-center justify-center gap-2 bg-white hover:bg-muted dark:bg-white/5 dark:hover:bg-white/10 text-[#00004E] dark:text-white border border-border px-6 py-3.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer active:scale-[0.98]"
-                >
-                  <span>Explore Academic Tools</span>
-                </Link>
-              </div>
-
-              <p className="pt-2 text-sm text-[#4B526B] dark:text-[#A3A8C2]">
-                Built for UPSA students. Cited to your slides. Ready for exams.
-              </p>
+        <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-8 pt-28 pb-16 md:pt-32 md:pb-20 w-full">
+          <div className="max-w-3xl space-y-7">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#D89A06] border-l-2 border-[#D89A06] pl-3 anim-fade-up anim-delay-1">
+              <span>University of Professional Studies, Accra &mdash; Academic Study Suite</span>
             </div>
 
-            {/* Real student image */}
-            <div className="lg:col-span-5 relative">
-              <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/25 shadow-2xl min-h-[420px] lg:min-h-[72svh] anim-image-reveal anim-delay-2">
-                <img
-                  src="/images/marketing/students-laptop.jpg"
-                  alt="Student studying with a laptop and notes"
-                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 hover:scale-[1.02]"
-                  loading="eager"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/75 via-transparent to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-5">
-                  <p className="text-white text-lg font-semibold">Study smarter, not longer.</p>
-                  <p className="text-white/80 text-sm mt-1">Built for real students preparing for real exams.</p>
-                </div>
-              </div>
+            <h1 className="text-4xl sm:text-5xl lg:text-7xl font-normal leading-[1.04] tracking-tight text-white text-balance anim-fade-up anim-delay-2">
+              Master Your Coursework.{' '}
+              <span className="text-[#D89A06]">Walk Into Finals Ready.</span>
+            </h1>
+
+            <p className="text-base md:text-xl text-white/85 leading-relaxed max-w-2xl anim-fade-up anim-delay-3">
+              Upload your lecture slides and past papers for cited slide notes, timed mock exams, and step-by-step math solutions.
+            </p>
+
+            <div className="pt-2 flex flex-wrap items-center gap-4 anim-fade-up anim-delay-4">
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center gap-2 bg-[#D89A06] hover:bg-[#C48A05] text-[#00004E] px-7 py-4 rounded-xl font-bold text-sm transition-all shadow-lg cursor-pointer active:scale-[0.98]"
+              >
+                <span>Open Student Workspace</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <Link
+                href="/features"
+                className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/15 text-white border border-white/25 backdrop-blur-sm px-7 py-4 rounded-xl font-semibold text-sm transition-colors cursor-pointer active:scale-[0.98]"
+              >
+                <span>Explore Academic Tools</span>
+              </Link>
             </div>
+
+            <p className="pt-1 text-sm text-white/70 anim-fade-up anim-delay-4">
+              Built for UPSA students. Cited to your slides. Ready for exams.
+            </p>
           </div>
         </div>
       </section>
