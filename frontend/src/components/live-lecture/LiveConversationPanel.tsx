@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/api/client';
 import { getOptimizedSlideUrl, isPlaceholderSlideUrl } from '@/lib/images';
 import { GeminiLiveClient, type LiveToolCall } from '@/lib/live-lecture/geminiLiveClient';
+import { LiveOrb } from '@/components/live-lecture/LiveOrb';
 import type { LiveSlide } from './UniLectureLivePlayer';
 
 interface LiveConversationPanelProps {
@@ -353,14 +354,15 @@ export function LiveConversationPanel({
 
   if (phase === 'idle') {
     return (
-      <div className="grid items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-4 sm:grid-cols-[1fr_auto]">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-5 text-center">
+        <LiveOrb state="idle" />
         <div className="min-w-0 space-y-1.5">
           <p className="text-base font-bold text-foreground">Talk to Professor Uni — live</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
             A real-time voice conversation: he'll greet you, help you pick a lecture, read all the
             slides, and teach you with questions — interrupt him anytime just by speaking.
           </p>
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          <div className="flex flex-wrap justify-center gap-1.5 pt-1">
             <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">Hands-free voice</span>
             <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">Sees every slide</span>
             <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">Ask anytime</span>
@@ -399,7 +401,7 @@ export function LiveConversationPanel({
         <button
           type="button"
           onClick={() => void startSession(false)}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-5 text-sm font-bold shadow-sm hover:opacity-90 transition-opacity"
+          className="inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-2xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-5 text-sm font-bold shadow-sm hover:opacity-90 transition-opacity"
         >
           <Mic size={17} /> Start conversation
         </button>
@@ -464,69 +466,30 @@ export function LiveConversationPanel({
     );
   }
 
+  const orbState = phase === 'connecting' ? 'thinking' : modelSpeaking ? 'speaking' : muted ? 'idle' : 'listening';
+
   return (
-    <div className="rounded-2xl border border-border bg-background p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={cn('h-2.5 w-2.5 rounded-full', phase === 'connecting' ? 'bg-[#D89A06] animate-pulse' : modelSpeaking ? 'bg-emerald-500 animate-pulse' : 'bg-[#D89A06]')} />
-        <p className="text-xs font-bold text-foreground">
-          {phase === 'connecting'
-            ? 'Connecting to Professor Uni…'
-            : modelSpeaking
-              ? 'Professor Uni is speaking — interrupt anytime'
-              : 'Professor Uni is listening…'}
-        </p>
-        <span className="text-[11px] text-muted-foreground">Slide {slideIndex + 1} of {slides.length}</span>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onSlideChange(Math.max(0, slideIndex - 1))}
-            disabled={slideIndex === 0}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-foreground disabled:opacity-40 hover:bg-muted"
-            title="Previous slide"
-          >
-            <ChevronLeft size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onSlideChange(Math.min(slides.length - 1, slideIndex + 1))}
-            disabled={slideIndex + 1 >= slides.length}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border text-foreground disabled:opacity-40 hover:bg-muted"
-            title="Next slide"
-          >
-            <ChevronRight size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={toggleMute}
-            className={cn(
-              'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors',
-              muted ? 'bg-[#D89A06] text-[#00004E]' : 'border border-border text-foreground hover:bg-muted'
-            )}
-            title={muted ? 'Unmute microphone' : 'Mute microphone'}
-          >
-            {muted ? <MicOff size={14} /> : <Mic size={14} />} {muted ? 'Muted' : 'Mic on'}
-          </button>
-          <button
-            type="button"
-            onClick={requestWrap}
-            disabled={phase !== 'live'}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40"
-          >
-            <GraduationCap size={14} /> Wrap up
-          </button>
-          <button
-            type="button"
-            onClick={() => void finishSession()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-500/50 text-rose-600 dark:text-rose-400 px-3 text-xs font-semibold hover:bg-rose-500/10"
-          >
-            <PhoneOff size={14} /> End
-          </button>
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="shrink-0 space-y-1">
+        <LiveOrb state={orbState} />
+        <div className="text-center">
+          <p className="text-sm font-bold text-foreground">Professor Uni</p>
+          <p className="text-xs text-muted-foreground">
+            {phase === 'connecting'
+              ? 'Connecting…'
+              : modelSpeaking
+                ? 'Speaking — interrupt anytime'
+                : muted
+                  ? 'Microphone muted'
+                  : 'Listening — speak anytime'}{' '}
+            · Slide {slideIndex + 1} of {slides.length}
+          </p>
         </div>
       </div>
 
       <div
         ref={captionsScrollRef}
-        className="h-44 sm:h-52 space-y-2 overflow-y-auto rounded-xl border border-border bg-muted/30 p-3 scroll-smooth"
+        className="min-h-[170px] flex-1 overflow-y-auto rounded-2xl border border-border bg-muted/30 p-3 space-y-2 scroll-smooth"
         aria-live="polite"
       >
         {captions.length === 0 ? (
@@ -552,6 +515,59 @@ export function LiveConversationPanel({
             </div>
           ))
         )}
+      </div>
+
+      <div className="shrink-0 space-y-2">
+        <div className="flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onSlideChange(Math.max(0, slideIndex - 1))}
+            disabled={slideIndex === 0}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+            title="Previous slide"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={cn(
+              'inline-flex h-12 w-12 items-center justify-center rounded-full shadow-sm transition-colors',
+              muted
+                ? 'bg-[#D89A06] text-[#00004E]'
+                : 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] hover:opacity-90'
+            )}
+            title={muted ? 'Unmute microphone' : 'Mute microphone'}
+          >
+            {muted ? <MicOff size={19} /> : <Mic size={19} />}
+          </button>
+          <button
+            type="button"
+            onClick={() => onSlideChange(Math.min(slides.length - 1, slideIndex + 1))}
+            disabled={slideIndex + 1 >= slides.length}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+            title="Next slide"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={requestWrap}
+            disabled={phase !== 'live'}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border px-3 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-40 transition-colors"
+          >
+            <GraduationCap size={14} /> Wrap up
+          </button>
+          <button
+            type="button"
+            onClick={() => void finishSession()}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/50 text-rose-600 dark:text-rose-400 px-3 text-xs font-semibold hover:bg-rose-500/10 transition-colors"
+          >
+            <PhoneOff size={14} /> End lesson
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

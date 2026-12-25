@@ -635,9 +635,9 @@ export function UniLectureLivePlayer({
   return (
     <section
       aria-label="UniLecture Live player"
-      className="flex-shrink-0 border-t-2 border-[#00004E]/15 dark:border-[#D89A06]/40 bg-card"
+      className="flex w-full shrink-0 min-h-0 flex-col border-t border-[#00004E]/15 bg-card dark:border-[#D89A06]/40 md:h-auto md:w-[400px] md:border-l md:border-t-0"
     >
-      <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 py-3 sm:py-4 space-y-3 max-h-[74vh] overflow-y-auto">
+      <div className="flex max-h-[62vh] min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4 md:max-h-none">
       {/* Header row */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]">
@@ -755,7 +755,7 @@ export function UniLectureLivePlayer({
           onExitToScript={() => setLiveMode('script')}
         />
       ) : isIdleHero ? (
-        <div className="grid items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-4 sm:grid-cols-[1fr_auto]">
+        <div className="grid items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-4 min-[480px]:grid-cols-[1fr_auto]">
           <div className="min-w-0 space-y-1.5">
             <p className="text-base font-bold text-foreground">Listen to this lecture, narrated live</p>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -772,7 +772,7 @@ export function UniLectureLivePlayer({
           <button
             type="button"
             onClick={() => void playSlide(slideIndex, 0)}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-5 text-sm font-bold shadow-sm hover:opacity-90 transition-opacity"
+            className="inline-flex h-11 w-full min-[480px]:w-auto items-center justify-center gap-2 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-5 text-sm font-bold shadow-sm hover:opacity-90 transition-opacity"
           >
             <Play size={17} className="fill-current" /> Start narration
           </button>

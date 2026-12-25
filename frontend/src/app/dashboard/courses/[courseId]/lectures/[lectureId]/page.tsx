@@ -1696,7 +1696,7 @@ export default function LectureViewer() {
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden relative">
         {/* Resume where you left off prompt */}
         {resumePrompt && (
           <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-lg w-[calc(100%-24px)] bg-[#00004E] text-white px-4 py-2.5 rounded-xl border border-[#D89A06]/40 shadow-2xl shadow-black/40 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
@@ -2112,20 +2112,6 @@ export default function LectureViewer() {
             </div>
           </div>
 
-          {showLiveLecture && (
-            <UniLectureLivePlayer
-              lectureId={lectureId}
-              courseId={courseId}
-              slides={slides}
-              slideIndex={slideIndex}
-              onSlideChange={setSlideIndex}
-              courseLectures={courseLectures}
-              onLectureSwitch={switchToLecture}
-              courseName={courseContext}
-              onClose={() => setShowLiveLecture(false)}
-            />
-          )}
-
           {/* Thumbnail strip */}
           <div 
             ref={thumbnailStripRef}
@@ -2187,8 +2173,22 @@ export default function LectureViewer() {
           </div>
         </div>
 
+        {showLiveLecture && (
+          <UniLectureLivePlayer
+            lectureId={lectureId}
+            courseId={courseId}
+            slides={slides}
+            slideIndex={slideIndex}
+            onSlideChange={setSlideIndex}
+            courseLectures={courseLectures}
+            onLectureSwitch={switchToLecture}
+            courseName={courseContext}
+            onClose={() => setShowLiveLecture(false)}
+          />
+        )}
+
         {/* Right: Explanation panel (desktop side panel; mobile uses bottom drawer) */}
-        {showExplanation && (
+        {showExplanation && !showLiveLecture && (
         <div className="hidden md:flex w-[340px] lg:w-[400px] flex-shrink-0 flex-col overflow-hidden bg-card border-l border-border transition-all">
           {/* Action Header */}
           <div className="flex-shrink-0 flex items-center gap-1 px-4 py-3 border-b border-border justify-between">
