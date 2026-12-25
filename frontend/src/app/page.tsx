@@ -3,6 +3,7 @@ import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
 import { LiveCmsSections } from '@/components/landing/LiveCmsSections';
 import { ArrowRight } from 'lucide-react';
+import { Reveal } from '@/components/ui/Reveal';
 
 export const revalidate = 60;
 
@@ -63,17 +64,17 @@ export default function LandingPage() {
 
       {/* Asymmetric Study Architecture */}
       <section className="py-20 md:py-24 max-w-7xl mx-auto px-6 sm:px-8">
-        <div className="max-w-2xl mb-10 space-y-2">
+        <Reveal className="max-w-2xl mb-10 space-y-2">
           <h2 className="text-3xl md:text-4xl font-normal tracking-tight text-[#00004E] dark:text-white">
             Anchored to Your Lecturer&apos;s Slides.
           </h2>
           <p className="text-sm md:text-base text-[#4B526B] dark:text-[#A3A8C2]">
             Click any topic below to inspect how slide decks connect directly to past examination papers.
           </p>
-        </div>
+        </Reveal>
 
         <div className="grid lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-7 rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-6 md:p-7 flex flex-col justify-between space-y-5 shadow-2xs">
+          <Reveal className="lg:col-span-7 rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-6 md:p-7 flex flex-col justify-between space-y-5 shadow-2xs">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs text-muted-foreground font-mono">
                 <span>SLIDE-TO-EXAM MATCHER</span>
@@ -104,9 +105,9 @@ export default function LandingPage() {
                 Try with your slides <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
-          </div>
+          </Reveal>
 
-          <div className="lg:col-span-5 flex flex-col gap-6">
+          <Reveal className="lg:col-span-5 flex flex-col gap-6" delay={0.12}>
             <div className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] overflow-hidden shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
               <img src="/images/marketing/exam-simulator.svg" alt="Timed past paper exam simulator showing multiple choice and score" className="w-full h-auto block" loading="lazy" />
               <div className="p-4 flex items-center justify-between gap-3">
@@ -129,13 +130,13 @@ export default function LandingPage() {
                 <Link href="/features" className="text-xs font-bold text-[#D89A06] hover:underline shrink-0">See tools &rarr;</Link>
               </div>
             </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 
       {/* Academic Integrity Callout */}
       <section className="py-10 max-w-7xl mx-auto px-6 sm:px-8">
-        <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm grid lg:grid-cols-2">
+        <Reveal className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm grid lg:grid-cols-2">
           <div className="relative min-h-[280px]">
             <img src="/images/marketing/students-group.jpg" alt="Students studying together at a table" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
             <div className="absolute inset-0 bg-gradient-to-r from-[#00004E]/30 to-transparent" />
@@ -156,7 +157,7 @@ export default function LandingPage() {
               </Link>
             </div>
           </div>
-        </div>
+        </Reveal>
       </section>
 
       <LiveCmsSections />

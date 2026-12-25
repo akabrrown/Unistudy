@@ -6,6 +6,7 @@ import Image from "next/image";
 import { MarketingNavbar } from "@/components/layout/MarketingNavbar";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { ArrowRight, Layers, Award, Calculator, FileText, CheckCircle2 } from "lucide-react";
+import { Reveal } from "@/components/ui/Reveal";
 
 const TABS = [
   {
@@ -89,7 +90,7 @@ export default function FeaturesPage() {
         </section>
 
         {/* Tabs + visual */}
-        <section className="space-y-6">
+        <Reveal className="space-y-6">
           <div className="flex flex-wrap gap-2">
             {TABS.map((t, i) => {
               const Icon = t.icon;
@@ -124,7 +125,7 @@ export default function FeaturesPage() {
               </div>
             </div>
           </div>
-        </section>
+        </Reveal>
 
         {/* Human proof / trust */}
         <section className="grid md:grid-cols-3 gap-6">
@@ -132,14 +133,14 @@ export default function FeaturesPage() {
             { src: "/images/marketing/students-laptop.jpg", alt: "Student studying on a laptop", title: "Study anywhere", text: "On your laptop or phone, whenever you have time." },
             { src: "/images/marketing/students-group.jpg", alt: "Students working together", title: "Learn together", text: "Share explanations and prepare with friends." },
             { src: "/images/marketing/exam-prep.jpg", alt: "Student preparing for exams", title: "Ready for exams", text: "Practice the way you will be tested." },
-          ].map((card) => (
-            <div key={card.title} className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
+          ].map((card, i) => (
+            <Reveal key={card.title} delay={i * 0.1} className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
               <img src={card.src} alt={card.alt} className="h-52 w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
               <div className="p-5 space-y-1.5">
                 <h3 className="text-base font-bold text-[#00004E] dark:text-white">{card.title}</h3>
                 <p className="text-sm text-[#4B526B] dark:text-[#A3A8C2]">{card.text}</p>
               </div>
-            </div>
+            </Reveal>
           ))}
         </section>
 

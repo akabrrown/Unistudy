@@ -4,6 +4,7 @@ import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
 import CheckoutButton from './checkout-button';
 import { WorkloadEstimator } from './WorkloadEstimator';
+import { Reveal } from '@/components/ui/Reveal';
 
 export const revalidate = 60;
 
@@ -100,10 +101,12 @@ export default function PricingPage() {
         <div className="max-w-7xl mx-auto px-6 sm:px-8 py-16 md:py-24">
 
         {/* Interactive Semester Workload Estimator */}
-        <WorkloadEstimator />
+        <Reveal>
+          <WorkloadEstimator />
+        </Reveal>
 
         {/* Pricing Cards */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
+        <Reveal className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 items-stretch">
           {bundles.map((bundle) => (
             <Card
               key={bundle.id}
@@ -171,7 +174,7 @@ export default function PricingPage() {
               </CardFooter>
             </Card>
           ))}
-        </div>
+        </Reveal>
 
         {/* Open Hair-Line Value Summary */}
         <section className="mt-16 pt-10 border-t border-border/60 grid grid-cols-2 lg:grid-cols-4 gap-6">

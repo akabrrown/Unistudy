@@ -2,6 +2,7 @@ import Link from "next/link";
 import { MarketingNavbar } from "@/components/layout/MarketingNavbar";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { Mail, Phone, Clock, ArrowRight, MessageCircleQuestion, CreditCard, FileText, ShieldCheck } from "lucide-react";
+import { Reveal } from '@/components/ui/Reveal';
 
 export const metadata = {
   title: "Support | UniStudy",
@@ -61,7 +62,7 @@ export default function SupportPage() {
         </section>
 
         <div className="max-w-6xl mx-auto px-6 sm:px-8 py-16 md:py-24 space-y-12">
-        <div className="grid lg:grid-cols-12 gap-8 items-start">
+        <Reveal className="grid lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 space-y-4">
             <h2 className="text-xl font-semibold text-[#00004E] dark:text-white tracking-tight">Common questions</h2>
             <div className="space-y-3">
@@ -112,7 +113,7 @@ export default function SupportPage() {
               </ul>
             </div>
           </div>
-        </div>
+        </Reveal>
         </div>
       </main>
       <MarketingFooter />

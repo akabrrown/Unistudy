@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MarketingNavbar } from "@/components/layout/MarketingNavbar";
 import { MarketingFooter } from "@/components/layout/MarketingFooter";
 import { ArrowRight } from "lucide-react";
+import { Reveal } from "@/components/ui/Reveal";
 
 const STEPS = [
   { num: "1", title: "Upload your material", text: "Add your lecture slides, notes, or photos." },
@@ -46,23 +47,23 @@ export default function HowItWorksPage() {
           </div>
         </section>
 
-        <section className="space-y-8">
+        <Reveal className="space-y-8">
           <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm">
             <img src="/images/marketing/study-flow.svg" alt="Three steps: upload material, learn with explanations, practice exam questions" className="w-full h-auto block" loading="lazy" />
           </div>
 
           <div className="grid md:grid-cols-3 gap-6">
-            {STEPS.map((step) => (
-              <div key={step.num} className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-6 space-y-3 shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
+            {STEPS.map((step, i) => (
+              <Reveal key={step.num} delay={i * 0.1} className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-6 space-y-3 shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
                 <div className="w-10 h-10 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-[#D89A06] dark:text-[#00004E] flex items-center justify-center font-mono font-bold">{step.num}</div>
                 <h2 className="text-lg font-bold text-[#00004E] dark:text-white">{step.title}</h2>
                 <p className="text-sm text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">{step.text}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
-        </section>
+        </Reveal>
 
-        <section className="grid lg:grid-cols-2 gap-6 items-stretch">
+        <Reveal className="grid lg:grid-cols-2 gap-6 items-stretch">
           <div className="relative overflow-hidden rounded-2xl border border-border/80 min-h-[300px]">
             <img src="/images/marketing/graduation.jpg" alt="University students on graduation day" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/75 via-[#00004E]/20 to-transparent" />
@@ -81,7 +82,7 @@ export default function HowItWorksPage() {
               </Link>
             </div>
           </div>
-        </section>
+        </Reveal>
       </main>
       <MarketingFooter />
     </div>
