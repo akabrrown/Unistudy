@@ -367,19 +367,22 @@ export function UniLectureLivePlayer({
   const handleSpeechRecognitionError = (message: string) => {
     setInterimText('');
     const m = String(message || '');
-    if (/blocked|not-allowed/i.test(m)) {
-      toast.error('Microphone permission was blocked. Allow mic access for this site in your browser settings, or type instead.');
+    // Order matters: 'service-not-allowed' CONTAINS 'not-allowed', so the
+    // speech-service check must run before the permission check or every
+    // service failure is misreported as a permission problem.
+    if (/service-not-allowed|network/i.test(m)) {
+      // Chrome's recognition service is unreachable (common on filtered
+      // networks): fall back to record-and-transcribe automatically.
+      setVoiceMode('recorder');
+      toast.error('Browser voice service is unavailable on this network — switched to recording mode. Tap Record and speak.');
       return;
     }
     if (/audio-capture/i.test(m)) {
       toast.error('No microphone detected. Connect a mic or type instead.');
       return;
     }
-    if (/network|service-not-allowed/i.test(m)) {
-      // Chrome's recognition service is unreachable (common on filtered
-      // networks): fall back to record-and-transcribe automatically.
-      setVoiceMode('recorder');
-      toast.error('Browser voice service unreachable — switched to recording mode. Tap Record and speak.');
+    if (/blocked|not-allowed/i.test(m)) {
+      toast.error('Microphone permission was blocked. Tap the lock/tune icon in the address bar → Site settings → Microphone → Allow, then reload — or type instead.');
       return;
     }
     toast.error(m || 'Voice input failed. Type your question instead.');
@@ -456,8 +459,14 @@ export function UniLectureLivePlayer({
       };
       recorder.start(250);
       setRecording(true);
-    } catch {
-      toast.error('Microphone permission was blocked. Allow mic access for this site in your browser settings, or type instead.');
+    } catch (err: any) {
+      if (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError') {
+        toast.error('No microphone detected. Connect a mic or type instead.');
+      } else if (err?.name === 'NotReadableError') {
+        toast.error('Your microphone is busy in another app. Close it there, then try again — or type.');
+      } else {
+        toast.error('Microphone permission was blocked. Tap the lock/tune icon in the address bar → Site settings → Microphone → Allow, then reload — or type instead.');
+      }
     }
   };
 
