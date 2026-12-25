@@ -88,6 +88,9 @@ export function UniLectureLivePlayer({
   const [checkpoint, setCheckpoint] = useState<MicCheckpoint | null>(null);
   const [checkpointAnswer, setCheckpointAnswer] = useState('');
   const [speechMode, setSpeechMode] = useState<string | null>(null);
+  const [voiceMode, setVoiceMode] = useState<'recognition' | 'recorder'>('recognition');
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
 
   const engineRef = useRef<LiveLectureSpeech | null>(null);
   const runTokenRef = useRef(0);
@@ -97,6 +100,11 @@ export function UniLectureLivePlayer({
   const chunksRef = useRef<SpeechChunkInput[]>([]);
   const startedAtRef = useRef<number | null>(null);
   const prefetchingRef = useRef<Set<string>>(new Set());
+  const speechTargetRef = useRef<'ask' | 'checkpoint'>('ask');
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaChunksRef = useRef<Blob[]>([]);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const suppressTranscribeRef = useRef(false);
   const prevSlideIndexRef = useRef(slideIndex);
 
   if (!engineRef.current && typeof window !== 'undefined') {
@@ -167,14 +175,21 @@ export function UniLectureLivePlayer({
       previousContext: idx > 0 ? slideTextFor(slides[idx - 1]).slice(0, 1500) : undefined,
     });
     let data: any;
-    try {
-      data = await apiFetch('/ai/narrate-slide', { method: 'POST', body: payload });
-    } catch (err: any) {
-      // One patient retry when the generation burst (play + prefetch) trips a limiter.
-      if (!/429|too many|rate[ _-]?limit/i.test(String(err?.message || ''))) throw err;
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      data = await apiFetch('/ai/narrate-slide', { method: 'POST', body: payload });
+    let lastErr: any = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        data = await apiFetch('/ai/narrate-slide', { method: 'POST', body: payload });
+        lastErr = null;
+        break;
+      } catch (err: any) {
+        lastErr = err;
+        // Patient backoff when a generation burst (play + prefetch) trips a limiter.
+        const isRateLimited = /429|too many|rate[ _-]?limit/i.test(String(err?.message || ''));
+        if (!isRateLimited || attempt === 2) throw err;
+        await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? 2500 : 6000));
+      }
     }
+    if (lastErr) throw lastErr;
     const parsed = parseNarrationPayload(JSON.stringify(data?.script ?? {}));
     if (!parsed) throw new Error('Narration could not be generated for this slide.');
     try {
@@ -347,18 +362,120 @@ export function UniLectureLivePlayer({
     }
   }, [slides, courseName, rateIdx, voiceURI]);
 
+  const handleSpeechRecognitionError = (message: string) => {
+    const m = String(message || '');
+    if (/blocked|not-allowed/i.test(m)) {
+      toast.error('Microphone permission was blocked. Allow mic access for this site in your browser settings, or type instead.');
+      return;
+    }
+    if (/audio-capture/i.test(m)) {
+      toast.error('No microphone detected. Connect a mic or type instead.');
+      return;
+    }
+    if (/network|service-not-allowed/i.test(m)) {
+      // Chrome's recognition service is unreachable (common on filtered
+      // networks): fall back to record-and-transcribe automatically.
+      setVoiceMode('recorder');
+      toast.error('Browser voice service unreachable — switched to recording mode. Tap Record and speak.');
+      return;
+    }
+    toast.error(m || 'Voice input failed. Type your question instead.');
+  };
+
+  const transcribeAudio = async (blob: Blob, target: 'ask' | 'checkpoint') => {
+    setTranscribing(true);
+    try {
+      const { createClient } = await import('@/lib/supabase/client');
+      const supabase = createClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const base = (process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8005')
+        .replace(/\/+$/, '')
+        .replace(/\/api$/, '');
+      const form = new FormData();
+      const ext = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+      form.append('audio', blob, `question.${ext}`);
+      const res = await fetch(`${base}/api/ai/transcribe`, {
+        method: 'POST',
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+        body: form,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'transcription_failed');
+      const text = String(data?.text || '').trim();
+      if (!text) {
+        toast.error('Could not hear any speech in that recording. Try again or type.');
+        return;
+      }
+      if (target === 'checkpoint') {
+        setCheckpointAnswer(text);
+      } else {
+        setAskText(text);
+        void answerCurrentQuestion(text);
+      }
+    } catch {
+      toast.error('Recording could not be transcribed. Type your question instead.');
+    } finally {
+      setTranscribing(false);
+    }
+  };
+
+  const toggleRecording = async (target: 'ask' | 'checkpoint') => {
+    speechTargetRef.current = target;
+    if (recording) {
+      mediaRecorderRef.current?.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(
+        (m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)
+      );
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      mediaChunksRef.current = [];
+      mediaStreamRef.current = stream;
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) mediaChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        setRecording(false);
+        if (suppressTranscribeRef.current) {
+          suppressTranscribeRef.current = false;
+          mediaChunksRef.current = [];
+          return;
+        }
+        const blob = new Blob(mediaChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        mediaChunksRef.current = [];
+        if (blob.size > 0) void transcribeAudio(blob, target);
+      };
+      recorder.start(250);
+      setRecording(true);
+    } catch {
+      toast.error('Microphone permission was blocked. Allow mic access for this site in your browser settings, or type instead.');
+    }
+  };
+
   const speechInput = useSpeechInput({
     onFinalText: (text) => {
       const q = text.trim();
-      if (q) {
-        setAskText(q);
-        void answerCurrentQuestion(q);
+      if (!q) return;
+      if (speechTargetRef.current === 'checkpoint') {
+        setCheckpointAnswer(q);
+        return;
       }
+      setAskText(q);
+      void answerCurrentQuestion(q);
     },
-    onError: () => {
-      toast.error('Microphone input failed. Type your question instead.');
-    },
+    onError: handleSpeechRecognitionError,
   });
+
+  // No browser speech recognition (e.g. Firefox): record-and-transcribe is the voice path.
+  useEffect(() => {
+    if (!speechInput.isSupported) setVoiceMode('recorder');
+  }, [speechInput.isSupported]);
 
   // External slide changes (thumbnail clicks) while live: follow along.
   useEffect(() => {
@@ -378,6 +495,9 @@ export function UniLectureLivePlayer({
     return () => {
       runTokenRef.current += 1;
       engineRef.current?.stop();
+      suppressTranscribeRef.current = true;
+      try { mediaRecorderRef.current?.stop(); } catch { /* already stopped */ }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
@@ -555,13 +675,18 @@ export function UniLectureLivePlayer({
           onClick={() => {
             if (state === 'asking') {
               speechInput.stop();
+              if (recording) {
+                suppressTranscribeRef.current = true;
+                mediaRecorderRef.current?.stop();
+              }
               setState(script ? 'paused' : 'idle');
               return;
             }
             if (state === 'speaking' || state === 'answering') pausePlayback();
             setAskAnswer(null);
             setState('asking');
-            if (speechInput.isSupported) speechInput.start();
+            speechTargetRef.current = 'ask';
+            if (voiceMode === 'recognition' && speechInput.isSupported) speechInput.start();
           }}
           className={cn(
             'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors',
@@ -626,6 +751,23 @@ export function UniLectureLivePlayer({
               placeholder={speechInput.isSupported ? 'Ask a question out loud, or type it here…' : 'Type your question…'}
               className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-[#D89A06]"
             />
+            {voiceMode === 'recorder' && (
+              <button
+                type="button"
+                disabled={transcribing}
+                onClick={() => void toggleRecording('ask')}
+                className={cn(
+                  'inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-50',
+                  recording
+                    ? 'bg-[#D89A06] text-[#00004E]'
+                    : 'border border-border text-foreground hover:bg-muted'
+                )}
+                title="Record your question (transcribed by the server)"
+              >
+                {transcribing ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} className={recording ? 'animate-pulse' : ''} />}
+                {transcribing ? 'Transcribing' : recording ? 'Stop' : 'Record'}
+              </button>
+            )}
             <button
               type="button"
               disabled={!askText.trim() || state === 'answering'}
@@ -666,16 +808,19 @@ export function UniLectureLivePlayer({
                   type="button"
                   disabled={state === 'checkpoint-grading'}
                   onClick={() => {
-                    if (speechInput.isSupported) {
-                      speechInput.start();
+                    speechTargetRef.current = 'checkpoint';
+                    if (voiceMode === 'recorder' || !speechInput.isSupported) {
+                      void toggleRecording('checkpoint');
+                    } else if (speechInput.isListening) {
+                      speechInput.stop();
                     } else {
-                      toast.info('Microphone input is not supported in this browser — type your answer.');
+                      speechInput.start();
                     }
                   }}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground hover:bg-muted"
                   title="Answer by voice"
                 >
-                  <Mic size={15} className={speechInput.isListening ? 'animate-pulse text-[#D89A06]' : ''} />
+                  <Mic size={15} className={speechInput.isListening || recording ? 'animate-pulse text-[#D89A06]' : ''} />
                 </button>
                 <button
                   type="button"

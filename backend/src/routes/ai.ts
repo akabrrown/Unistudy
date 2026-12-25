@@ -1455,6 +1455,53 @@ router.post('/tts', protectExpensiveEndpoint({ maxPerMinute: 120, maxConcurrent:
   }
 });
 
+// Voice fallback: browser SpeechRecognition is unavailable/unreliable in some
+// browsers/networks, so the player can record audio and transcribe here.
+const audioUploadSingle = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+}).single('audio');
+
+function transcribeUpload(req: Request, res: Response, next: any) {
+  audioUploadSingle(req, res, (err: any) => {
+    if (err) {
+      return res.status(400).json({ error: 'audio_upload_failed', message: String(err?.message || err) });
+    }
+    next();
+  });
+}
+
+router.post('/transcribe', transcribeUpload, protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 2 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
+  const file = (req as any).file as Express.Multer.File | undefined;
+  if (!file) {
+    return res.status(400).json({ error: 'audio_file_required' });
+  }
+  if (!process.env.GROQ_API_KEY) {
+    return res.status(503).json({ error: 'transcription_not_configured' });
+  }
+  try {
+    const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    const audioFile = new File([Uint8Array.from(file.buffer)], file.originalname || 'audio.webm', {
+      type: file.mimetype || 'audio/webm',
+    });
+    const result: any = await groq.audio.transcriptions.create({
+      file: audioFile as any,
+      model: process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo',
+      language: 'en',
+      response_format: 'json',
+    } as any);
+    const text = String(result?.text || '').trim();
+    if (!text) {
+      return res.status(502).json({ error: 'transcription_empty' });
+    }
+    consumeUserQuota(req.user!.id, 'live_lecture_narration', quotaTier(req)).catch(() => {});
+    return res.json({ text, provider: `groq:${process.env.GROQ_WHISPER_MODEL || 'whisper-large-v3-turbo'}` });
+  } catch (err: any) {
+    console.error('[UniLecture] transcribe error:', err);
+    return res.status(502).json({ error: 'transcription_failed', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+  }
+});
+
 async function assertLectureOwned(req: Request, res: Response, lectureId: string): Promise<boolean> {
   const { data: lecture } = await supabaseAdmin
     .from('lectures')

@@ -60,6 +60,23 @@ app.use(rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => HEALTH_PATHS.has(req.path),
+  // Key authenticated traffic by JWT subject (bucketing only — signature is
+  // still verified downstream) so students behind one campus NAT IP do not
+  // share a single 1000-request budget.
+  keyGenerator: (req) => {
+    try {
+      const auth = req.headers.authorization;
+      if (auth?.startsWith('Bearer ')) {
+        const payload = JSON.parse(
+          Buffer.from(auth.slice(7).split('.')[1] || '', 'base64url').toString('utf8')
+        ) as { sub?: string };
+        if (payload?.sub) return `user:${payload.sub}`;
+      }
+    } catch {
+      // fall through to IP bucket
+    }
+    return req.ip || 'unknown';
+  },
 }));
 
 app.use(botGuard);
