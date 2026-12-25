@@ -204,7 +204,9 @@ router.get('/', async (req: Request, res: Response) => {
     const { data, error } = await supabaseAdmin
       .from('quiz_questions')
       .select('*')
-      .in('lecture_id', ownedIds);
+      .in('lecture_id', ownedIds.slice(0, 100))
+      .order('created_at', { ascending: true })
+      .limit(1000);
 
     if (error) throw error;
     res.setHeader('Cache-Control', 'no-store');

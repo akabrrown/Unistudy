@@ -158,10 +158,12 @@ router.get('/', async (req: Request, res: Response) => {
       let query = client
         .from('flashcards')
         .select('*')
-        .eq('user_id', req.user!.id);
+        .eq('user_id', req.user!.id)
+        .order('next_review', { ascending: true })
+        .limit(1000);
 
       if (lectureIdsParam) {
-        const lectureIds = lectureIdsParam.split(',').filter(Boolean);
+        const lectureIds = lectureIdsParam.split(',').filter(Boolean).slice(0, 100);
         if (lectureIds.length > 0) {
           query = query.in('lecture_id', lectureIds);
         }
