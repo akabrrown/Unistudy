@@ -89,7 +89,7 @@ export function MarketingNavbar() {
 
   return (
     <>
-      <nav className="sticky top-0 z-40 bg-[#FFFFFF]/90 dark:bg-[#040416]/90 backdrop-blur-md border-b border-border/60 dark:border-white/10 px-6 sm:px-8 h-16 flex items-center justify-between transition-colors">
+      <nav className="sticky top-0 z-40 bg-white/55 dark:bg-[#040416]/45 backdrop-blur-2xl backdrop-saturate-150 border-b border-white/30 dark:border-white/10 shadow-[0_1px_0_rgba(255,255,255,0.4),0_8px_24px_rgba(0,0,78,0.06)] px-6 sm:px-8 h-16 flex items-center justify-between transition-colors">
         <Link href="/" className="flex items-center gap-2.5 group shrink-0">
           <UniStudyLogo height={32} />
         </Link>
