@@ -130,14 +130,68 @@ export async function enqueueLectureProcessing(data: LectureProcessingJobData): 
   }
 }
 
-export async function getLectureQueueHealth(): Promise<
-  | { enabled: false }
-  | { enabled: true; counts: Record<string, number> }
-> {
-  const queue = getLectureQueue();
-  if (!queue) return { enabled: false };
-  const counts = await queue.getJobCounts('wait', 'active', 'delayed', 'failed', 'completed');
-  return { enabled: true, counts };
+export async function getLectureQueueHealth(): Promise<{
+  enabled: boolean;
+  mode: string;
+  waiting: number;
+  active: number;
+  delayed: number;
+  failed: number;
+  completed: number;
+}> {
+  const mode = process.env.WORKER_MODE || 'dedicated';
+  const q = getLectureQueue();
+  if (!q) {
+    return { enabled: false, mode, waiting: 0, active: 0, delayed: 0, failed: 0, completed: 0 };
+  }
+  try {
+    const counts = await q.getJobCounts('waiting', 'active', 'delayed', 'failed', 'completed');
+    return {
+      enabled: true,
+      mode,
+      waiting: counts.waiting || 0,
+      active: counts.active || 0,
+      delayed: counts.delayed || 0,
+      failed: counts.failed || 0,
+      completed: counts.completed || 0,
+    };
+  } catch {
+    return { enabled: true, mode, waiting: 0, active: 0, delayed: 0, failed: 0, completed: 0 };
+  }
+}
+
+export async function getLectureJobStatus(lectureId: string): Promise<any> {
+  const q = getLectureQueue();
+  if (!q) return { enabled: false, lectureId, state: 'queue_disabled' };
+  const states = ['active', 'waiting', 'delayed', 'failed', 'completed'] as const;
+  for (const state of states) {
+    const jobs = await q.getJobs([state], 0, 50, true);
+    const match = jobs.find((j) => j?.data?.lectureId === lectureId);
+    if (match) {
+      return {
+        enabled: true,
+        lectureId,
+        state,
+        jobId: match.id,
+        attemptsMade: match.attemptsMade,
+        failedReason: match.failedReason || null,
+        timestamp: match.timestamp,
+        processedOn: match.processedOn || null,
+        finishedOn: match.finishedOn || null,
+      };
+    }
+  }
+  return { enabled: true, lectureId, state: 'not_found' };
+}
+
+export async function retryLectureJob(lectureId: string): Promise<{ ok: boolean; retried: boolean; reason?: string }> {
+  const q = getLectureQueue();
+  if (!q) return { ok: false, retried: false, reason: 'queue_disabled' };
+  const failed = await q.getJobs(['failed'], 0, 100, true);
+  const match = failed.find((j) => j?.data?.lectureId === lectureId);
+  if (!match) return { ok: false, retried: false, reason: 'no_failed_job' };
+  await match.retry();
+  return { ok: true, retried: true };
 }
 
 export function shouldStartInProcessWorker(mode?: string | null): boolean {
@@ -190,6 +244,9 @@ export function startLectureWorkerInProcess(): Worker<LectureProcessingJobData> 
       `[Queue] in-process lecture ${job?.data?.lectureId} failed (attempt ${job?.attemptsMade}):`,
       err?.message || err
     );
+  });
+  inProcessWorker.on('stalled', (jobId) => {
+    console.warn(`[Queue] in-process lecture job stalled: ${jobId}`);
   });
 
   let lastErrorLog = 0;

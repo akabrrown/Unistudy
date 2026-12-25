@@ -58,7 +58,16 @@ app.use(helmet({
 // Health checks must respond before any rate-limiting or auth middleware
 // so uptime monitors never get blocked by their own polling.
 app.get('/ping', (_req, res) => res.status(200).json({ status: 'ok' }));
-app.get('/api/health', (_req, res) => res.status(200).json({ status: 'ok' }));
+app.get('/api/health', async (_req, res) => {
+  let queue: any = { enabled: false };
+  try {
+    const { getLectureQueueHealth } = await import('./lib/queue');
+    queue = await getLectureQueueHealth();
+  } catch {
+    // queue health is best-effort
+  }
+  res.status(200).json({ status: 'ok', queue });
+});
 
 app.use(rateLimit({
   windowMs: 15 * 60 * 1000,

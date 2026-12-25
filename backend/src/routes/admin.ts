@@ -1244,6 +1244,31 @@ router.post('/jobs/retry-failed', async (_req: Request, res: Response) => {
   }
 });
 
+router.get('/jobs/lecture/:lectureId', async (req: Request, res: Response) => {
+  try {
+    const lectureId = String(req.params.lectureId || '').trim();
+    if (!lectureId) return res.status(400).json({ error: 'lecture_id_required' });
+    const { getLectureJobStatus } = await import('../lib/queue');
+    const status = await getLectureJobStatus(lectureId);
+    res.json({ ok: true, ...status });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'jobs_unavailable' });
+  }
+});
+
+router.post('/jobs/lecture/:lectureId/retry', async (req: Request, res: Response) => {
+  try {
+    const lectureId = String(req.params.lectureId || '').trim();
+    if (!lectureId) return res.status(400).json({ error: 'lecture_id_required' });
+    const { retryLectureJob } = await import('../lib/queue');
+    const result = await retryLectureJob(lectureId);
+    if (!result.ok) return res.status(400).json({ ...result, ok: false });
+    res.json({ ...result, ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'retry_failed' });
+  }
+});
+
 router.get('/telemetry', (_req: Request, res: Response) => {
   res.json(globalTelemetry.getSnapshot());
 });
