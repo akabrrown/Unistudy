@@ -36,7 +36,7 @@ export default function HowItWorksPage() {
             <img
               src="/images/marketing/classroom.jpg"
               alt="Students in a classroom learning together"
-              className="h-[340px] w-full object-cover"
+              className="h-[340px] sm:h-[420px] lg:h-[520px] w-full object-cover"
               loading="eager"
               referrerPolicy="no-referrer"
             />

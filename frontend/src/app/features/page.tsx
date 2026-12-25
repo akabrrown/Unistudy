@@ -78,7 +78,7 @@ export default function FeaturesPage() {
             <img
               src="/images/marketing/students-collab.jpg"
               alt="Students collaborating and studying together"
-              className="h-[340px] w-full object-cover"
+              className="h-[340px] sm:h-[420px] lg:h-[520px] w-full object-cover"
               loading="eager"
               referrerPolicy="no-referrer"
             />

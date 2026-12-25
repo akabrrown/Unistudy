@@ -59,7 +59,7 @@ export default function LandingPage() {
                 <img
                   src="/images/marketing/students-laptop.jpg"
                   alt="Student studying with a laptop and notes"
-                  className="h-[420px] w-full object-cover"
+                  className="h-[380px] sm:h-[460px] lg:h-[560px] w-full object-cover"
                   loading="eager"
                   referrerPolicy="no-referrer"
                 />
