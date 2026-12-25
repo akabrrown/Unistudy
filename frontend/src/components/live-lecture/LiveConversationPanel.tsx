@@ -321,9 +321,11 @@ export function LiveConversationPanel({
       setErrorMessage(
         /quota|credits/i.test(msg)
           ? 'Live conversation credits are exhausted for now. Script narration still works.'
-          : /not configured|404|not found/i.test(msg)
-            ? 'Live conversation is not deployed on the server yet. Script narration still works.'
-            : msg || 'Live session could not be started.'
+          : /live_token_failed|tts_upstream_failed/i.test(msg)
+            ? 'The AI provider rejected the server API key. Update GEMINI_API_KEY on the backend host (Render env), then retry. Script narration still works.'
+            : /not configured|404|not found/i.test(msg)
+              ? 'Live conversation is not deployed on the server yet. Script narration still works.'
+              : msg || 'Live session could not be started.'
       );
       setPhase('error');
     }
