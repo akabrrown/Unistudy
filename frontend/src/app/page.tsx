@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
 import { LiveCmsSections } from '@/components/landing/LiveCmsSections';
-import { SlideExamMatcherCard } from '@/components/landing/HeroInteractiveSpecimen';
 import { ArrowRight } from 'lucide-react';
 
 export const revalidate = 60;
@@ -98,61 +97,49 @@ export default function LandingPage() {
               </h3>
             </div>
 
-            <SlideExamMatcherCard />
+            <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm">
+              <img
+                src="/images/marketing/slide-to-exam.svg"
+                alt="Diagram showing lecture slides matched to a past exam question"
+                className="w-full h-auto block"
+                loading="lazy"
+              />
+            </div>
 
             <div className="flex items-center justify-between pt-1">
               <span className="text-xs text-muted-foreground">
-                Generates printable A4 cheat sheets &amp; spaced-repetition flashcards
+                From your slide deck to the exact exam question.
               </span>
               <Link
                 href="/signup"
                 className="text-xs font-bold text-[#00004E] dark:text-[#D89A06] hover:underline inline-flex items-center gap-1"
               >
-                Try With Your Slides <ArrowRight className="w-3.5 h-3.5" />
+                Try with your slides <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col justify-between gap-6">
-            <div className="flex-1 rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] p-6 flex flex-col justify-between space-y-3 shadow-2xs">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
-                  <span className="text-[#D89A06] font-semibold">120-minute exam simulator</span>
-                  <span>Section A &amp; B</span>
+          <div className="lg:col-span-5 flex flex-col gap-6">
+            <div className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] overflow-hidden shadow-sm">
+              <img src="/images/marketing/exam-simulator.svg" alt="Timed past paper exam simulator showing multiple choice and score" className="w-full h-auto block" loading="lazy" />
+              <div className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-[#00004E] dark:text-white">Practice real past papers</p>
+                  <p className="text-xs text-muted-foreground">Timed. Marked. Explained.</p>
                 </div>
-                <h3 className="text-lg font-bold text-[#00004E] dark:text-white">
-                  Real Past Papers with Sub-Part Grading
-                </h3>
-                <p className="text-xs text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">
-                  Instant rubric marking for parts <code className="font-mono">(a)</code>, <code className="font-mono">(b)</code>, <code className="font-mono">(i)</code>, and <code className="font-mono">(ii)</code> alongside worked model solutions.
-                </p>
-              </div>
-              <div className="pt-3 border-t border-border/60 flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Level 100–400 Archive</span>
-                <Link href="/signup" className="font-bold text-[#00004E] dark:text-[#D89A06] hover:underline">
-                  Browse Papers &rarr;
-                </Link>
+                <Link href="/signup" className="text-xs font-bold text-[#00004E] dark:text-[#D89A06] hover:underline shrink-0">Browse papers &rarr;</Link>
               </div>
             </div>
 
-            <div className="flex-1 rounded-2xl border border-border/80 bg-[#00004E] text-white p-6 flex flex-col justify-between space-y-3 shadow-2xs">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs font-mono text-white/70">
-                  <span className="text-[#D89A06] font-semibold">MATH &amp; GRAPH STUDIO</span>
-                  <span>Calculus · Matrices · Stats</span>
+            <div className="rounded-2xl border border-[#D89A06]/25 overflow-hidden shadow-sm relative">
+              <img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80" alt="Students studying together on campus" className="w-full h-52 object-cover block" loading="lazy" referrerPolicy="no-referrer" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/85 via-[#00004E]/25 to-transparent" />
+              <div className="absolute bottom-0 left-0 right-0 p-4 flex items-end justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-white">Built for real campus life</p>
+                  <p className="text-xs text-white/75">Study alone or with friends.</p>
                 </div>
-                <h3 className="text-lg font-bold text-white">
-                  Symbolic Derivations &amp; 2mm Graph Sheets
-                </h3>
-                <p className="text-xs text-white/80 leading-relaxed">
-                  Plot multi-curve coordinate graphs with exact roots and intersections, or scan handwritten derivations to LaTeX.
-                </p>
-              </div>
-              <div className="pt-3 border-t border-white/15 flex items-center justify-between text-xs">
-                <span className="text-white/70">KaTeX &amp; Handwriting OCR</span>
-                <Link href="/features" className="font-bold text-[#D89A06] hover:underline">
-                  Preview Plotter &rarr;
-                </Link>
+                <Link href="/features" className="text-xs font-bold text-[#D89A06] hover:underline shrink-0">See tools &rarr;</Link>
               </div>
             </div>
           </div>
@@ -161,28 +148,24 @@ export default function LandingPage() {
 
       {/* Academic Integrity Callout */}
       <section className="py-10 max-w-7xl mx-auto px-6 sm:px-8">
-        <div className="rounded-2xl bg-white dark:bg-[#0A0A28] border border-border/80 p-8 md:p-12 shadow-xs">
-          <div className="grid lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-8 space-y-3">
-              <h3 className="text-2xl md:text-3xl font-semibold text-[#00004E] dark:text-white tracking-tight">
-                Built Around Active Recall, Never Homework Shortcuts.
-              </h3>
-              <p className="text-sm md:text-base text-[#3A4363] dark:text-[#A3A8C2] leading-relaxed max-w-2xl">
-                UniStudy guides comprehension through step-by-step Socratic hints, slide-cited breakdowns, and spaced repetition so you master the material before stepping into the examination hall.
-              </p>
-            </div>
-            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-2.5 justify-center">
-              <Link
-                href="/academic-integrity"
-                className="text-center px-5 py-3 rounded-xl font-bold text-xs bg-[#00004E] text-white hover:bg-[#000038] dark:bg-[#D89A06] dark:text-[#00004E] transition-colors cursor-pointer"
-              >
-                Academic Integrity Policy
+        <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm grid lg:grid-cols-2">
+          <div className="relative min-h-[280px]">
+            <img src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80" alt="Students studying together at a table" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#00004E]/30 to-transparent" />
+          </div>
+          <div className="p-8 md:p-10 flex flex-col justify-center gap-5">
+            <h3 className="text-2xl md:text-3xl font-semibold text-[#00004E] dark:text-white tracking-tight">
+              Learn it properly. Pass it confidently.
+            </h3>
+            <p className="text-sm md:text-base text-[#3A4363] dark:text-[#A3A8C2] leading-relaxed">
+              UniStudy helps you understand your own course material with clear explanations and practice. No shortcuts.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/academic-integrity" className="px-5 py-3 rounded-xl font-bold text-xs bg-[#00004E] text-white hover:bg-[#000038] dark:bg-[#D89A06] dark:text-[#00004E] transition-colors">
+                Our integrity promise
               </Link>
-              <Link
-                href="/how-it-works"
-                className="text-center px-5 py-3 rounded-xl font-semibold text-xs bg-muted/50 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer"
-              >
-                See the 3-Step Workflow
+              <Link href="/how-it-works" className="px-5 py-3 rounded-xl font-semibold text-xs bg-muted/50 hover:bg-muted text-foreground border border-border transition-colors">
+                See how it works
               </Link>
             </div>
           </div>

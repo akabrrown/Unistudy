@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Essay feedback preview">
+  <rect width="1200" height="800" rx="32" fill="#F8F9FD"/>
+  <rect x="60" y="60" width="1080" height="680" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <text x="100" y="120" font="700 28px Arial,Helvetica,sans-serif" fill="#00004E">Essay feedback, made clear</text>
+  <text x="100" y="152" font="400 18px Arial,Helvetica,sans-serif" fill="#667085">See what to improve before you submit.</text>
+  <!-- draft -->
+  <rect x="100" y="200" width="640" height="470" rx="18" fill="#FCFCFD" stroke="#E4E7EC" stroke-width="2"/>
+  <text x="140" y="250" font="700 16px Arial,Helvetica,sans-serif" fill="#00004E">Your draft</text>
+  <text x="140" y="300" font="400 20px Georgia,serif" fill="#344054">The Bank of Ghana's monetary policy affects</text>
+  <text x="140" y="332" font="400 20px Georgia,serif" fill="#344054">inflation in several ways. When rates go up,</text>
+  <text x="140" y="364" font="400 20px Georgia,serif" fill="#344054">borrowing becomes expensive.</text>
+  <rect x="136" y="392" width="560" height="70" rx="8" fill="#FEF3F2"/>
+  <text x="140" y="420" font="400 20px Georgia,serif" fill="#B42318">This paragraph makes a claim but gives no</text>
+  <text x="140" y="452" font="400 20px Georgia,serif" fill="#B42318">evidence or citation to support it.</text>
+  <text x="140" y="510" font="400 20px Georgia,serif" fill="#344054">A stronger essay would name the policy tool</text>
+  <text x="140" y="542" font="400 20px Georgia,serif" fill="#344054">and explain the transmission channel.</text>
+  <!-- score card -->
+  <rect x="780" y="200" width="300" height="470" rx="18" fill="#F8F9FD" stroke="#E4E7EC" stroke-width="2"/>
+  <text x="930" y="255" text-anchor="middle" font="700 16px Arial,Helvetica,sans-serif" fill="#667085">RUBRIC SCORE</text>
+  <text x="930" y="330" text-anchor="middle" font="700 72px Arial,Helvetica,sans-serif" fill="#00004E">72</text>
+  <text x="930" y="358" text-anchor="middle" font="400 16px Arial,Helvetica,sans-serif" fill="#667085">out of 100</text>
+  <text x="820" y="420" font="400 16px Arial,Helvetica,sans-serif" fill="#344054">Thesis</text>
+  <rect x="820" y="432" width="220" height="10" rx="5" fill="#E4E7EC"/><rect x="820" y="432" width="176" height="10" rx="5" fill="#D89A06"/>
+  <text x="820" y="480" font="400 16px Arial,Helvetica,sans-serif" fill="#344054">Evidence</text>
+  <rect x="820" y="492" width="220" height="10" rx="5" fill="#E4E7EC"/><rect x="820" y="492" width="110" height="10" rx="5" fill="#F04438"/>
+  <text x="820" y="540" font="400 16px Arial,Helvetica,sans-serif" fill="#344054">Structure</text>
+  <rect x="820" y="552" width="220" height="10" rx="5" fill="#E4E7EC"/><rect x="820" y="552" width="165" height="10" rx="5" fill="#D89A06"/>
+  <text x="820" y="600" font="400 16px Arial,Helvetica,sans-serif" fill="#344054">Clarity</text>
+  <rect x="820" y="612" width="220" height="10" rx="5" fill="#E4E7EC"/><rect x="820" y="612" width="154" height="10" rx="5" fill="#D89A06"/>
+</svg>

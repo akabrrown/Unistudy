@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" role="img" aria-label="Study flow: upload, learn, practice">
+  <rect width="1200" height="700" rx="32" fill="#F8F9FD"/>
+  <text x="600" y="80" text-anchor="middle" font="700 34px Arial,Helvetica,sans-serif" fill="#00004E">Three simple steps</text>
+  <text x="600" y="115" text-anchor="middle" font="400 18px Arial,Helvetica,sans-serif" fill="#667085">From your class material to exam confidence</text>
+  <!-- step 1 -->
+  <rect x="80" y="170" width="300" height="380" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <circle cx="230" cy="250" r="44" fill="#00004E"/>
+  <text x="230" y="260" text-anchor="middle" font="700 30px Arial,Helvetica,sans-serif" fill="#D89A06">1</text>
+  <text x="230" y="340" text-anchor="middle" font="700 26px Arial,Helvetica,sans-serif" fill="#00004E">Upload</text>
+  <text x="230" y="380" text-anchor="middle" font="400 17px Arial,Helvetica,sans-serif" fill="#667085">Add your slides,</text>
+  <text x="230" y="405" text-anchor="middle" font="400 17px Arial,Helvetica,sans-serif" fill="#667085">notes, or photos.</text>
+  <rect x="140" y="445" width="180" height="56" rx="12" fill="#F8F9FD" stroke="#D0D5DD"/>
+  <text x="230" y="480" text-anchor="middle" font="700 15px Arial,Helvetica,sans-serif" fill="#344054">PDF  PPTX  Photo</text>
+  <!-- arrow -->
+  <path d="M400 360 L470 360" stroke="#D89A06" stroke-width="4" fill="none"/>
+  <polygon points="470,350 490,360 470,370" fill="#D89A06"/>
+  <!-- step 2 -->
+  <rect x="510" y="170" width="300" height="380" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <circle cx="660" cy="250" r="44" fill="#00004E"/>
+  <text x="660" y="260" text-anchor="middle" font="700 30px Arial,Helvetica,sans-serif" fill="#D89A06">2</text>
+  <text x="660" y="340" text-anchor="middle" font="700 26px Arial,Helvetica,sans-serif" fill="#00004E">Learn</text>
+  <text x="660" y="380" text-anchor="middle" font="400 17px Arial,Helvetica,sans-serif" fill="#667085">Get clear explanations</text>
+  <text x="660" y="405" text-anchor="middle" font="400 17px Arial,Helvetica,sans-serif" fill="#667085">linked to each slide.</text>
+  <rect x="570" y="445" width="180" height="56" rx="12" fill="#FFF8E6" stroke="#F5D98A"/>
+  <text x="660" y="480" text-anchor="middle" font="700 15px Arial,Helvetica,sans-serif" fill="#8A6100">Cited to Slide 14</text>
+  <!-- arrow -->
+  <path d="M830 360 L900 360" stroke="#D89A06" stroke-width="4" fill="none"/>
+  <polygon points="900,350 920,360 900,370" fill="#D89A06"/>
+  <!-- step 3 -->
+  <rect x="940" y="170" width="180" height="380" rx="24" fill="#00004E" stroke="#00004E" stroke-width="2"/>
+  <circle cx="1030" cy="250" r="44" fill="#D89A06"/>
+  <text x="1030" y="260" text-anchor="middle" font="700 30px Arial,Helvetica,sans-serif" fill="#00004E">3</text>
+  <text x="1030" y="340" text-anchor="middle" font="700 26px Arial,Helvetica,sans-serif" fill="#FFFFFF">Practice</text>
+  <text x="1030" y="380" text-anchor="middle" font="400 16px Arial,Helvetica,sans-serif" fill="#D7DCE5">Try real past</text>
+  <text x="1030" y="405" text-anchor="middle" font="400 16px Arial,Helvetica,sans-serif" fill="#D7DCE5">questions.</text>
+  <rect x="975" y="445" width="110" height="56" rx="12" fill="#11205E" stroke="#3D4F8F"/>
+  <text x="1030" y="480" text-anchor="middle" font="700 15px Arial,Helvetica,sans-serif" fill="#FFFFFF">Score 8/10</text>
+</svg>

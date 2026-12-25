@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Math graph workspace preview">
+  <rect width="1200" height="800" rx="32" fill="#F8F9FD"/>
+  <rect x="60" y="60" width="1080" height="680" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <text x="100" y="120" font="700 28px Arial,Helvetica,sans-serif" fill="#00004E">2mm Graph Sheet</text>
+  <text x="100" y="152" font="400 18px Arial,Helvetica,sans-serif" fill="#667085">Plot functions, roots, and intersections clearly.</text>
+  <!-- grid -->
+  <g stroke="#D0D5DD" stroke-width="1">
+    <path d="M140 220 H1040 M140 270 H1040 M140 320 H1040 M140 370 H1040 M140 420 H1040 M140 470 H1040 M140 520 H1040 M140 570 H1040 M140 620 H1040"/>
+    <path d="M140 220 V620 M200 220 V620 M260 220 V620 M320 220 V620 M380 220 V620 M440 220 V620 M500 220 V620 M560 220 V620 M620 220 V620 M680 220 V620 M740 220 V620 M800 220 V620 M860 220 V620 M920 220 V620 M980 220 V620 M1040 220 V620"/>
+  </g>
+  <!-- axes -->
+  <line x1="140" y1="420" x2="1040" y2="420" stroke="#00004E" stroke-width="2.5"/>
+  <line x1="560" y1="220" x2="560" y2="620" stroke="#00004E" stroke-width="2.5"/>
+  <text x="1020" y="408" font="700 16px Arial,Helvetica,sans-serif" fill="#00004E">x</text>
+  <text x="572" y="238" font="700 16px Arial,Helvetica,sans-serif" fill="#00004E">y</text>
+  <!-- parabola y = x^2 -4x +3 scaled -->
+  <path d="M320 120 C 420 620, 700 620, 800 120" transform="translate(0,40) scale(1,0.8) translate(0,120)" fill="none" stroke="#00004E" stroke-width="4"/>
+  <!-- line y=2x-2 -->
+  <line x1="260" y1="620" x2="860" y2="220" stroke="#D89A06" stroke-width="4"/>
+  <!-- points -->
+  <circle cx="620" cy="420" r="7" fill="#D89A06"/>
+  <text x="632" y="408" font="700 16px Arial,Helvetica,sans-serif" fill="#00004E">Root (1,0)</text>
+  <circle cx="740" cy="420" r="7" fill="#D89A06"/>
+  <text x="748" y="446" font="700 16px Arial,Helvetica,sans-serif" fill="#00004E">Root (3,0)</text>
+  <circle cx="680" cy="520" r="7" fill="#00004E"/>
+  <text x="692" y="544" font="700 16px Arial,Helvetica,sans-serif" fill="#00004E">Vertex (2,-1)</text>
+  <circle cx="860" cy="220" r="7" fill="#12B76A"/>
+  <text x="760" y="214" font="700 16px Arial,Helvetica,sans-serif" fill="#027A48">Intersection (5,8)</text>
+  <!-- legend -->
+  <rect x="820" y="560" width="260" height="110" rx="16" fill="#F8F9FD" stroke="#E4E7EC"/>
+  <line x1="845" y1="595" x2="885" y2="595" stroke="#00004E" stroke-width="4"/>
+  <text x="900" y="600" font="400 16px Arial,Helvetica,sans-serif" fill="#344054">y = x^2 - 4x + 3</text>
+  <line x1="845" y1="630" x2="885" y2="630" stroke="#D89A06" stroke-width="4"/>
+  <text x="900" y="635" font="400 16px Arial,Helvetica,sans-serif" fill="#344054">y = 2x - 2</text>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="Timed exam simulator preview">
+  <rect width="1200" height="800" rx="32" fill="#F8F9FD"/>
+  <rect x="60" y="60" width="1080" height="680" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <rect x="60" y="60" width="1080" height="72" rx="24" fill="#00004E"/>
+  <rect x="60" y="108" width="1080" height="24" fill="#00004E"/>
+  <text x="100" y="105" font="700 20px Arial,Helvetica,sans-serif" fill="#FFFFFF">BCPC 208  Corporate Finance</text>
+  <text x="960" y="105" font="700 20px Arial,Helvetica,sans-serif" fill="#D89A06">119:44</text>
+  <text x="100" y="180" font="700 14px Arial,Helvetica,sans-serif" fill="#8A6100" letter-spacing="1">SECTION A  MULTIPLE CHOICE</text>
+  <text x="100" y="230" font="700 28px Arial,Helvetica,sans-serif" fill="#00004E">Q4. Which metric measures value created after</text>
+  <text x="100" y="266" font="700 28px Arial,Helvetica,sans-serif" fill="#00004E">the cost of capital is covered?</text>
+  <rect x="100" y="310" width="760" height="64" rx="14" fill="#F9FAFB" stroke="#D0D5DD" stroke-width="2"/>
+  <text x="140" y="350" font="400 22px Arial,Helvetica,sans-serif" fill="#344054">A. Payback Period</text>
+  <rect x="100" y="390" width="760" height="64" rx="14" fill="#ECFDF3" stroke="#12B76A" stroke-width="2"/>
+  <circle cx="140" cy="422" r="14" fill="#12B76A"/>
+  <path d="M133 422 l5 5 10 -12" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+  <text x="170" y="430" font="700 22px Arial,Helvetica,sans-serif" fill="#027A48">B. Economic Value Added (EVA)</text>
+  <rect x="100" y="470" width="760" height="64" rx="14" fill="#F9FAFB" stroke="#D0D5DD" stroke-width="2"/>
+  <text x="140" y="510" font="400 22px Arial,Helvetica,sans-serif" fill="#344054">C. Accounting Profit</text>
+  <rect x="100" y="550" width="760" height="64" rx="14" fill="#F9FAFB" stroke="#D0D5DD" stroke-width="2"/>
+  <text x="140" y="590" font="400 22px Arial,Helvetica,sans-serif" fill="#344054">D. Gross Margin</text>
+  <rect x="920" y="310" width="170" height="170" rx="20" fill="#F8F9FD" stroke="#E4E7EC" stroke-width="2"/>
+  <text x="1005" y="365" text-anchor="middle" font="700 14px Arial,Helvetica,sans-serif" fill="#667085">SCORE</text>
+  <text x="1005" y="430" text-anchor="middle" font="700 52px Arial,Helvetica,sans-serif" fill="#00004E">8/10</text>
+  <text x="1005" y="458" text-anchor="middle" font="400 14px Arial,Helvetica,sans-serif" fill="#667085">Section A</text>
+  <rect x="920" y="510" width="170" height="104" rx="20" fill="#FFF8E6" stroke="#F5D98A" stroke-width="2"/>
+  <text x="1005" y="555" text-anchor="middle" font="700 14px Arial,Helvetica,sans-serif" fill="#8A6100">NEXT</text>
+  <text x="1005" y="585" text-anchor="middle" font="700 20px Arial,Helvetica,sans-serif" fill="#00004E">Section B</text>
+</svg>

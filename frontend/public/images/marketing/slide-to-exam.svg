@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-label="Lecture slides matched to past exam questions">
+  <defs>
+    <style>
+      .bg{fill:#F8F9FD}
+      .navy{fill:#00004E}
+      .gold{fill:#D89A06}
+      .white{fill:#FFFFFF}
+      .muted{fill:#667085}
+      .line{stroke:#D0D5DD;stroke-width:2}
+      .goldline{stroke:#D89A06;stroke-width:3}
+      .h{font:700 28px Arial,Helvetica,sans-serif;fill:#00004E}
+      .small{font:400 16px Arial,Helvetica,sans-serif;fill:#475467}
+      .whiteText{font:700 18px Arial,Helvetica,sans-serif;fill:#FFFFFF}
+      .chip{font:700 13px Arial,Helvetica,sans-serif;fill:#00004E}
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="720" rx="32"/>
+  <text class="h" x="60" y="72">Your slides. Matched to real exam questions.</text>
+  <text class="small" x="60" y="102">Upload a lecture deck and see exactly where each topic was tested.</text>
+
+  <rect x="60" y="150" width="420" height="430" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <rect x="60" y="150" width="420" height="64" rx="24" class="navy"/>
+  <rect x="60" y="190" width="420" height="24" class="navy"/>
+  <text class="whiteText" x="92" y="190">BCPC 208  Corporate Finance</text>
+  <circle cx="112" cy="270" r="8" class="gold"/>
+  <text x="132" y="276" font="700 14px Arial,Helvetica,sans-serif" fill="#00004E" letter-spacing="1">WEEK 6 SLIDES</text>
+  <text x="132" y="325" font="700 30px Arial,Helvetica,sans-serif" fill="#00004E">Capital Budgeting</text>
+  <text x="132" y="360" font="400 20px Arial,Helvetica,sans-serif" fill="#475467">NPV and IRR</text>
+  <rect x="132" y="392" width="280" height="12" rx="6" fill="#EEF2F6"/>
+  <rect x="132" y="392" width="210" height="12" rx="6" class="gold"/>
+  <text class="small" x="132" y="438">Slide 8 to 24</text>
+  <text class="small" x="132" y="500">Key formulas, examples,</text>
+  <text class="small" x="132" y="528">and exam focus areas.</text>
+
+  <path d="M500 365 C 610 365, 620 365, 720 365" fill="none" class="goldline"/>
+  <polygon points="720,355 740,365 720,375" class="gold"/>
+
+  <rect x="740" y="150" width="400" height="430" rx="24" fill="#FFFFFF" stroke="#E4E7EC" stroke-width="2"/>
+  <rect x="740" y="150" width="400" height="64" rx="24" fill="#FFF8E6"/>
+  <rect x="740" y="190" width="400" height="24" fill="#FFF8E6"/>
+  <text x="772" y="190" font="700 18px Arial,Helvetica,sans-serif" fill="#8A6100">PAST EXAM QUESTION</text>
+  <text x="772" y="260" font="700 18px Arial,Helvetica,sans-serif" fill="#00004E">2024 End-of-Semester  Q1(b)</text>
+  <text class="small" x="772" y="305">Evaluate mutually exclusive projects</text>
+  <text class="small" x="772" y="333">A and B at 14% cost of capital.</text>
+  <rect x="772" y="370" width="120" height="36" rx="18" fill="#F2F4F7"/>
+  <text class="chip" x="796" y="393">15 marks</text>
+  <rect x="902" y="370" width="150" height="36" rx="18" fill="#ECFDF3"/>
+  <text x="922" y="393" font="700 13px Arial,Helvetica,sans-serif" fill="#027A48">Matched topic</text>
+  <line x1="772" y1="450" x2="1088" y2="450" class="line"/>
+  <text class="small" x="772" y="492">Answer guide linked to</text>
+  <text x="772" y="526" font="700 20px Arial,Helvetica,sans-serif" fill="#00004E">Slide 14, 18, 22</text>
+</svg>
