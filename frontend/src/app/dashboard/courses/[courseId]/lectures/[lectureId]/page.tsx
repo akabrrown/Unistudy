@@ -2115,9 +2115,13 @@ export default function LectureViewer() {
           {showLiveLecture && (
             <UniLectureLivePlayer
               lectureId={lectureId}
+              courseId={courseId}
               slides={slides}
               slideIndex={slideIndex}
               onSlideChange={setSlideIndex}
+              courseLectures={courseLectures}
+              onLectureSwitch={switchToLecture}
+              courseName={courseContext}
               onClose={() => setShowLiveLecture(false)}
             />
           )}

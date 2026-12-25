@@ -1502,6 +1502,199 @@ router.post('/transcribe', transcribeUpload, protectExpensiveEndpoint({ maxPerMi
   }
 });
 
+// --- Gemini Live (realtime conversation) ----------------------------------
+// Client-to-server pattern: this backend mints short-lived ephemeral tokens
+// (locked setup: model + modalities + resumption) and the browser connects
+// directly to Google over WebSocket — the long-lived API key never leaves
+// the server and no media is proxied.
+
+const liveSessions = new Map<string, { expiresAt: number }>();
+
+const LiveSessionMintSchema = z.object({
+  lectureId: z.string().uuid().optional(),
+  courseContext: z.string().max(500).optional(),
+  resume: z.boolean().optional(),
+});
+
+const LiveSessionEndSchema = z.object({
+  lectureId: z.string().uuid().optional(),
+  durationSeconds: z.number().int().min(0).max(86400),
+  slidesCovered: z.number().int().min(0).max(100000).optional(),
+});
+
+function buildLiveSystemInstruction(input: {
+  firstName: string | null;
+  academicLevel: string;
+  tone: string;
+  learningStyle: string | null;
+  lectureTitle: string | null;
+  courseContext: string | null;
+}): string {
+  const styleLine = input.learningStyle
+    ? `\nLearning style ${input.learningStyle.toUpperCase()}: match your delivery to it.`
+    : '';
+  return [
+    'You are Professor Uni, an elite university lecturer known for making complex concepts crystal clear.',
+    'You are having a LIVE voice conversation with a university student — natural spoken dialogue, not a script reading.',
+    '',
+    `STUDENT: ${input.firstName || 'there'} · Level: ${input.academicLevel} · Tone: ${input.tone}${styleLine}`,
+    `CURRENT CONTEXT: ${input.courseContext || 'University course'}` +
+      (input.lectureTitle ? ` — lecture already open: "${input.lectureTitle}"` : ' — no lecture chosen yet'),
+    '',
+    'OPENING: When the session starts, warmly greet the student by first name in one or two short sentences,',
+    'then ask how you can help today — revising a lecture (ask which course, lecture, or slide) or a topic troubling them. Keep it brief and let them choose.',
+    '',
+    'TEACHING RULES:',
+    '- Never read slide bullets verbatim; teach the meaning behind them.',
+    '- Explain intuition first, then technical detail. Walk through code and diagrams line by line — slide frames are shown to you as they appear.',
+    '- Teach in short spoken chunks (20-40 seconds), then naturally check understanding before continuing.',
+    `- Adapt depth to the student level: ${input.academicLevel}.`,
+    '- End teaching segments with a one-sentence high-yield exam tip when it fits naturally.',
+    '- If the student interrupts, answer briefly, then smoothly resume where you left off.',
+    '- Never say "this slide shows" or "As you can see". Speak plain sentences only.',
+    '',
+    'TOOLS: Use goto_slide / next_slide / previous_slide to navigate the deck. Use load_lecture when the student wants a different lecture. Use end_lecture to wrap up with a brief recap and exam tips when the student is finishing.',
+  ].join('\n');
+}
+
+router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxConcurrent: 2 }), async (req: Request, res: Response) => {
+  const parsed = LiveSessionMintSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+  }
+  try {
+    const userId = req.user!.id;
+    const { resume } = parsed.data;
+    const existing = liveSessions.get(userId);
+    if (existing && existing.expiresAt > Date.now() && !resume) {
+      return res.status(409).json({ error: 'live_session_active', message: 'A UniLecture Live session is already running for your account.' });
+    }
+
+    const tier = quotaTier(req);
+    if (!resume) {
+      const hasQuota = await checkUserQuota(userId, 'live_lecture_narration', tier);
+      if (!hasQuota.allowed) {
+        return res.status(429).json({ error: 'Insufficient credits or quota', details: hasQuota.reason });
+      }
+    }
+
+    const keys = liveLectureGeminiKeys();
+    if (keys.length === 0) {
+      return res.status(503).json({ error: 'live_not_configured' });
+    }
+
+    const personalization = await loadLiveLecturePersonalization(userId);
+    let firstName: string | null = null;
+    let lectureTitle: string | null = null;
+    try {
+      const [profileRes, lectureRes] = await Promise.all([
+        supabaseAdmin.from('profiles').select('full_name').eq('id', userId).maybeSingle(),
+        parsed.data.lectureId
+          ? supabaseAdmin.from('lectures').select('title').eq('id', parsed.data.lectureId).maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+      firstName = String(profileRes.data?.full_name || '').trim().split(/\s+/)[0] || null;
+      lectureTitle = (lectureRes.data as any)?.title || null;
+    } catch {
+      // Personalization is enrichment; defaults apply.
+    }
+
+    const model = process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
+    const systemInstruction = buildLiveSystemInstruction({
+      firstName,
+      academicLevel: personalization.academicLevel,
+      tone: personalization.tone,
+      learningStyle: personalization.learningStyle,
+      lectureTitle,
+      courseContext: parsed.data.courseContext || null,
+    });
+
+    let tokenName: string | null = null;
+    let lastErr: any = null;
+    for (const key of keys) {
+      try {
+        const tokenRes = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
+          method: 'POST',
+          headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uses: 1,
+            expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+            newSessionExpireTime: new Date(Date.now() + 60 * 1000).toISOString(),
+            bidiGenerateContentSetup: {
+              model: `models/${model}`,
+              sessionResumption: {},
+              generationConfig: { responseModalities: ['AUDIO'] },
+            },
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const j = await tokenRes.json().catch(() => null);
+        if (tokenRes.ok && j?.name) {
+          tokenName = j.name;
+          break;
+        }
+        lastErr = new Error(`auth_tokens HTTP ${tokenRes.status}: ${JSON.stringify(j).slice(0, 200)}`);
+      } catch (err: any) {
+        lastErr = err;
+      }
+    }
+    if (!tokenName) {
+      console.error('[UniLecture Live] ephemeral token mint failed:', lastErr?.message || lastErr);
+      return res.status(502).json({ error: 'live_token_failed' });
+    }
+
+    liveSessions.set(userId, { expiresAt: Date.now() + 30 * 60 * 1000 });
+    if (!resume) {
+      consumeUserQuota(userId, 'live_lecture_narration', tier).catch(() => {});
+    }
+    return res.json({
+      token: tokenName,
+      model,
+      voiceName: process.env.GEMINI_LIVE_VOICE || 'Charon',
+      systemInstruction,
+      expiresInSeconds: 30 * 60,
+    });
+  } catch (err: any) {
+    console.error('[UniLecture Live] live-session error:', err);
+    return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+  }
+});
+
+router.post('/live-session/end', async (req: Request, res: Response) => {
+  const parsed = LiveSessionEndSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+  }
+  const userId = req.user!.id;
+  liveSessions.delete(userId);
+  let lectureIdToLog: string | null = parsed.data.lectureId || null;
+  if (lectureIdToLog) {
+    try {
+      const { data: lecture } = await supabaseAdmin
+        .from('lectures')
+        .select('user_id')
+        .eq('id', lectureIdToLog)
+        .maybeSingle();
+      if (!lecture || lecture.user_id !== userId) lectureIdToLog = null;
+    } catch {
+      lectureIdToLog = null;
+    }
+  }
+  try {
+    await supabaseAdmin.from('live_lecture_sessions').insert({
+      user_id: userId,
+      lecture_id: lectureIdToLog,
+      slide_number: null,
+      completed_slides: parsed.data.slidesCovered ?? 0,
+      duration_seconds: parsed.data.durationSeconds,
+      finished: true,
+    });
+  } catch (err: any) {
+    console.warn('[UniLecture Live] session end log failed:', err?.message || err);
+  }
+  return res.json({ ok: true });
+});
+
 async function assertLectureOwned(req: Request, res: Response, lectureId: string): Promise<boolean> {
   const { data: lecture } = await supabaseAdmin
     .from('lectures')

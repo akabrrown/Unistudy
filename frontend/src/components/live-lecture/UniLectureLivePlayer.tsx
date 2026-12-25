@@ -22,6 +22,7 @@ import { db } from '@/lib/db';
 import { getOptimizedSlideUrl, isPlaceholderSlideUrl } from '@/lib/images';
 import { useSpeechInput } from '@/components/chat/useSpeechInput';
 import { LiveLectureSpeech, type SpeechChunkInput } from '@/lib/live-lecture/ttsEngine';
+import { LiveConversationPanel } from '@/components/live-lecture/LiveConversationPanel';
 import {
   splitNarrationSegments,
   parseNarrationPayload,
@@ -39,9 +40,12 @@ export interface LiveSlide {
 
 interface UniLectureLivePlayerProps {
   lectureId: string;
+  courseId?: string;
   slides: LiveSlide[];
   slideIndex: number;
   onSlideChange: (index: number) => void;
+  courseLectures?: Array<{ id: string; title?: string }>;
+  onLectureSwitch?: (lectureId: string) => void;
   courseName?: string | null;
   onClose: () => void;
 }
@@ -68,12 +72,16 @@ function slideTextFor(slide?: LiveSlide): string {
 
 export function UniLectureLivePlayer({
   lectureId,
+  courseId,
   slides,
   slideIndex,
   onSlideChange,
+  courseLectures,
+  onLectureSwitch,
   courseName,
   onClose,
 }: UniLectureLivePlayerProps) {
+  const [liveMode, setLiveMode] = useState<'script' | 'live'>('script');
   const [state, setState] = useState<PlayerState>('idle');
   const [script, setScript] = useState<NarrationScript | null>(null);
   const [activeChunk, setActiveChunk] = useState(0);
@@ -646,6 +654,32 @@ export function UniLectureLivePlayer({
           <span className={cn('h-2 w-2 rounded-full', statusInfo.dot)} />
           {statusInfo.label}
         </span>
+        <div className="inline-flex rounded-full border border-border bg-muted/50 p-0.5" role="tablist" aria-label="Lecture mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveMode === 'script'}
+            onClick={() => setLiveMode('script')}
+            className={cn(
+              'rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors',
+              liveMode === 'script' ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Script
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={liveMode === 'live'}
+            onClick={() => { stopPlayback(); setLiveMode('live'); }}
+            className={cn(
+              'rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors',
+              liveMode === 'live' ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]' : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Live conversation
+          </button>
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -708,7 +742,19 @@ export function UniLectureLivePlayer({
         </div>
       )}
 
-      {isIdleHero ? (
+      {liveMode === 'live' ? (
+        <LiveConversationPanel
+          lectureId={lectureId}
+          courseId={courseId}
+          slides={slides}
+          slideIndex={slideIndex}
+          onSlideChange={onSlideChange}
+          courseLectures={courseLectures}
+          onLectureSwitch={onLectureSwitch}
+          courseName={courseName}
+          onExitToScript={() => setLiveMode('script')}
+        />
+      ) : isIdleHero ? (
         <div className="grid items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-4 sm:grid-cols-[1fr_auto]">
           <div className="min-w-0 space-y-1.5">
             <p className="text-base font-bold text-foreground">Listen to this lecture, narrated live</p>
