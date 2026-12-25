@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { requireAdmin } from '@/lib/security/adminGuard'
+import { requireAdminApi } from '@/lib/security/adminGuard'
 import { getAllProviderStatuses, getProviderStatus } from '@/lib/ai/balance'
 
 export async function GET() {
   try {
-    await requireAdmin()
+    const { error } = await requireAdminApi()
+    if (error) return error
     
     const statuses = await getAllProviderStatuses()
     
-    // We would map and augment these statuses with real-time projections
-    // For now we return the database row state plus the percentage logic from balance.ts
     const enhancedStatuses = await Promise.all(
       statuses.map(s => getProviderStatus(s.provider as any))
     )
@@ -18,13 +17,14 @@ export async function GET() {
     return NextResponse.json({ providers: enhancedStatuses })
   } catch (err: any) {
     console.error('Admin Providers Error:', err)
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
+    return NextResponse.json({ error: err?.message || 'Internal Server Error' }, { status: 500 })
   }
 }
 
 export async function POST(req: Request) {
   try {
-    await requireAdmin()
+    const { error } = await requireAdminApi()
+    if (error) return error
     const { action, provider, value } = await req.json()
     const supabase = await createClient()
 
@@ -40,6 +40,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ error: 'Invalid action' }, { status: 400 })
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: err?.message || 'Internal Server Error' }, { status: 500 })
   }
 }

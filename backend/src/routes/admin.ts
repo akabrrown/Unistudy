@@ -1195,27 +1195,31 @@ router.get('/jobs', async (_req: Request, res: Response) => {
     let recentActive: any[] = [];
     const q = getLectureQueue();
     if (q) {
-      const [failed, active, waiting] = await Promise.all([
-        q.getJobs(['failed'], 0, 15, true),
-        q.getJobs(['active'], 0, 10, true),
-        q.getJobs(['waiting'], 0, 10, true),
-      ]);
-      recentFailed = failed.map((j) => ({
-        id: j.id,
-        lectureId: j.data?.lectureId,
-        userId: j.data?.userId,
-        attemptsMade: j.attemptsMade,
-        failedReason: j.failedReason,
-        timestamp: j.timestamp,
-      }));
-      recentActive = [...active, ...waiting].map((j) => ({
-        id: j.id,
-        lectureId: j.data?.lectureId,
-        userId: j.data?.userId,
-        attemptsMade: j.attemptsMade,
-        timestamp: j.timestamp,
-        state: active.includes(j) ? 'active' : 'waiting',
-      }));
+      try {
+        const [failed, active, waiting] = await Promise.all([
+          q.getJobs(['failed'], 0, 15, true),
+          q.getJobs(['active'], 0, 10, true),
+          q.getJobs(['waiting'], 0, 10, true),
+        ]);
+        recentFailed = (failed || []).map((j: any) => ({
+          id: j.id,
+          lectureId: j.data?.lectureId,
+          userId: j.data?.userId,
+          attemptsMade: j.attemptsMade,
+          failedReason: j.failedReason,
+          timestamp: j.timestamp,
+        }));
+        recentActive = [...(active || []), ...(waiting || [])].map((j: any) => ({
+          id: j.id,
+          lectureId: j.data?.lectureId,
+          userId: j.data?.userId,
+          attemptsMade: j.attemptsMade,
+          timestamp: j.timestamp,
+          state: (active || []).includes(j) ? 'active' : 'waiting',
+        }));
+      } catch (queueErr: any) {
+        console.warn('[admin/jobs] queue detail fetch failed:', queueErr?.message || queueErr);
+      }
     }
     res.json({ ok: true, ...health, recentFailed, recentActive });
   } catch (err: any) {
