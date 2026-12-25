@@ -84,6 +84,7 @@ export function UniLectureLivePlayer({
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceURI, setVoiceURI] = useState<string>('');
   const [askText, setAskText] = useState('');
+  const [interimText, setInterimText] = useState('');
   const [askAnswer, setAskAnswer] = useState<string | null>(null);
   const [checkpoint, setCheckpoint] = useState<MicCheckpoint | null>(null);
   const [checkpointAnswer, setCheckpointAnswer] = useState('');
@@ -105,6 +106,7 @@ export function UniLectureLivePlayer({
   const mediaChunksRef = useRef<Blob[]>([]);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const suppressTranscribeRef = useRef(false);
+  const speechInputRef = useRef<{ stop: () => void } | null>(null);
   const prevSlideIndexRef = useRef(slideIndex);
 
   if (!engineRef.current && typeof window !== 'undefined') {
@@ -363,6 +365,7 @@ export function UniLectureLivePlayer({
   }, [slides, courseName, rateIdx, voiceURI]);
 
   const handleSpeechRecognitionError = (message: string) => {
+    setInterimText('');
     const m = String(message || '');
     if (/blocked|not-allowed/i.test(m)) {
       toast.error('Microphone permission was blocked. Allow mic access for this site in your browser settings, or type instead.');
@@ -460,6 +463,10 @@ export function UniLectureLivePlayer({
 
   const speechInput = useSpeechInput({
     onFinalText: (text) => {
+      // Stop immediately: continuous recognition would otherwise re-hear the
+      // spoken answer/checkpoint feedback and re-submit garbage.
+      speechInputRef.current?.stop();
+      setInterimText('');
       const q = text.trim();
       if (!q) return;
       if (speechTargetRef.current === 'checkpoint') {
@@ -469,8 +476,22 @@ export function UniLectureLivePlayer({
       setAskText(q);
       void answerCurrentQuestion(q);
     },
+    onInterim: (text) => setInterimText(text),
     onError: handleSpeechRecognitionError,
   });
+
+  useEffect(() => {
+    speechInputRef.current = speechInput;
+  }, [speechInput]);
+
+  // Restart-safe recognition start: stop any prior instance and give it a
+  // beat to release before starting again (the hook silently no-ops while a
+  // previous recognition is still tearing down — that read as a dead button).
+  const startRecognition = (target: 'ask' | 'checkpoint') => {
+    speechTargetRef.current = target;
+    speechInput.stop();
+    window.setTimeout(() => speechInput.start(), 180);
+  };
 
   // No browser speech recognition (e.g. Firefox): record-and-transcribe is the voice path.
   useEffect(() => {
@@ -502,6 +523,8 @@ export function UniLectureLivePlayer({
   }, []);
 
   const submitCheckpointAnswer = async (answerOverride?: string) => {
+    speechInputRef.current?.stop();
+    setInterimText('');
     const cp = checkpoint;
     if (!cp) return;
     const idx = slideIndexRef.current;
@@ -672,6 +695,7 @@ export function UniLectureLivePlayer({
 
         <button
           type="button"
+          disabled={['checkpoint-loading', 'checkpoint', 'checkpoint-grading'].includes(state) || transcribing}
           onClick={() => {
             if (state === 'asking') {
               speechInput.stop();
@@ -679,25 +703,29 @@ export function UniLectureLivePlayer({
                 suppressTranscribeRef.current = true;
                 mediaRecorderRef.current?.stop();
               }
+              setInterimText('');
               setState(script ? 'paused' : 'idle');
               return;
             }
             if (state === 'speaking' || state === 'answering') pausePlayback();
             setAskAnswer(null);
             setState('asking');
-            speechTargetRef.current = 'ask';
-            if (voiceMode === 'recognition' && speechInput.isSupported) speechInput.start();
+            if (voiceMode === 'recognition' && speechInput.isSupported) startRecognition('ask');
           }}
           className={cn(
-            'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors',
-            state === 'asking'
+            'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
+            speechInput.isListening || recording
               ? 'bg-[#D89A06] text-[#00004E]'
               : 'border border-border text-foreground hover:bg-muted'
           )}
-          title={speechInput.isSupported ? 'Ask Professor Uni (voice)' : 'Ask Professor Uni (type)'}
+          title={voiceMode === 'recorder' ? 'Ask Professor Uni (record your question)' : 'Ask Professor Uni (voice)'}
         >
-          <Mic size={14} className={state === 'asking' ? 'animate-pulse' : ''} />
-          {state === 'asking' ? 'Listening…' : 'Ask'}
+          <Mic size={14} className={speechInput.isListening || recording ? 'animate-pulse' : ''} />
+          {recording
+            ? 'Recording…'
+            : speechInput.isListening
+              ? 'Listening…'
+              : 'Ask'}
         </button>
 
         <button
@@ -745,6 +773,8 @@ export function UniLectureLivePlayer({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && askText.trim()) {
                   speechInput.stop();
+                  setInterimText('');
+                  if (recording) { suppressTranscribeRef.current = true; mediaRecorderRef.current?.stop(); }
                   void answerCurrentQuestion(askText.trim());
                 }
               }}
@@ -771,12 +801,23 @@ export function UniLectureLivePlayer({
             <button
               type="button"
               disabled={!askText.trim() || state === 'answering'}
-              onClick={() => { speechInput.stop(); void answerCurrentQuestion(askText.trim()); }}
+              onClick={() => {
+                speechInput.stop();
+                setInterimText('');
+                if (recording) { suppressTranscribeRef.current = true; mediaRecorderRef.current?.stop(); }
+                void answerCurrentQuestion(askText.trim());
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold disabled:opacity-50"
             >
               {state === 'answering' ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />} Ask
             </button>
           </div>
+          {interimText && (
+            <p className="text-sm italic text-muted-foreground leading-relaxed">“{interimText}”</p>
+          )}
+          {recording && (
+            <p className="text-[11px] font-medium text-[#8a6104] dark:text-[#D89A06]">Recording… tap Stop when you finish speaking.</p>
+          )}
           {askAnswer && <p className="text-sm text-foreground leading-relaxed">{askAnswer}</p>}
         </div>
       )}
@@ -808,13 +849,12 @@ export function UniLectureLivePlayer({
                   type="button"
                   disabled={state === 'checkpoint-grading'}
                   onClick={() => {
-                    speechTargetRef.current = 'checkpoint';
                     if (voiceMode === 'recorder' || !speechInput.isSupported) {
                       void toggleRecording('checkpoint');
                     } else if (speechInput.isListening) {
                       speechInput.stop();
                     } else {
-                      speechInput.start();
+                      startRecognition('checkpoint');
                     }
                   }}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground hover:bg-muted"
@@ -839,8 +879,16 @@ export function UniLectureLivePlayer({
                   Skip
                 </button>
               </div>
-              {speechInput.isListening && (
-                <p className="text-[11px] text-[#8a6104] dark:text-[#D89A06]">Listening… speak your answer.</p>
+              {(speechInput.isListening || recording || transcribing || interimText) && (
+                <p className="text-[11px] text-[#8a6104] dark:text-[#D89A06]">
+                  {interimText
+                    ? `“${interimText}”`
+                    : transcribing
+                      ? 'Transcribing your recording…'
+                      : recording
+                        ? 'Recording… tap the mic again to stop.'
+                        : 'Listening… speak your answer.'}
+                </p>
               )}
             </>
           ) : null}
