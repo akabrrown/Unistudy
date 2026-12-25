@@ -346,6 +346,9 @@ router.post('/ocr-math', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurr
 router.post('/ask', protectExpensiveEndpoint({ maxPerMinute: 20, maxConcurrent: 3 }), async (req: Request, res: Response) => {
   const { feature, payload, priority, identifiers } = req.body;
   if (!feature || !payload) return res.status(400).json({ error: 'Missing feature or payload' });
+  if (String(feature).length > 80) return res.status(400).json({ error: 'Invalid feature' });
+  const payloadSize = JSON.stringify(payload).length;
+  if (payloadSize > 60000) return res.status(413).json({ error: 'Payload too large' });
 
   // Manually check quota
   const modelTier = req.body?.model_tier || req.headers?.['x-model-tier'] || 'default';
@@ -974,7 +977,7 @@ router.post('/study-break', withAIQuota('break_suggestion'), async (req: Request
   }
 });
 
-router.post('/anxiety-response', withAIQuota('chat_message'), async (req: Request, res: Response) => {
+router.post('/anxiety-response', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 3 }), withAIQuota('chat_message'), async (req: Request, res: Response) => {
   try {
     const { feeling } = req.body;
     
@@ -1003,7 +1006,7 @@ router.post('/anxiety-response', withAIQuota('chat_message'), async (req: Reques
   }
 });
 
-router.post('/grade-essay', async (req: Request, res: Response) => {
+router.post('/grade-essay', protectExpensiveEndpoint({ maxPerMinute: 10, maxConcurrent: 2 }), async (req: Request, res: Response) => {
   try {
     const { z } = await import('zod');
     const GradeEssaySchema = z.object({
@@ -1415,7 +1418,7 @@ router.post('/narrate-ask', protectExpensiveEndpoint({ maxPerMinute: 60, maxConc
   }
 });
 
-router.post('/narrate-grade', async (req: Request, res: Response) => {
+router.post('/narrate-grade', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), async (req: Request, res: Response) => {
   const parsed = NarrateGradeSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
