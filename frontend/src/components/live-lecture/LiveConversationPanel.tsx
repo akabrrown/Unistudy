@@ -129,6 +129,7 @@ export function LiveConversationPanel({
   const slideIndexRef = useRef(slideIndex);
   const lectureIdRef = useRef(lectureId);
   const startedAtRef = useRef<number | null>(null);
+  const sessionActiveRef = useRef(false);
   const coveredRef = useRef<Set<number>>(new Set());
   const wrapRequestedRef = useRef(false);
   const reconnectingRef = useRef(false);
@@ -145,7 +146,21 @@ export function LiveConversationPanel({
       mountedRef.current = false;
       clientRef.current?.disconnect();
       clientRef.current = null;
+      // Best-effort session-end beacon so the backend single-session lock and
+      // duration log don't linger when the panel closes mid-conversation.
+      if (sessionActiveRef.current) {
+        sessionActiveRef.current = false;
+        void apiFetch('/ai/live-session/end', {
+          method: 'POST',
+          body: JSON.stringify({
+            lectureId,
+            durationSeconds: startedAtRef.current ? Math.round((Date.now() - startedAtRef.current) / 1000) : 0,
+            slidesCovered: coveredRef.current.size,
+          }),
+        }).catch(() => {});
+      }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -178,6 +193,7 @@ export function LiveConversationPanel({
   }, [slideIndex, phase, pushSlideFrame]);
 
   const finishSession = useCallback(async () => {
+    sessionActiveRef.current = false;
     wrapRequestedRef.current = false;
     const client = clientRef.current;
     clientRef.current = null;
@@ -312,6 +328,7 @@ export function LiveConversationPanel({
           : 'Hello Professor Uni, I\'m ready to start. Please greet me and ask how you can help today.'
       );
       void pushSlideFrame(slideIndexRef.current);
+      sessionActiveRef.current = true;
       if (mountedRef.current) setPhase('live');
     } catch (err: any) {
       clientRef.current?.disconnect();

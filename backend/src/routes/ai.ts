@@ -1566,10 +1566,10 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
   try {
     const userId = req.user!.id;
     const { resume } = parsed.data;
-    const existing = liveSessions.get(userId);
-    if (existing && existing.expiresAt > Date.now() && !resume) {
-      return res.status(409).json({ error: 'live_session_active', message: 'A UniLecture Live session is already running for your account.' });
-    }
+    // A fresh mint supersedes any previous session: clients that disconnect
+    // without calling /end (tab close, navigation) would otherwise leave a
+    // stale lock rejecting reconnections for the token's full lifetime.
+    liveSessions.delete(userId);
 
     const tier = quotaTier(req);
     if (!resume) {
