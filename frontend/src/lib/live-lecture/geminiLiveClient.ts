@@ -268,20 +268,19 @@ export class GeminiLiveClient {
     sink.gain.value = 0;
     sink.connect(ctx.destination);
 
+    let workletReady = false;
     if (ctx.audioWorklet) {
-      const workletCode = `
-        class PcmCaptureProcessor extends AudioWorkletProcessor {
-          process(inputs) {
-            const ch = inputs[0] && inputs[0][0];
-            if (ch && ch.length) this.port.postMessage(ch.slice(0));
-            return true;
-          }
-        }
-        registerProcessor('pcm-capture', PcmCaptureProcessor);
-      `;
-      const blob = new Blob([workletCode], { type: 'application/javascript' });
-      await ctx.audioWorklet.addModule(URL.createObjectURL(blob));
-      const node = new AudioWorkletNode(ctx, 'pcm-cap');
+      try {
+        // Same-origin static module — blob: worklets are blocked by our CSP.
+        await ctx.audioWorklet.addModule('/live-lecture/pcm-worklet.js');
+        workletReady = true;
+      } catch {
+        workletReady = false;
+      }
+    }
+
+    if (workletReady) {
+      const node = new AudioWorkletNode(ctx, 'pcm-capture');
       node.port.onmessage = (e) => this.pushSamples(new Float32Array(e.data));
       gain.connect(node);
       node.connect(sink);
