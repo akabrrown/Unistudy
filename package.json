@@ -10,10 +10,11 @@
     "dev:frontend": "cd frontend && npm run dev",
     "dev:backend": "cd backend && npm run dev",
     "dev:converter": "cd converter && python -m uvicorn main:app --reload --port 8000",
-    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\" \"npm run dev:converter\""
+    "dev": "concurrently \"npm run dev:frontend\" \"npm run dev:backend\" \"npm run dev:converter\"",
+    "build": "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @unistudy/backend run build",
+    "start": "node backend/dist/backend/src/index.js"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
-  },
-  "packageManager": "pnpm@11.21.0"
+  }
 }
