@@ -54,23 +54,46 @@ export function ReviewPrompt() {
     if (!eligibleRoute) return;
     if (safeGet(SUBMITTED_KEY) === '1') return;
 
-    const now = Date.now();
-    const firstSeen = Number(safeGet(FIRST_SEEN_KEY) || '0');
-    if (!firstSeen) safeSet(FIRST_SEEN_KEY, String(now));
+    let cancelled = false;
+    const run = async () => {
+      // If user already reviewed on another device/browser, don't ask again.
+      try {
+        const r = await fetch('/api/feedback/review', { method: 'GET', cache: 'no-store' });
+        if (r.ok) {
+          const j = await r.json().catch(() => null);
+          if (j?.reviewed) {
+            safeSet(SUBMITTED_KEY, '1');
+            safeSet(SEEN_KEY, '1');
+            return;
+          }
+        }
+      } catch {
+        // fail open to local behavior
+      }
 
-    const visits = Number(safeGet(VISITS_KEY) || '0') + 1;
-    safeSet(VISITS_KEY, String(visits));
+      if (cancelled) return;
+      if (safeGet(SUBMITTED_KEY) === '1') return;
 
-    const dismissedUntil = Number(safeGet(DISMISS_KEY) || '0');
-    if (dismissedUntil && now < dismissedUntil) return;
-    if (safeGet(SEEN_KEY) === '1' && !dismissedUntil) return; // already shown once; wait for explicit re-prompt logic later
+      const now = Date.now();
+      const firstSeen = Number(safeGet(FIRST_SEEN_KEY) || '0');
+      if (!firstSeen) safeSet(FIRST_SEEN_KEY, String(now));
 
-    const ageMs = now - (firstSeen || now);
-    const usedEnough = visits >= 6 || ageMs >= 2 * 24 * 60 * 60 * 1000; // ~a few sessions or 2 days
-    if (!usedEnough) return;
+      const visits = Number(safeGet(VISITS_KEY) || '0') + 1;
+      safeSet(VISITS_KEY, String(visits));
 
-    const t = window.setTimeout(() => setOpen(true), 1200);
-    return () => window.clearTimeout(t);
+      const dismissedUntil = Number(safeGet(DISMISS_KEY) || '0');
+      if (dismissedUntil && now < dismissedUntil) return;
+      if (safeGet(SEEN_KEY) === '1' && !dismissedUntil) return;
+
+      const ageMs = now - (firstSeen || now);
+      const usedEnough = visits >= 6 || ageMs >= 2 * 24 * 60 * 60 * 1000;
+      if (!usedEnough) return;
+
+      window.setTimeout(() => { if (!cancelled) setOpen(true); }, 1200);
+    };
+
+    void run();
+    return () => { cancelled = true; };
   }, [eligibleRoute, pathname]);
 
   const closeForLater = (days = 7) => {
