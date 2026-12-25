@@ -15,7 +15,13 @@ const memoryRateMap = new Map<string, { count: number; resetAt: number }>();
 let lastRateLimitLog = 0;
 
 export async function rateLimit(req: Request, res: Response, next: NextFunction) {
-  const identifier = req.ip || req.headers['x-forwarded-for']?.toString() || 'anonymous';
+  // Authenticated routes run authenticateUser first (ai router), so key the
+  // bucket per user: students behind one campus NAT IP no longer share a
+  // single 100/10s budget and starve each other.
+  const userId = (req as any).user?.id as string | undefined;
+  const identifier = userId
+    ? `user:${userId}`
+    : req.ip || req.headers['x-forwarded-for']?.toString() || 'anonymous';
   
   try {
     const { success, limit, remaining, reset } = await rateLimiter.limit(identifier);

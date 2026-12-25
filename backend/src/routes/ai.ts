@@ -1278,7 +1278,7 @@ function cleanSpokenText(text: string): string {
     .slice(0, 1200);
 }
 
-router.post('/narrate-slide', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 2 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
+router.post('/narrate-slide', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
   const parsed = NarrateSlideSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
@@ -1340,7 +1340,7 @@ router.post('/narrate-slide', protectExpensiveEndpoint({ maxPerMinute: 30, maxCo
   }
 });
 
-router.post('/narrate-checkpoint', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 2 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
+router.post('/narrate-checkpoint', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 3 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
   const parsed = NarrateCheckpointSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
@@ -1369,7 +1369,7 @@ router.post('/narrate-checkpoint', protectExpensiveEndpoint({ maxPerMinute: 30, 
   }
 });
 
-router.post('/narrate-ask', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 3 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
+router.post('/narrate-ask', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
   const parsed = NarrateAskSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });

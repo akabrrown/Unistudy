@@ -158,17 +158,23 @@ export function UniLectureLivePlayer({
     const imageUrl = slide?.image_url && !isPlaceholderSlideUrl(slide.image_url)
       ? getOptimizedSlideUrl(String(slide.image_url))
       : undefined;
-    const data = await apiFetch('/ai/narrate-slide', {
-      method: 'POST',
-      body: JSON.stringify({
-        slideText: slideTextFor(slide),
-        imageUrl,
-        slideNumber: idx + 1,
-        totalSlides: slides.length,
-        courseContext: courseName || undefined,
-        previousContext: idx > 0 ? slideTextFor(slides[idx - 1]).slice(0, 1500) : undefined,
-      }),
+    const payload = JSON.stringify({
+      slideText: slideTextFor(slide),
+      imageUrl,
+      slideNumber: idx + 1,
+      totalSlides: slides.length,
+      courseContext: courseName || undefined,
+      previousContext: idx > 0 ? slideTextFor(slides[idx - 1]).slice(0, 1500) : undefined,
     });
+    let data: any;
+    try {
+      data = await apiFetch('/ai/narrate-slide', { method: 'POST', body: payload });
+    } catch (err: any) {
+      // One patient retry when the generation burst (play + prefetch) trips a limiter.
+      if (!/429|too many|rate[ _-]?limit/i.test(String(err?.message || ''))) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      data = await apiFetch('/ai/narrate-slide', { method: 'POST', body: payload });
+    }
     const parsed = parseNarrationPayload(JSON.stringify(data?.script ?? {}));
     if (!parsed) throw new Error('Narration could not be generated for this slide.');
     try {
@@ -198,7 +204,8 @@ export function UniLectureLivePlayer({
   }, [slides.length, cacheKeyAt, loadNarration]);
 
   const advanceFrom = useCallback(async (idx: number, token: number, playNext: boolean) => {
-    void logSession(idx + 1, false);
+    // Session logging happens once at start and once at completion — logging
+    // per slide would burn the per-user request budget during a lecture.
     if (idx + 1 >= slides.length) {
       setState('done');
       void logSession(slides.length, true);
