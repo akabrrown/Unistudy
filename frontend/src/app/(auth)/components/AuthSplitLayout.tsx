@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ShieldCheck, BookOpen, GraduationCap, FileCheck2, Layers } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, GraduationCap } from 'lucide-react';
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 
@@ -20,7 +20,7 @@ export function AuthSplitLayout({
 }: AuthSplitLayoutProps) {
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-background">
-      {/* ── Left Showcase Panel (Visible on lg+) ── */}
+      {/* Left Showcase Panel (Visible on lg+) */}
       <div className="hidden lg:flex lg:w-1/2 xl:w-5/12 relative bg-[#00004E] text-white p-10 xl:p-14 flex-col justify-between overflow-hidden border-r border-[#D89A06]/25">
         {/* Subtle architectural dot matrix */}
         <div
@@ -47,8 +47,8 @@ export function AuthSplitLayout({
           </div>
         </div>
 
-        {/* Middle: Collegiate Specimen Showcase */}
-        <div className="relative z-10 my-auto py-8 space-y-6">
+        {/* Middle: Human-first showcase */}
+        <div className="relative z-10 my-auto py-8 space-y-5">
           <div className="inline-flex items-center gap-2 text-[#D89A06] text-xs font-mono uppercase tracking-wider">
             <GraduationCap className="w-3.5 h-3.5" />
             <span>{badge}</span>
@@ -63,50 +63,18 @@ export function AuthSplitLayout({
             </p>
           </div>
 
-          {/* Visual Specimen Card instead of verbose bullet paragraphs */}
-          <div className="rounded-2xl bg-white/[0.06] border border-white/12 p-4 space-y-3.5 backdrop-blur-xs max-w-md">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-3.5 h-3.5 text-[#D89A06]" />
-                <span className="text-xs font-mono font-semibold text-white">
-                  BCPC 204 · Financial Accounting
-                </span>
-              </div>
-              <span className="text-[10px] font-mono text-[#D89A06]">[Slide 14]</span>
-            </div>
-
-            <div className="rounded-xl bg-[#04042E]/80 border border-white/10 p-3 space-y-1.5">
-              <div className="text-[11px] text-white/60 font-mono">IAS 2 Inventory Valuation</div>
-              <p className="text-xs text-white/90 leading-relaxed">
-                Measure closing stock at the lower of <strong className="text-white">historical cost</strong> and{' '}
-                <strong className="text-[#D89A06]">net realizable value (NRV)</strong>.
-              </p>
-            </div>
-
-            {/* Visual Readiness & Exam Metrics */}
-            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-              <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] font-mono text-white/70">
-                  <span className="inline-flex items-center gap-1">
-                    <Layers className="w-3 h-3 text-[#D89A06]" />
-                    Flashcard Mastery
-                  </span>
-                  <span className="text-white font-bold tabular-nums">88%</span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full w-[88%] rounded-full bg-[#D89A06]" />
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-white/[0.04] border border-white/10 px-3 py-2 flex flex-col justify-between">
-                <div className="flex items-center gap-1 text-[10px] font-mono text-white/70">
-                  <FileCheck2 className="w-3 h-3 text-emerald-400" />
-                  <span>Past Paper Link</span>
-                </div>
-                <div className="text-xs font-semibold text-white font-mono tabular-nums">
-                  2024 Sem 2 · Q2(b)
-                </div>
-              </div>
+          <div className="relative max-w-md overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
+            <img
+              src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80"
+              alt="University students studying together with laptops and notes"
+              className="h-72 w-full object-cover"
+              loading="eager"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/90 via-[#00004E]/20 to-transparent" />
+            <div className="absolute bottom-0 left-0 right-0 p-4">
+              <p className="text-sm font-semibold text-white">Real students. Real coursework. Real progress.</p>
+              <p className="mt-1 text-xs text-white/75">Study with your own slides, past questions, and clear explanations.</p>
             </div>
           </div>
         </div>
@@ -121,7 +89,7 @@ export function AuthSplitLayout({
         </div>
       </div>
 
-      {/* ── Right Action Panel (Forms) ── */}
+      {/* Right Action Panel (Forms) */}
       <div className="flex-1 flex flex-col justify-between px-4 sm:px-8 md:px-12 lg:px-14 xl:px-20 py-6 lg:py-10 relative overflow-y-auto">
         {/* Desktop subtle ThemeToggle */}
         <div className="hidden lg:flex items-center justify-end">

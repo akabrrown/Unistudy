@@ -2,8 +2,8 @@ import Link from 'next/link';
 import { MarketingNavbar } from '@/components/layout/MarketingNavbar';
 import { MarketingFooter } from '@/components/layout/MarketingFooter';
 import { LiveCmsSections } from '@/components/landing/LiveCmsSections';
-import { HeroInteractiveSpecimen, SlideExamMatcherCard } from '@/components/landing/HeroInteractiveSpecimen';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { SlideExamMatcherCard } from '@/components/landing/HeroInteractiveSpecimen';
+import { ArrowRight } from 'lucide-react';
 
 export const revalidate = 60;
 
@@ -65,9 +65,22 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Interactive Client Study Specimen */}
+            {/* Real student image */}
             <div className="lg:col-span-5 relative">
-              <HeroInteractiveSpecimen />
+              <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/25 shadow-2xl">
+                <img
+                  src="https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80"
+                  alt="Student studying with a laptop and notes"
+                  className="h-[420px] w-full object-cover"
+                  loading="eager"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/75 via-transparent to-transparent" />
+                <div className="absolute bottom-0 left-0 right-0 p-5">
+                  <p className="text-white text-lg font-semibold">Study smarter, not longer.</p>
+                  <p className="text-white/80 text-sm mt-1">Built for real students preparing for real exams.</p>
+                </div>
+              </div>
             </div>
           </div>
         </div>

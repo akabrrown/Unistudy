@@ -51,16 +51,28 @@ export default function HowItWorksPage() {
       <MarketingNavbar />
       <main id="main-content" className="max-w-6xl mx-auto px-6 sm:px-8 py-16 md:py-24 space-y-16">
         {/* Header */}
-        <div className="max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
-            Three-Stage Study Pipeline
+        <div className="grid lg:grid-cols-2 gap-8 items-center">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
+              How it works
+            </div>
+            <h1 className="text-4xl md:text-5xl font-normal text-[#00004E] dark:text-white tracking-tight">
+              From class materials to exam confidence.
+            </h1>
+            <p className="text-base text-[#4B526B] dark:text-[#A3A8C2]">
+              Upload your slides, learn with clear explanations, and practice with real exam-style questions.
+            </p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-normal text-[#00004E] dark:text-white tracking-tight">
-            From Lecture Slides to Exam Ready.
-          </h1>
-          <p className="text-base text-[#4B526B] dark:text-[#A3A8C2]">
-            Select any stage below to inspect how your uploaded course materials flow into timed mock examination practice.
-          </p>
+          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
+            <img
+              src="https://images.unsplash.com/photo-1529070538774-1843cb3265df?auto=format&fit=crop&w=1200&q=80"
+              alt="Students in a classroom learning together"
+              className="h-[320px] w-full object-cover"
+              loading="eager"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/55 via-transparent to-transparent" />
+          </div>
         </div>
 
         {/* Connected 3-Stage Interactive Pipeline */}

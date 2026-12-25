@@ -119,16 +119,28 @@ export default function FeaturesPage() {
       <MarketingNavbar />
       <main id="main-content" className="max-w-7xl mx-auto px-6 sm:px-8 py-16 md:py-24 space-y-20">
         {/* Header */}
-        <div className="max-w-3xl space-y-3.5">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
-            Interactive Workspace Capabilities
+        <div className="grid lg:grid-cols-2 gap-8 items-center">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
+              Academic Tools
+            </div>
+            <h1 className="text-4xl md:text-5xl font-normal text-[#00004E] dark:text-white tracking-tight leading-tight text-balance">
+              Tools built for real study sessions.
+            </h1>
+            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed max-w-xl">
+              Learn from your own slides, practice real past questions, and get clear explanations when you need them.
+            </p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-normal text-[#00004E] dark:text-white tracking-tight leading-tight text-balance">
-            Purpose-Built Tools for Slides, Past Papers, and Quantitative Exams.
-          </h1>
-          <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">
-            Interact with each live workspace preview below to see how your course slides connect directly to exam preparation.
-          </p>
+          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
+            <img
+              src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80"
+              alt="Students collaborating and studying together"
+              className="h-[320px] w-full object-cover"
+              loading="eager"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/60 via-transparent to-transparent" />
+          </div>
         </div>
 
         {/* Brilliant-Style Interactive 4-Workspace Playground */}

@@ -36,16 +36,28 @@ export default function SupportPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] transition-colors">
       <MarketingNavbar />
       <main id="main-content" className="max-w-6xl mx-auto px-6 sm:px-8 py-16 md:py-24 space-y-12">
-        <div className="max-w-2xl space-y-3">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
-            Student Helpdesk
+        <div className="grid lg:grid-cols-2 gap-8 items-center">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
+              Student Helpdesk
+            </div>
+            <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance">
+              Real help from real people.
+            </h1>
+            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">
+              Need help with passes, top-ups, uploads, or past papers? We are here.
+            </p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance">
-            Help when you need it.
-          </h1>
-          <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed">
-            Questions about passes, Mobile Money top-ups, slide uploads, or missing past papers? Start here, or message us directly.
-          </p>
+          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
+            <img
+              src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1200&q=80"
+              alt="People working together and supporting each other"
+              className="h-[300px] w-full object-cover"
+              loading="eager"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/55 via-transparent to-transparent" />
+          </div>
         </div>
 
         <div className="grid lg:grid-cols-12 gap-8 items-start">

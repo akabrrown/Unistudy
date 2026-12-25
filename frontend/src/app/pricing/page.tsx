@@ -73,17 +73,29 @@ export default function PricingPage() {
 
       <main id="main-content" className="py-16 md:py-24 px-6 sm:px-8 max-w-7xl mx-auto">
         {/* Header */}
-        <div className="max-w-3xl mx-auto text-center space-y-3.5 mb-12">
-          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06]">
-            <ShieldCheck size={15} className="text-[#D89A06]" />
-            <span>Zero Monthly Subscriptions · Credits Never Expire</span>
+        <div className="grid lg:grid-cols-2 gap-8 items-center mb-12">
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06]">
+              <ShieldCheck size={15} className="text-[#D89A06]" />
+              <span>Credits never expire</span>
+            </div>
+            <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance">
+              Pay only when you need <span className="text-[#D89A06]">extra help.</span>
+            </h1>
+            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] max-w-xl">
+              Start free. Top up with Mobile Money or card when exam season gets busy.
+            </p>
           </div>
-          <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance">
-            Pay only during <span className="text-[#D89A06]">exam season.</span>
-          </h1>
-          <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] max-w-2xl mx-auto">
-            Every student receives 8 free passes every 6 hours automatically. Top up permanent credits via Mobile Money or card only when you want extra revision volume.
-          </p>
+          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
+            <img
+              src="https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80"
+              alt="University students celebrating graduation"
+              className="h-[300px] w-full object-cover"
+              loading="eager"
+              referrerPolicy="no-referrer"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/55 via-transparent to-transparent" />
+          </div>
         </div>
 
         {/* Interactive Semester Workload Estimator */}

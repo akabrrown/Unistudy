@@ -28,6 +28,20 @@ export default function AcademicIntegrityPage() {
       }
       sections={SECTIONS}
     >
+      <div className="relative overflow-hidden rounded-2xl border border-[#D89A06]/20 shadow-sm mb-2">
+        <img
+          src="https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1200&q=80"
+          alt="Student preparing for exams with notes and books"
+          className="h-64 w-full object-cover"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/65 via-transparent to-transparent" />
+        <div className="absolute bottom-0 left-0 right-0 p-4">
+          <p className="text-white font-semibold">Learn honestly. Perform confidently.</p>
+        </div>
+      </div>
+
       <section id="stance" className="space-y-3 scroll-mt-24">
         <h2 className="text-xl font-bold text-[#00004E] dark:text-white tracking-tight">
           1. Ethical AI in higher education
