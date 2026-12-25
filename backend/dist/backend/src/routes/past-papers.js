@@ -53,7 +53,8 @@ router.get('/', async (req, res) => {
             .from('past_papers')
             .select('id, title, year, exam_type, status, course_id, course_code, normalized_course_code, institution_id, created_at, courses(id, course_code, title, colour), past_paper_questions(id, question_number, text_content, extracted_topic, marks_available)')
             .or(`course_id.in.(${userCourseIds.join(',')}),user_id.eq.${userId}`)
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: false })
+            .limit(120);
         if (error)
             throw error;
         const filtered = (data || []).filter((p) => {
@@ -72,7 +73,7 @@ router.get('/', async (req, res) => {
                 return pCode && cCode && (pCode === cCode || pCode.includes(cCode) || cCode.includes(pCode));
             });
             const resolvedCourse = matchingUserCourse || courseJoin;
-            const questions = p.past_paper_questions || [];
+            const questions = (p.past_paper_questions || []).slice(0, 200);
             const safeCode = (0, pastPaperTitle_1.resolveDisplayCourseCode)({
                 courseCode: p.course_code,
                 joinedCourseCode: resolvedCourse?.course_code,
@@ -101,13 +102,14 @@ router.get('/', async (req, res) => {
                 question_count: questions.length,
                 questions: questions.map((q) => ({
                     id: q.id,
-                    question: q.text_content,
+                    question: String(q.text_content || '').slice(0, 500),
                     options: ['Option A', 'Option B', 'Option C', 'Option D'],
                     correct_answer: 0,
                     explanation: q.extracted_topic
                 }))
             };
         });
+        res.setHeader('Cache-Control', 'private, max-age=60, stale-while-revalidate=300');
         res.json(formatted);
     }
     catch (err) {

@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+﻿import { Router, Request, Response } from 'express';
 import { authenticateUser } from '../middleware/auth';
 import { withAIQuota } from '../middleware/quotaGuard';
 import { routeRequest, AIRequest } from '../lib/ai/router';
@@ -10,10 +10,16 @@ const router = Router();
 router.use(authenticateUser);
 
 router.post('/', async (req: Request, res: Response) => {
-  const { query, limit = 20 } = req.body;
+  const { query } = req.body;
+  const rawLimit = Number(req.body?.limit ?? 20);
+  const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
   const userId = req.user!.id;
 
-  if (!query) {
+  if (!query || typeof query !== 'string') {
+    return res.status(400).json({ error: 'Query is required' });
+  }
+  const trimmedQuery = query.trim().slice(0, 500);
+  if (!trimmedQuery) {
     return res.status(400).json({ error: 'Query is required' });
   }
 
@@ -22,7 +28,7 @@ router.post('/', async (req: Request, res: Response) => {
     const aiReq: AIRequest = {
       task: 'embedding',
       feature: 'search_embedding',
-      payload: { texts: [query] },
+      payload: { texts: [trimmedQuery] },
       userId: userId,
       priority: 'high'
     };
@@ -75,7 +81,7 @@ router.post('/', async (req: Request, res: Response) => {
 
         const rerankResult = await cohere.rerank({
           model: 'rerank-english-v3.0',
-          query: query,
+          query: trimmedQuery,
           documents: documents,
           topN: Math.min(10, finalResults.length) // Return top 10 best matches
         });
@@ -113,3 +119,4 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 export default router;
+

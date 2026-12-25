@@ -1,10 +1,45 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const auth_1 = require("../middleware/auth");
 const supabase_1 = require("../lib/supabase");
 const cpuOptimization_1 = require("../../../shared/lib/cpuOptimization");
 const router = (0, express_1.Router)();
+let overviewCache = null;
+const OVERVIEW_CACHE_MS = 30_000;
 // 1. Role Guard Middleware
 router.use(auth_1.authenticateUser);
 router.use(async (req, res, next) => {
@@ -43,6 +78,10 @@ async function logAuditAction(adminId, actionType, targetId, targetType, details
 // A01: Overview KPIs & Rich Operations Telemetry
 router.get('/overview', async (req, res) => {
     try {
+        if (overviewCache && Date.now() - overviewCache.at < OVERVIEW_CACHE_MS) {
+            res.setHeader('Cache-Control', 'private, max-age=15');
+            return res.json(overviewCache.payload);
+        }
         const startOfToday = new Date(new Date().setHours(0, 0, 0, 0)).toISOString();
         const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
         const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -58,8 +97,8 @@ router.get('/overview', async (req, res) => {
             supabase_1.supabaseAdmin.from('profiles').select('id, email, full_name, role, plan, university, degree, created_at').order('created_at', { ascending: false }).limit(7).then(r => r, () => ({ data: [] })),
             supabase_1.supabaseAdmin.from('admin_audit_logs').select('id, admin_id, action_type, target_id, target_type, details, created_at').order('created_at', { ascending: false }).limit(6).then(r => r, () => ({ data: [] })),
             supabase_1.supabaseAdmin.from('platform_ai_balance').select('*').order('provider').then(r => r, () => ({ data: [] })),
-            supabase_1.supabaseAdmin.from('ai_request_log').select('provider, called_at').gte('called_at', sevenDaysAgo).then(r => r, () => ({ data: [] })),
-            supabase_1.supabaseAdmin.from('profiles').select('created_at').gte('created_at', sevenDaysAgo).then(r => r, () => ({ data: [] }))
+            supabase_1.supabaseAdmin.from('ai_request_log').select('provider, called_at').gte('called_at', sevenDaysAgo).limit(5000).then(r => r, () => ({ data: [] })),
+            supabase_1.supabaseAdmin.from('profiles').select('created_at').gte('created_at', sevenDaysAgo).limit(5000).then(r => r, () => ({ data: [] }))
         ]);
         const totalUsers = totalUsersRes?.count ?? 0;
         const newUsersToday = newUsersTodayRes?.count ?? 0;
@@ -118,7 +157,7 @@ router.get('/overview', async (req, res) => {
             nodeEnv: process.env.NODE_ENV || 'production',
             serverTimestamp: new Date().toISOString()
         };
-        res.json({
+        const payload = {
             kpis: {
                 totalUsers: totalUsers || 0,
                 newUsersToday: newUsersToday || 0,
@@ -135,7 +174,10 @@ router.get('/overview', async (req, res) => {
             activityTrend: Object.values(trendMap),
             systemHealth,
             telemetry: cpuOptimization_1.globalTelemetry.getSnapshot(),
-        });
+        };
+        overviewCache = { at: Date.now(), payload };
+        res.setHeader('Cache-Control', 'private, max-age=15');
+        res.json(payload);
     }
     catch (err) {
         console.error('[AdminOverview] Error:', err);
@@ -150,7 +192,8 @@ router.get('/users', async (req, res) => {
         const res1 = await supabase_1.supabaseAdmin
             .from('profiles')
             .select('*, institutions:institution_id(id, name, abbreviation), subscriptions(status, plan, current_period_end)')
-            .order('created_at', { ascending: false });
+            .order('created_at', { ascending: false })
+            .limit(1000);
         if (!res1.error && res1.data) {
             userList = res1.data;
         }
@@ -159,7 +202,8 @@ router.get('/users', async (req, res) => {
             const res2 = await supabase_1.supabaseAdmin
                 .from('profiles')
                 .select('*, institutions:institution_id(id, name, abbreviation)')
-                .order('created_at', { ascending: false });
+                .order('created_at', { ascending: false })
+                .limit(1000);
             if (!res2.error && res2.data) {
                 userList = res2.data;
             }
@@ -168,7 +212,8 @@ router.get('/users', async (req, res) => {
                 const res3 = await supabase_1.supabaseAdmin
                     .from('profiles')
                     .select('*')
-                    .order('created_at', { ascending: false });
+                    .order('created_at', { ascending: false })
+                    .limit(1000);
                 userList = res3.data || [];
             }
         }
@@ -1029,6 +1074,66 @@ router.post('/subscriptions/override', async (req, res) => {
     catch (err) {
         console.error('[AdminSubscriptionOverride] Error:', err);
         res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
+});
+// A11: Jobs / Queue observability (no new infra; uses BullMQ/Redis when configured)
+router.get('/jobs', async (_req, res) => {
+    try {
+        const { getLectureQueue, getLectureQueueHealth } = await Promise.resolve().then(() => __importStar(require('../lib/queue')));
+        const health = await getLectureQueueHealth();
+        let recentFailed = [];
+        let recentActive = [];
+        const q = getLectureQueue();
+        if (q) {
+            const [failed, active, waiting] = await Promise.all([
+                q.getJobs(['failed'], 0, 15, true),
+                q.getJobs(['active'], 0, 10, true),
+                q.getJobs(['waiting'], 0, 10, true),
+            ]);
+            recentFailed = failed.map((j) => ({
+                id: j.id,
+                lectureId: j.data?.lectureId,
+                userId: j.data?.userId,
+                attemptsMade: j.attemptsMade,
+                failedReason: j.failedReason,
+                timestamp: j.timestamp,
+            }));
+            recentActive = [...active, ...waiting].map((j) => ({
+                id: j.id,
+                lectureId: j.data?.lectureId,
+                userId: j.data?.userId,
+                attemptsMade: j.attemptsMade,
+                timestamp: j.timestamp,
+                state: active.includes(j) ? 'active' : 'waiting',
+            }));
+        }
+        res.json({ ok: true, ...health, recentFailed, recentActive });
+    }
+    catch (err) {
+        res.status(500).json({ error: err?.message || 'jobs_unavailable' });
+    }
+});
+router.post('/jobs/retry-failed', async (_req, res) => {
+    try {
+        const { getLectureQueue } = await Promise.resolve().then(() => __importStar(require('../lib/queue')));
+        const q = getLectureQueue();
+        if (!q)
+            return res.status(400).json({ error: 'queue_disabled' });
+        const failed = await q.getJobs(['failed'], 0, 50, true);
+        let retried = 0;
+        for (const job of failed) {
+            try {
+                await job.retry();
+                retried += 1;
+            }
+            catch {
+                // ignore individual retry errors
+            }
+        }
+        res.json({ ok: true, retried, totalFailed: failed.length });
+    }
+    catch (err) {
+        res.status(500).json({ error: err?.message || 'retry_failed' });
     }
 });
 router.get('/telemetry', (_req, res) => {
