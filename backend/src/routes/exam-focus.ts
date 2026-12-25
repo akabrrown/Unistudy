@@ -484,11 +484,14 @@ async function scrapeCourseContent(
     slidesByLecture.set(row.lecture_id, arr);
   }
 
+  const MAX_EXAM_FOCUS_SLIDES = 400;
+  const MAX_SLIDE_TEXT_CHARS = 4000;
   const scrapedSlides: ExamFocusSlideInput[] = [];
   for (const [lectureId, rows] of slidesByLecture.entries()) {
     const meta = lectureMetaMap.get(lectureId);
     const deduped = dedupeSlidesByNumber<any>(rows);
     for (const s of deduped) {
+      if (scrapedSlides.length >= MAX_EXAM_FOCUS_SLIDES) break;
       scrapedSlides.push({
         slide_id: String(s.id),
         lecture_id: lectureId,
@@ -496,10 +499,11 @@ async function scrapeCourseContent(
         week: meta?.week ?? null,
         slide_number: Number(s.slide_number || 1),
         image_url: String(s.image_url || ''),
-        raw_text: s.raw_text || '',
-        explanation: s.explanation || '',
+        raw_text: String(s.raw_text || '').slice(0, MAX_SLIDE_TEXT_CHARS),
+        explanation: String(s.explanation || '').slice(0, MAX_SLIDE_TEXT_CHARS),
       });
     }
+    if (scrapedSlides.length >= MAX_EXAM_FOCUS_SLIDES) break;
   }
 
   const scrapedQuestions: ExamFocusQuestionInput[] = [];
