@@ -491,7 +491,8 @@ router.get('/content', async (req: Request, res: Response) => {
       supabaseAdmin
         .from('content_flags')
         .select('id, user_id, content_id, content_type, reason, created_at')
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false })
+        .limit(500),
       supabaseAdmin
         .from('admin_audit_logs')
         .select('id, admin_id, action_type, target_id, target_type, details, created_at')
@@ -1034,7 +1035,8 @@ router.get('/subscriptions', async (req: Request, res: Response) => {
       .from('profiles')
       .select('id, email, full_name, plan, role, university, created_at, institutions:institution_id(id, name, abbreviation)')
       .neq('plan', 'free')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(1000);
 
     // 2. Fetch raw subscriptions table records safely
     let rawSubs: any[] = [];
@@ -1042,7 +1044,8 @@ router.get('/subscriptions', async (req: Request, res: Response) => {
       const { data } = await supabaseAdmin
         .from('subscriptions')
         .select('*')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(1000);
       if (data) rawSubs = data;
     } catch (e) {
       console.warn('[AdminSubscriptions] subscriptions table lookup skipped:', e);
