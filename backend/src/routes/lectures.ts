@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { authenticateUser } from '../middleware/auth';
 import { deduplicateInFlightRequests } from '../middleware/expensiveGuard';
 import { supabaseAsUser } from '../lib/supabase';
-import { isLectureProcessingInFlight, processLectureSlidesInBackground } from '../services/slideProcessor';
+import { isLectureProcessingInFlight } from '../services/slideProcessor';
+import { enqueueLectureProcessing } from '../lib/queue';
 import { dedupeSlidesByNumber, isRenderableSlideImage } from '../../../shared/lib/slideDedupe';
 import { TTLCache } from '../../../shared/lib/cpuOptimization';
 
@@ -83,7 +84,7 @@ router.get('/detail/:lectureId', async (req: Request, res: Response) => {
       void supabase.from('lectures').update({ processing: false, slide_count: rows.length }).eq('id', data.id);
     } else if (data.file_url && !isLectureProcessingInFlight(data.id)) {
       // Re-trigger image/slide generation if missing or still placeholders
-      void processLectureSlidesInBackground(data.id, req.user!.id, data.file_url);
+      void enqueueLectureProcessing({ lectureId: data.id, userId: req.user!.id, fileUrl: data.file_url });
     }
   }
 
@@ -165,7 +166,7 @@ router.post('/', async (req: Request, res: Response) => {
 
   // If file_url is provided upfront, immediately dispatch background extraction
   if (data && data.file_url) {
-    void processLectureSlidesInBackground(data.id, req.user!.id, data.file_url);
+    void enqueueLectureProcessing({ lectureId: data.id, userId: req.user!.id, fileUrl: data.file_url });
   }
 
   res.json(data);
@@ -207,7 +208,7 @@ router.get('/:lectureId/slides', async (req: Request, res: Response) => {
             .eq('id', lectureId)
             .maybeSingle();
           if (lec?.file_url) {
-            void processLectureSlidesInBackground(lectureId, req.user!.id, lec.file_url);
+            void enqueueLectureProcessing({ lectureId, userId: req.user!.id, fileUrl: lec.file_url });
           }
         } catch {
           // non-blocking auto-heal lookup
@@ -251,7 +252,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
 
   // If file_url was updated, immediately initiate background slide extraction without waiting for user to open
   if (data && data.file_url && !isLectureProcessingInFlight(data.id)) {
-    void processLectureSlidesInBackground(data.id, req.user!.id, data.file_url);
+    void enqueueLectureProcessing({ lectureId: data.id, userId: req.user!.id, fileUrl: data.file_url });
   }
 
   res.json(data);
@@ -277,7 +278,7 @@ router.post('/:id/convert', async (req: Request, res: Response) => {
     invalidateLectureCaches(lectureId);
 
     // Immediately kick off background processing without blocking the client
-    void processLectureSlidesInBackground(lectureId, userId, fileUrl);
+    void enqueueLectureProcessing({ lectureId, userId, fileUrl });
 
     // Return instant success so the upload dialog and UI never hang
     res.json({

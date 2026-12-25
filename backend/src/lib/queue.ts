@@ -1,0 +1,149 @@
+import { Queue } from 'bullmq';
+
+/**
+ * Background job queues (BullMQ over TCP Redis).
+ *
+ * Heavy lecture processing (download, PDF/PPTX conversion, OCR/vision) runs
+ * in a dedicated worker process (`src/worker.ts`) instead of competing with
+ * API requests in-process. When no TCP Redis configuration is available
+ * (local dev without Upstash), callers fall back to inline execution so the
+ * app keeps working exactly as before.
+ *
+ * Connection resolution (pure, unit-tested):
+ *  1. REDIS_URL (rediss://user:pass@host:port) if set
+ *  2. Derived from UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN
+ *     (Upstash serves the same instance over TLS TCP on port 6379)
+ *  3. null => queue disabled, inline fallback
+ */
+
+export const LECTURE_QUEUE_NAME = 'lecture-processing';
+
+export interface LectureProcessingJobData {
+  lectureId: string;
+  userId: string;
+  fileUrl: string;
+}
+
+export interface QueueConnectionConfig {
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+  tls?: Record<string, unknown>;
+  maxRetriesPerRequest: null;
+}
+
+export function resolveQueueConnectionConfig(source: {
+  REDIS_URL?: string;
+  UPSTASH_REDIS_REST_URL?: string;
+  UPSTASH_REDIS_REST_TOKEN?: string;
+}): QueueConnectionConfig | null {
+  const raw = (source.REDIS_URL || '').trim();
+  if (raw) {
+    try {
+      const url = new URL(raw);
+      return {
+        host: url.hostname,
+        port: url.port ? Number(url.port) : 6379,
+        username: url.username ? decodeURIComponent(url.username) : undefined,
+        password: url.password ? decodeURIComponent(url.password) : undefined,
+        ...(url.protocol === 'rediss:' ? { tls: {} } : {}),
+        maxRetriesPerRequest: null,
+      };
+    } catch {
+      return null;
+    }
+  }
+  const restUrl = (source.UPSTASH_REDIS_REST_URL || '').trim();
+  const token = (source.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  if (!restUrl || !token) return null;
+  try {
+    const url = new URL(restUrl);
+    return {
+      host: url.hostname,
+      port: 6379,
+      username: 'default',
+      password: token,
+      tls: {},
+      maxRetriesPerRequest: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+let lectureQueue: Queue<LectureProcessingJobData> | null = null;
+let queueInitAttempted = false;
+
+export function getLectureQueue(): Queue<LectureProcessingJobData> | null {
+  if (process.env.ENABLE_JOB_QUEUE === 'false') return null;
+  if (queueInitAttempted) return lectureQueue;
+  queueInitAttempted = true;
+
+  const connection = resolveQueueConnectionConfig(process.env);
+  if (!connection) {
+    console.warn('[Queue] No Redis TCP configuration available; lecture processing falls back to inline execution.');
+    return null;
+  }
+
+  lectureQueue = new Queue<LectureProcessingJobData>(LECTURE_QUEUE_NAME, {
+    connection,
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
+      removeOnComplete: { count: 100 },
+      removeOnFail: { count: 500 },
+    },
+  });
+  lectureQueue.on('error', (err) => {
+    console.warn('[Queue] lecture-processing queue error:', err?.message || err);
+  });
+  return lectureQueue;
+}
+
+export interface EnqueueResult {
+  queued: boolean;
+  fallback: boolean;
+  jobId?: string;
+}
+
+export async function enqueueLectureProcessing(data: LectureProcessingJobData): Promise<EnqueueResult> {
+  const runInline = async (): Promise<EnqueueResult> => {
+    const { processLectureSlidesInBackground } = await import('../services/slideProcessor');
+    void processLectureSlidesInBackground(data.lectureId, data.userId, data.fileUrl);
+    return { queued: false, fallback: true };
+  };
+
+  const queue = getLectureQueue();
+  if (!queue) return runInline();
+
+  try {
+    const job = await queue.add('process-lecture', data, {
+      // Unique per dispatch: the processor itself guards duplicate concurrent
+      // runs, and a fresh id lets a re-triggered lecture actually reprocess.
+      jobId: `lecture:${data.lectureId}:${Date.now()}`,
+    });
+    return { queued: true, fallback: false, jobId: job.id };
+  } catch (err: any) {
+    console.warn('[Queue] enqueue failed, falling back to inline:', err?.message || err);
+    return runInline();
+  }
+}
+
+export async function getLectureQueueHealth(): Promise<
+  | { enabled: false }
+  | { enabled: true; counts: Record<string, number> }
+> {
+  const queue = getLectureQueue();
+  if (!queue) return { enabled: false };
+  const counts = await queue.getJobCounts('wait', 'active', 'delayed', 'failed', 'completed');
+  return { enabled: true, counts };
+}
+
+export async function closeLectureQueue(): Promise<void> {
+  if (lectureQueue) {
+    await lectureQueue.close().catch(() => {});
+    lectureQueue = null;
+    queueInitAttempted = false;
+  }
+}

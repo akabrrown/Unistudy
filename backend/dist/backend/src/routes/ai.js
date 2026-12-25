@@ -1217,6 +1217,8 @@ function cleanSpokenText(text) {
     return text
         .replace(/```[\s\S]*?```/g, ' ')
         .replace(/[*#_`>]/g, '')
+        .replace(/\s*[—–]+\s*/g, ', ')
+        .replace(/,\s*,/g, ',')
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 1200);
@@ -1474,6 +1476,7 @@ function buildLiveSystemInstruction(input) {
         '- End teaching segments with a one-sentence high-yield exam tip when it fits naturally.',
         '- If the student interrupts, answer briefly, then smoothly resume where you left off.',
         '- Never say "this slide shows" or "As you can see". Speak plain sentences only.',
+        '- Never use em dashes or en dashes in spoken text; use commas or short sentences instead.',
         '',
         'INTERACTION FEATURES:',
         '- Occasionally ask the student to teach the idea back in their own words, then evaluate kindly and correct gently.',
@@ -1742,6 +1745,7 @@ router.post('/live-lesson-pack', (0, expensiveGuard_1.protectExpensiveEndpoint)(
             'LESSON TRANSCRIPT:',
             transcript || '(no transcript)',
             '',
+            'Never use em dashes or en dashes anywhere in the pack text; use commas or short sentences.',
             'Return ONLY valid JSON (no markdown fences):',
             '{"summary":"3-5 sentence summary","keyPoints":["..."],"examTips":["..."],"practiceQuestions":[{"question":"...","answer":"..."}]}',
             'Ground every item in the transcript/slides. Practice questions must be exam-style with a concise model answer.',
@@ -1764,16 +1768,21 @@ router.post('/live-lesson-pack', (0, expensiveGuard_1.protectExpensiveEndpoint)(
         if (!pack || typeof pack !== 'object') {
             return res.status(502).json({ error: 'lesson_pack_failed' });
         }
+        const cleanDashText = (value) => String(value ?? '')
+            .replace(/\s*[—–]+\s*/g, ', ')
+            .replace(/,\s*,/g, ',')
+            .replace(/\s+/g, ' ')
+            .trim();
         (0, quota_1.consumeUserQuota)(req.user.id, 'live_lecture_narration', quotaTier(req)).catch(() => { });
         return res.json({
             pack: {
-                summary: String(pack.summary || ''),
-                keyPoints: Array.isArray(pack.keyPoints) ? pack.keyPoints.map(String).slice(0, 12) : [],
-                examTips: Array.isArray(pack.examTips) ? pack.examTips.map(String).slice(0, 8) : [],
+                summary: cleanDashText(pack.summary || ''),
+                keyPoints: Array.isArray(pack.keyPoints) ? pack.keyPoints.map(cleanDashText).slice(0, 12) : [],
+                examTips: Array.isArray(pack.examTips) ? pack.examTips.map(cleanDashText).slice(0, 8) : [],
                 practiceQuestions: Array.isArray(pack.practiceQuestions)
                     ? pack.practiceQuestions.slice(0, 8).map((q) => ({
-                        question: String(q?.question || ''),
-                        answer: String(q?.answer || ''),
+                        question: cleanDashText(q?.question || ''),
+                        answer: cleanDashText(q?.answer || ''),
                     })).filter((q) => q.question)
                     : [],
             },

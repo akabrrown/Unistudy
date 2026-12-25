@@ -6,6 +6,7 @@ const auth_1 = require("../middleware/auth");
 const expensiveGuard_1 = require("../middleware/expensiveGuard");
 const supabase_1 = require("../lib/supabase");
 const slideProcessor_1 = require("../services/slideProcessor");
+const queue_1 = require("../lib/queue");
 const slideDedupe_1 = require("../../../shared/lib/slideDedupe");
 const cpuOptimization_1 = require("../../../shared/lib/cpuOptimization");
 const router = (0, express_1.Router)();
@@ -76,7 +77,7 @@ router.get('/detail/:lectureId', async (req, res) => {
         }
         else if (data.file_url && !(0, slideProcessor_1.isLectureProcessingInFlight)(data.id)) {
             // Re-trigger image/slide generation if missing or still placeholders
-            void (0, slideProcessor_1.processLectureSlidesInBackground)(data.id, req.user.id, data.file_url);
+            void (0, queue_1.enqueueLectureProcessing)({ lectureId: data.id, userId: req.user.id, fileUrl: data.file_url });
         }
     }
     if (data && !data.processing) {
@@ -147,7 +148,7 @@ router.post('/', async (req, res) => {
     invalidateLectureCaches(data?.id, parsed.data.course_id);
     // If file_url is provided upfront, immediately dispatch background extraction
     if (data && data.file_url) {
-        void (0, slideProcessor_1.processLectureSlidesInBackground)(data.id, req.user.id, data.file_url);
+        void (0, queue_1.enqueueLectureProcessing)({ lectureId: data.id, userId: req.user.id, fileUrl: data.file_url });
     }
     res.json(data);
 });
@@ -185,7 +186,7 @@ router.get('/:lectureId/slides', async (req, res) => {
                         .eq('id', lectureId)
                         .maybeSingle();
                     if (lec?.file_url) {
-                        void (0, slideProcessor_1.processLectureSlidesInBackground)(lectureId, req.user.id, lec.file_url);
+                        void (0, queue_1.enqueueLectureProcessing)({ lectureId, userId: req.user.id, fileUrl: lec.file_url });
                     }
                 }
                 catch {
@@ -226,7 +227,7 @@ router.patch('/:id', async (req, res) => {
     invalidateLectureCaches(String(req.params.id), data?.course_id);
     // If file_url was updated, immediately initiate background slide extraction without waiting for user to open
     if (data && data.file_url && !(0, slideProcessor_1.isLectureProcessingInFlight)(data.id)) {
-        void (0, slideProcessor_1.processLectureSlidesInBackground)(data.id, req.user.id, data.file_url);
+        void (0, queue_1.enqueueLectureProcessing)({ lectureId: data.id, userId: req.user.id, fileUrl: data.file_url });
     }
     res.json(data);
 });
@@ -246,7 +247,7 @@ router.post('/:id/convert', async (req, res) => {
         }
         invalidateLectureCaches(lectureId);
         // Immediately kick off background processing without blocking the client
-        void (0, slideProcessor_1.processLectureSlidesInBackground)(lectureId, userId, fileUrl);
+        void (0, queue_1.enqueueLectureProcessing)({ lectureId, userId, fileUrl });
         // Return instant success so the upload dialog and UI never hang
         res.json({
             status: 'processing started',

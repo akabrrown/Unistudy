@@ -256,12 +256,12 @@ export function UniLectureLivePlayer({
   }, [slides.length, cacheKeyAt, loadNarration]);
 
   const advanceFrom = useCallback(async (idx: number, token: number, playNext: boolean) => {
-    // Session logging happens once at start and once at completion — logging
+    // Session logging happens once at start and once at completion, logging
     // per slide would burn the per-user request budget during a lecture.
     if (idx + 1 >= slides.length) {
       setState('done');
       void logSession(slides.length, true);
-      toast.success('Lecture complete. Great work — review the exam tips in the transcript.');
+      toast.success('Lecture complete. Great work. Review the exam tips in the transcript.');
       return;
     }
     if (!autoAdvanceRef.current) {
@@ -415,7 +415,7 @@ export function UniLectureLivePlayer({
       // Chrome's recognition service is unreachable (common on filtered
       // networks): fall back to record-and-transcribe automatically.
       setVoiceMode('recorder');
-      toast.error('Browser voice service is unavailable on this network — switched to recording mode. Tap Record and speak.');
+      toast.error('Browser voice service is unavailable on this network. Switched to recording mode. Tap Record and speak.');
       return;
     }
     if (/audio-capture/i.test(m)) {
@@ -423,7 +423,7 @@ export function UniLectureLivePlayer({
       return;
     }
     if (/blocked|not-allowed/i.test(m)) {
-      toast.error('Microphone permission was blocked. Tap the lock/tune icon in the address bar → Site settings → Microphone → Allow, then reload — or type instead.');
+      toast.error('Microphone permission was blocked. Tap the lock/tune icon in the address bar → Site settings → Microphone → Allow, then reload. Or type instead.');
       return;
     }
     toast.error(m || 'Voice input failed. Type your question instead.');
@@ -454,9 +454,9 @@ export function UniLectureLivePlayer({
     } catch (err: any) {
       const msg = String(err?.message || '');
       if (/not configured|transcription_not_configured/i.test(msg)) {
-        toast.error('Voice transcription is not configured on the server yet — type your question instead.');
+        toast.error('Voice transcription is not configured on the server yet. Type your question instead.');
       } else if (/not found|404/i.test(msg)) {
-        toast.error('Voice service is not deployed yet — type your question instead.');
+        toast.error('Voice service is not deployed yet. Type your question instead.');
       } else if (/401|unauthorized|invalid or expired/i.test(msg)) {
         toast.error('Your session expired. Sign in again, or type your question.');
       } else {
@@ -505,9 +505,9 @@ export function UniLectureLivePlayer({
       if (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError') {
         toast.error('No microphone detected. Connect a mic or type instead.');
       } else if (err?.name === 'NotReadableError') {
-        toast.error('Your microphone is busy in another app. Close it there, then try again — or type.');
+        toast.error('Your microphone is busy in another app. Close it there, then try again, or type.');
       } else {
-        toast.error('Microphone permission was blocked. Tap the lock/tune icon in the address bar → Site settings → Microphone → Allow, then reload — or type instead.');
+        toast.error('Microphone permission was blocked. Tap the lock/tune icon in the address bar → Site settings → Microphone → Allow, then reload. Or type instead.');
       }
     }
   };
@@ -537,7 +537,7 @@ export function UniLectureLivePlayer({
 
   // Restart-safe recognition start: stop any prior instance and give it a
   // beat to release before starting again (the hook silently no-ops while a
-  // previous recognition is still tearing down — that read as a dead button).
+  // previous recognition is still tearing down, that read as a dead button).
   const startRecognition = (target: 'ask' | 'checkpoint') => {
     speechTargetRef.current = target;
     speechInput.stop();
@@ -995,7 +995,7 @@ export function UniLectureLivePlayer({
       {state === 'done' && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5">
           <p className="inline-flex min-w-0 flex-1 basis-56 items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-300">
-            <Check size={15} /> Lecture complete — review the exam tips in the transcript, or replay from the start.
+            <Check size={15} /> Lecture complete. Review the exam tips in the transcript, or replay from the start.
           </p>
           <button
             type="button"

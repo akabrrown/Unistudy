@@ -26,6 +26,11 @@ const envSchema = z.object({
   PAYSTACK_WEBHOOK_SECRET: z.string().min(1),
   UPSTASH_REDIS_REST_URL: z.string().url(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1),
+  // Job queue (BullMQ over TCP Redis). REDIS_URL wins; otherwise derived from
+  // the Upstash REST credentials above. Absent/unreachable => inline fallback.
+  REDIS_URL: z.string().optional(),
+  ENABLE_JOB_QUEUE: z.enum(['true', 'false']).default('true'),
+  JOB_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   CONVERTER_URL: z.string().url(),
   CONVERTER_SECRET: z.string().optional(),
   MUX_WEBHOOK_SECRET: z.string().optional(),

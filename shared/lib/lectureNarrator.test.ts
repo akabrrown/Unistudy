@@ -6,6 +6,7 @@ import {
   parseNarrationPayload,
   parseCheckpointPayload,
   detectVerbatimRead,
+  cleanDashes,
   estimateSpeechSeconds,
   splitNarrationSegments,
   gradeCheckpointAnswer,
@@ -33,6 +34,7 @@ test('narration prompt carries the blueprint Professor Uni calibration', () => {
   assert.match(prompt, /BITM 304/);
   assert.match(prompt, /Level 400/);
   assert.match(prompt, /Slide 12 of 30/);
+  assert.match(prompt, /em dashes/i);
 });
 
 test('word budget constants match the blueprint 120-180 range', () => {
@@ -64,6 +66,17 @@ test('parseNarrationPayload salvages fenced JSON', () => {
   const script = parseNarrationPayload(raw);
   assert.ok(script);
   assert.equal(script.segments[0].text, 'Notice the pattern here.');
+});
+
+test('parseNarrationPayload strips AI em/en dashes from segments', () => {
+  const script = parseNarrationPayload(JSON.stringify({
+    segments: [{ stage: 'hook', text: 'This matters — examiners test it often.' }],
+    exam_tip: 'Remember this – it appears every year.',
+  }));
+  assert.ok(script);
+  assert.ok(!script.segments[0].text.includes('—'));
+  assert.ok(!script.examTip.includes('–'));
+  assert.equal(cleanDashes('a — b – c'), 'a, b, c');
 });
 
 test('parseNarrationPayload rejects garbage', () => {

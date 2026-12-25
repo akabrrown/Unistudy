@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * UniLecture Live — conversational mode.
+ * UniLecture Live, conversational mode.
  *
  * Professor Uni greets the student, helps them pick a lecture, loads the
  * deck context, then teaches conversationally over a realtime Gemini Live
@@ -365,7 +365,7 @@ export function LiveConversationPanel({
         ? 'Slide control mode: AI drives. You may navigate slides with tools when teaching moves on.'
         : mode === 'ask'
           ? 'Slide control mode: ask first. Before navigating, the app will ask the student to confirm.'
-          : 'Slide control mode: MANUAL. The student drives navigation — do not call navigation tools; stay on the slide the student is viewing.'
+          : 'Slide control mode: MANUAL. The student drives navigation, do not call navigation tools; stay on the slide the student is viewing.'
     );
   };
 
@@ -400,7 +400,7 @@ export function LiveConversationPanel({
     };
     const blocked = {
       ok: false,
-      error: 'Navigation not approved. The student controls slides right now — stay on the current slide and keep teaching it.',
+      error: 'Navigation not approved. The student controls slides right now, stay on the current slide and keep teaching it.',
     };
     const targetSlideIdx = () =>
       call.args.slideNumber
@@ -566,12 +566,12 @@ export function LiveConversationPanel({
             ? 'AI drives navigation'
             : slideControlRef.current === 'ask'
               ? 'navigation needs student confirmation'
-              : 'manual — student drives navigation'
+              : 'manual, student drives navigation'
         }.`
       );
       client.sendText(
         resume
-          ? 'Hello Professor Uni, we were just speaking — please continue teaching from where we left off.'
+          ? 'Hello Professor Uni, we were just speaking, please continue teaching from where we left off.'
           : 'Hello Professor Uni, I\'m ready to start. Please greet me and ask how you can help today.'
       );
       void pushSlideFrame(slideIndexRef.current);
@@ -670,7 +670,7 @@ export function LiveConversationPanel({
     whyDepthRef.current = next;
     setWhyDepth(next);
     sendInstruction(
-      `[Why stack level ${next}] Go one level deeper on why that is true — underlying reason, mechanism, first principle, then exam implication. Keep it spoken and brief.`
+      `[Why stack level ${next}] Go one level deeper on why that is true, underlying reason, mechanism, first principle, then exam implication. Keep it spoken and brief.`
     );
   };
 
@@ -710,7 +710,7 @@ export function LiveConversationPanel({
 
   const downloadPack = () => {
     if (!packData) return;
-    const lines: string[] = ['# UniLecture Live — Study Pack', ''];
+    const lines: string[] = ['# UniLecture Live: Study Pack', ''];
     if (packData.summary) lines.push('## Summary', String(packData.summary), '');
     if (packData.keyPoints?.length) {
       lines.push('## Key Points', ...packData.keyPoints.map((k: string) => `- ${k}`), '');
@@ -738,10 +738,10 @@ export function LiveConversationPanel({
       <div className="flex flex-col items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-5 text-center">
         <LiveOrb state="idle" />
         <div className="min-w-0 space-y-1.5">
-          <p className="text-base font-bold text-foreground">Talk to Professor Uni — live</p>
+          <p className="text-base font-bold text-foreground">Talk to Professor Uni, live</p>
           <p className="text-sm leading-relaxed text-muted-foreground">
             A real-time voice conversation: he'll greet you, help you pick a lecture, read all the
-            slides, and teach you with questions — interrupt him anytime just by speaking.
+            slides, and teach you with questions. Interrupt him anytime just by speaking.
           </p>
           <div className="flex flex-wrap justify-center gap-1.5 pt-1">
             <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">Hands-free voice</span>
@@ -820,7 +820,7 @@ export function LiveConversationPanel({
   if (phase === 'ended') {
     return (
       <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3">
-        <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">Lesson complete — great work.</p>
+        <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">Lesson complete. Great work.</p>
         <p className="text-sm text-muted-foreground">
           Lock it in while it's fresh: regenerate flashcards from this lecture or drill your exam areas.
         </p>
@@ -957,10 +957,10 @@ export function LiveConversationPanel({
             {phase === 'connecting'
               ? 'Connecting…'
               : modelSpeaking
-                ? 'Speaking — interrupt anytime'
+                ? 'Speaking. Interrupt anytime'
                 : muted
                   ? 'Microphone muted'
-                  : 'Listening — speak anytime'}{' '}
+                  : 'Listening. Speak anytime'}{' '}
             · Slide {slideIndex + 1} of {slides.length}
           </p>
         </div>
@@ -1207,7 +1207,7 @@ export function LiveConversationPanel({
           <Send size={14} /> Send
         </button>
         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-          <MessageCircle size={12} /> Just talk to interrupt — no button needed
+          <MessageCircle size={12} /> Just talk to interrupt. No button needed
         </span>
       </div>
     </div>

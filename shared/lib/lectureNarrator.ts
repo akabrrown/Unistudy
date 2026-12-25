@@ -104,6 +104,7 @@ export function buildSlideNarrationPrompt(input: SlideNarrationPromptInput): str
     '',
     'CARDINAL RULE: Never read the slide bullets verbatim. Teach the meaning behind the',
     'bullet points; a great lecturer explains why the concept matters, not what the text says.',
+    'Never use em dashes or en dashes in narration text; use commas or short sentences instead.',
     '',
     'STRUCTURE (strict 3-step arc):',
     '1. The Hook & Problem (~15 seconds): the problem this slide solves, as a vivid opener.',
@@ -166,6 +167,15 @@ function salvageJson(raw: string): Record<string, unknown> | null {
   }
 }
 
+/** Strip AI-style em/en dashes from generated sentences (commas instead). */
+export function cleanDashes(text: string): string {
+  return String(text || '')
+    .replace(/\s*[—–]+\s*/g, ', ')
+    .replace(/,\s*,/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function countWords(text: string): number {
   const trimmed = String(text || '').trim();
   if (!trimmed) return 0;
@@ -187,13 +197,13 @@ export function parseNarrationPayload(raw: string): NarrationScript | null {
   for (const item of obj.segments as Array<Record<string, unknown>>) {
     const stage = String(item?.stage || '').toLowerCase() as NarrationStage;
     const text = String(item?.text || '').trim();
-    if (VALID_STAGES.includes(stage) && text) segments.push({ stage, text });
+    if (VALID_STAGES.includes(stage) && text) segments.push({ stage, text: cleanDashes(text) });
   }
   if (segments.length === 0) return null;
   const takeaway = [...segments].reverse().find((s) => s.stage === 'takeaway');
   const examTip =
-    String((obj.exam_tip as string) || (obj.examTip as string) || '').trim() ||
-    takeaway?.text ||
+    cleanDashes(String((obj.exam_tip as string) || (obj.examTip as string) || '')) ||
+    (takeaway ? cleanDashes(takeaway.text) : '') ||
     '';
   const joined = segments.map((s) => s.text).join(' ');
   return {
@@ -207,7 +217,7 @@ export function parseNarrationPayload(raw: string): NarrationScript | null {
 export function parseCheckpointPayload(raw: string): MicCheckpoint | null {
   const obj = salvageJson(raw);
   if (!obj) return null;
-  const question = String(obj.question || '').trim();
+  const question = cleanDashes(String(obj.question || ''));
   if (!question) return null;
   const rawAnswers = (obj.accepted_answers ?? obj.acceptedAnswers) as unknown;
   const acceptedAnswers = Array.isArray(rawAnswers)

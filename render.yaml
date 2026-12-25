@@ -10,6 +10,11 @@ services:
     # pnpm workspace monorepo — NOT yarn. Root package.json pins pnpm@11.21.0.
     buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @unistudy/backend && pnpm --filter @unistudy/backend run build
     startCommand: pnpm --filter @unistudy/backend run start
+  - type: worker
+    name: unistudy-jobs-worker
+    runtime: node
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @unistudy/backend && pnpm --filter @unistudy/backend run build
+    startCommand: pnpm --filter @unistudy/backend run worker
   - type: web
     name: unistudy-converter
     runtime: docker
