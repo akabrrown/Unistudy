@@ -183,6 +183,7 @@ router.post('/', async (req: Request, res: Response) => {
   if (parsed.data.file_url) {
     const cap = await assertLectureProcessingCapacity(supabase, req.user!.id);
     if (!cap.ok) {
+      res.setHeader('Retry-After', '30');
       return res.status(429).json({
         error: 'Too many lectures are processing right now. Please wait for one to finish, then try again.',
         activeProcessing: cap.active,
@@ -287,6 +288,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
   if (data && data.file_url && !isLectureProcessingInFlight(data.id)) {
     const cap = await assertLectureProcessingCapacity(supabase, req.user!.id);
     if (!cap.ok) {
+      res.setHeader('Retry-After', '30');
       return res.status(429).json({
         error: 'Too many lectures are processing right now. Please wait for one to finish, then try again.',
         activeProcessing: cap.active,
@@ -320,6 +322,7 @@ router.post('/:id/convert', async (req: Request, res: Response) => {
 
     const cap = await assertLectureProcessingCapacity(supabaseAsUser(req.user!.jwt), userId);
     if (!cap.ok) {
+      res.setHeader('Retry-After', '30');
       return res.status(429).json({
         error: 'Too many lectures are processing right now. Please wait for one to finish, then try again.',
         activeProcessing: cap.active,
