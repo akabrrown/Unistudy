@@ -12,11 +12,11 @@ export default function LandingPage() {
       <MarketingNavbar />
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden pt-12 md:pt-20 pb-16 md:pb-24 border-b border-border/60 dark:border-white/10">
+      <section className="relative overflow-hidden min-h-[calc(100svh-5rem)] flex items-center border-b border-border/60 dark:border-white/10">
         <div className="absolute top-0 right-1/4 w-[520px] h-[520px] bg-gradient-to-br from-[#FEF8E7] to-[#D89A06]/10 dark:from-[#D89A06]/10 dark:to-transparent rounded-full blur-[130px] pointer-events-none -z-10" />
 
-        <div className="max-w-7xl mx-auto px-6 sm:px-8">
-          <div className="grid lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 py-14 md:py-20 w-full">
+          <div className="grid lg:grid-cols-12 gap-12 lg:gap-10 items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
                 <span>University of Professional Studies, Accra · Academic Study Suite</span>
@@ -55,13 +55,12 @@ export default function LandingPage() {
 
             {/* Real student image */}
             <div className="lg:col-span-5 relative">
-              <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/25 shadow-2xl">
+              <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/25 shadow-2xl min-h-[420px] lg:min-h-[72svh] anim-image-reveal anim-delay-2">
                 <img
                   src="/images/marketing/students-laptop.jpg"
                   alt="Student studying with a laptop and notes"
-                  className="h-[380px] sm:h-[460px] lg:h-[560px] w-full object-cover"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 hover:scale-[1.02]"
                   loading="eager"
-                  referrerPolicy="no-referrer"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/75 via-transparent to-transparent" />
                 <div className="absolute bottom-0 left-0 right-0 p-5">
@@ -97,7 +96,7 @@ export default function LandingPage() {
               </h3>
             </div>
 
-            <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm">
+            <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
               <img
                 src="/images/marketing/slide-to-exam.svg"
                 alt="Diagram showing lecture slides matched to a past exam question"
@@ -120,7 +119,7 @@ export default function LandingPage() {
           </div>
 
           <div className="lg:col-span-5 flex flex-col gap-6">
-            <div className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] overflow-hidden shadow-sm">
+            <div className="rounded-2xl border border-border/80 bg-white dark:bg-[#0A0A28] overflow-hidden shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
               <img src="/images/marketing/exam-simulator.svg" alt="Timed past paper exam simulator showing multiple choice and score" className="w-full h-auto block" loading="lazy" />
               <div className="p-4 flex items-center justify-between gap-3">
                 <div>

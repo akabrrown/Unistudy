@@ -57,17 +57,18 @@ export default function FeaturesPage() {
   return (
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] transition-colors">
       <MarketingNavbar />
-      <main id="main-content" className="max-w-7xl mx-auto px-6 sm:px-8 py-16 md:py-24 space-y-16">
+      <main id="main-content" className="max-w-7xl mx-auto px-6 sm:px-8 pb-16 md:pb-24 space-y-16">
         {/* Header */}
-        <div className="grid lg:grid-cols-2 gap-8 items-center">
+        <div className="min-h-[calc(100svh-5rem)] flex items-center py-8">
+        <div className="grid lg:grid-cols-2 gap-10 items-center w-full">
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] border-l-2 border-[#D89A06] pl-3 anim-fade-up anim-delay-1">
               Academic Tools
             </div>
-            <h1 className="text-4xl md:text-5xl font-normal text-[#00004E] dark:text-white tracking-tight leading-tight text-balance">
+            <h1 className="text-4xl md:text-6xl font-normal text-[#00004E] dark:text-white tracking-tight leading-tight text-balance anim-fade-up anim-delay-2">
               Tools built for real study sessions.
             </h1>
-            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed max-w-xl">
+            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] leading-relaxed max-w-xl anim-fade-up anim-delay-3">
               Learn from your own slides, practice real past questions, and get clear explanations when you need them.
             </p>
             <Link href="/signup" className="inline-flex items-center justify-center gap-2 bg-[#00004E] hover:bg-[#000038] text-white dark:bg-[#D89A06] dark:text-[#00004E] dark:hover:bg-[#C48A05] px-6 py-3 rounded-xl font-semibold text-sm transition-colors">
@@ -84,6 +85,7 @@ export default function FeaturesPage() {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/55 via-transparent to-transparent" />
           </div>
+        </div>
         </div>
 
         {/* Tabs + visual */}
@@ -117,7 +119,7 @@ export default function FeaturesPage() {
               </ul>
             </div>
             <div className="lg:col-span-7">
-              <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-lg">
+              <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-lg transition-all duration-300 hover:shadow-xl">
                 <img src={tab.image} alt={tab.imageAlt} className="w-full h-auto block" loading="lazy" />
               </div>
             </div>
@@ -131,7 +133,7 @@ export default function FeaturesPage() {
             { src: "/images/marketing/students-group.jpg", alt: "Students working together", title: "Learn together", text: "Share explanations and prepare with friends." },
             { src: "/images/marketing/exam-prep.jpg", alt: "Student preparing for exams", title: "Ready for exams", text: "Practice the way you will be tested." },
           ].map((card) => (
-            <div key={card.title} className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm">
+            <div key={card.title} className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm transition-all duration-300 hover:shadow-lg hover:-translate-y-1">
               <img src={card.src} alt={card.alt} className="h-52 w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
               <div className="p-5 space-y-1.5">
                 <h3 className="text-base font-bold text-[#00004E] dark:text-white">{card.title}</h3>

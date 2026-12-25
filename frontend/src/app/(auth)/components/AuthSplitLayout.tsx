@@ -25,7 +25,7 @@ export function AuthSplitLayout({
         <img
           src="/images/marketing/students-group.jpg"
           alt="University students studying together"
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover transition-transform duration-[1.5s] ease-out hover:scale-[1.03] anim-image-reveal"
           loading="eager"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#00004E] via-[#00004E]/55 to-[#00004E]/20" />
@@ -45,7 +45,7 @@ export function AuthSplitLayout({
           </div>
 
           {/* Bottom content over image */}
-          <div className="max-w-xl space-y-5">
+          <div className="max-w-xl space-y-5 anim-fade-up anim-delay-2">
             <div className="inline-flex items-center gap-2 text-[#D89A06] text-xs font-mono uppercase tracking-wider">
               <span className="w-1.5 h-1.5 rounded-full bg-[#D89A06]" />
               <span>{badge}</span>

@@ -71,31 +71,32 @@ export default function PricingPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] text-foreground transition-colors">
       <MarketingNavbar />
 
-      <main id="main-content" className="py-16 md:py-24 px-6 sm:px-8 max-w-7xl mx-auto">
+      <main id="main-content" className="max-w-7xl mx-auto px-6 sm:px-8 pb-16 md:pb-24">
         {/* Header */}
-        <div className="grid lg:grid-cols-2 gap-8 items-center mb-12">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06]">
+        <div className="min-h-[calc(100svh-5rem)] flex items-center py-8 mb-8">
+        <div className="grid lg:grid-cols-2 gap-10 items-center w-full">
+          <div className="space-y-5">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] anim-fade-up anim-delay-1">
               <ShieldCheck size={15} className="text-[#D89A06]" />
               <span>Credits never expire</span>
             </div>
-            <h1 className="text-4xl md:text-5xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance">
+            <h1 className="text-4xl md:text-6xl font-normal tracking-tight text-[#00004E] dark:text-white text-balance anim-fade-up anim-delay-2">
               Pay only when you need <span className="text-[#D89A06]">extra help.</span>
             </h1>
-            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] max-w-xl">
+            <p className="text-base md:text-lg text-[#4B526B] dark:text-[#A3A8C2] max-w-xl anim-fade-up anim-delay-3">
               Start free. Top up with Mobile Money or card when exam season gets busy.
             </p>
           </div>
-          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
+          <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl min-h-[420px] lg:min-h-[72svh] anim-image-reveal anim-delay-2">
             <img
               src="/images/marketing/graduation.jpg"
               alt="University students celebrating graduation"
-              className="h-[300px] w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 hover:scale-[1.02]"
               loading="eager"
-              referrerPolicy="no-referrer"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/55 via-transparent to-transparent" />
           </div>
+        </div>
         </div>
 
         {/* Interactive Semester Workload Estimator */}
