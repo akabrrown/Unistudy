@@ -12,14 +12,16 @@ const connectSources = [
 ].join(" ");
 
 // Next.js injects inline bootstrap scripts; without a middleware nonce pipeline we
-// allow inline scripts and Vercel's Live feedback toolbar, while forbidding other remote script origins, framing and plugins.
+// allow inline scripts while forbidding remote script origins, framing and plugins.
+// (Vercel's Live feedback toolbar is intentionally NOT allowlisted: its widget
+// throws disconnected-port errors in the console and isn't a product feature.)
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://vercel.live${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline' https://vercel.live",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
-  "font-src 'self' data: https://vercel.live https://assets.vercel.com",
+  "font-src 'self' data:",
   `connect-src ${connectSources}`,
   "worker-src 'self' blob:",
   "frame-src 'self' https:",
