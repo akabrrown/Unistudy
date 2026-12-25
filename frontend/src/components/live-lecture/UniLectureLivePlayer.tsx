@@ -22,7 +22,12 @@ import { db } from '@/lib/db';
 import { getOptimizedSlideUrl, isPlaceholderSlideUrl } from '@/lib/images';
 import { useSpeechInput } from '@/components/chat/useSpeechInput';
 import { LiveLectureSpeech, type SpeechChunkInput } from '@/lib/live-lecture/ttsEngine';
-import { LiveConversationPanel } from '@/components/live-lecture/LiveConversationPanel';
+import dynamic from 'next/dynamic';
+
+const LiveConversationPanel = dynamic(
+  () => import('@/components/live-lecture/LiveConversationPanel').then((m) => m.LiveConversationPanel),
+  { ssr: false, loading: () => <div className="p-4 text-sm text-muted-foreground">Loading live conversation...</div> }
+);
 import {
   splitNarrationSegments,
   parseNarrationPayload,
