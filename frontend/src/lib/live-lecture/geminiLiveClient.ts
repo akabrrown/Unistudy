@@ -91,6 +91,8 @@ export class GeminiLiveClient {
     const url = `${WS_URL}?access_token=${encodeURIComponent(options.token)}`;
     const ws = new WebSocket(url);
     this.ws = ws;
+    // Google sends JSON control messages as binary frames — decode as text.
+    ws.binaryType = 'arraybuffer';
     this.closedByClient = false;
 
     return new Promise<void>((resolve, reject) => {
@@ -121,13 +123,29 @@ export class GeminiLiveClient {
         );
       };
 
-      ws.onerror = () => {
+      let settled = false;
+      const succeed = () => {
+        if (settled) return;
+        settled = true;
         window.clearTimeout(timer);
-        reject(new Error('Live session connection failed. Check your connection and try again.'));
+        resolve();
+      };
+      const fail = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        reject(err);
+      };
+
+      ws.onerror = () => {
+        fail(new Error('Live session connection failed. Check your connection and try again.'));
       };
 
       ws.onclose = (event) => {
-        window.clearTimeout(timer);
+        if (!settled) {
+          fail(new Error(`Live connection closed during setup (${event.code})${event.reason ? `: ${event.reason}` : ''}`));
+          return;
+        }
         this.stopMic();
         if (!this.closedByClient) {
           this.handlers.onClose?.(event.code, event.reason);
@@ -135,33 +153,32 @@ export class GeminiLiveClient {
       };
 
       ws.onmessage = (event) => {
-        void this.handleMessage(event.data as string, resolve, timer);
+        void this.handleMessage(event.data, succeed);
       };
     });
   }
 
-  private async handleMessage(
-    data: string,
-    resolveSetup: () => void,
-    timer: number
-  ): Promise<void> {
+  private async handleMessage(data: unknown, onSetupComplete: () => void): Promise<void> {
     let msg: any;
     try {
-      msg = JSON.parse(typeof data === 'string' ? data : '');
+      // Google sends control messages as binary frames — decode them all.
+      let raw = '';
+      if (typeof data === 'string') raw = data;
+      else if (data instanceof ArrayBuffer) raw = new TextDecoder().decode(data);
+      else if (typeof Blob !== 'undefined' && data instanceof Blob) raw = await data.text();
+      msg = JSON.parse(raw);
     } catch {
       return;
     }
 
-    if (msg.setupComplete) {
-      if (msg.sessionResumption?.handle) {
-        this.resumptionHandle = msg.sessionResumption.handle;
-      }
-      window.clearTimeout(timer);
-      resolveSetup();
-      return;
+    // Resumption handles arrive as sessionResumptionUpdate.newHandle.
+    const handle = msg.sessionResumptionUpdate?.newHandle || msg.sessionResumption?.handle;
+    if (typeof handle === 'string' && handle) {
+      this.resumptionHandle = handle;
     }
-    if (msg.sessionResumption?.handle) {
-      this.resumptionHandle = msg.sessionResumption.handle;
+    if (msg.setupComplete) {
+      onSetupComplete();
+      return;
     }
     if (msg.goAway) {
       this.handlers.onGoAway?.(String(msg.goAway.timeLeft || ''));
