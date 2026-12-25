@@ -1505,9 +1505,11 @@ router.post('/transcribe', transcribeUpload, protectExpensiveEndpoint({ maxPerMi
 
 // --- Gemini Live (realtime conversation) ----------------------------------
 // Client-to-server pattern: this backend mints short-lived ephemeral tokens
-// (locked setup: model + modalities + resumption) and the browser connects
-// directly to Google over WebSocket — the long-lived API key never leaves
-// the server and no media is proxied.
+// and the browser connects directly to Google over WebSocket — the long-lived
+// API key never leaves the server and no media is proxied. NOTE: do NOT lock
+// the token with bidiGenerateContentSetup — probe-verified 2026-12-25 that the
+// locked setup replaces the client's tools, leaving the model tool-less
+// ("I don't have control over your slides"). Plain single-use tokens work.
 
 const liveSessions = new Map<string, { expiresAt: number }>();
 
@@ -1623,11 +1625,6 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
             uses: 1,
             expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
             newSessionExpireTime: new Date(Date.now() + 60 * 1000).toISOString(),
-            bidiGenerateContentSetup: {
-              model: `models/${model}`,
-              sessionResumption: {},
-              generationConfig: { responseModalities: ['AUDIO'] },
-            },
           }),
           signal: AbortSignal.timeout(20000),
         });
