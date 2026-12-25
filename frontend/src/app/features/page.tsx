@@ -76,7 +76,7 @@ export default function FeaturesPage() {
           </div>
           <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
             <img
-              src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80"
+              src="/images/marketing/students-collab.jpg"
               alt="Students collaborating and studying together"
               className="h-[340px] w-full object-cover"
               loading="eager"
@@ -127,9 +127,9 @@ export default function FeaturesPage() {
         {/* Human proof / trust */}
         <section className="grid md:grid-cols-3 gap-6">
           {[
-            { src: "https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=900&q=80", alt: "Student studying on a laptop", title: "Study anywhere", text: "On your laptop or phone, whenever you have time." },
-            { src: "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=80", alt: "Students working together", title: "Learn together", text: "Share explanations and prepare with friends." },
-            { src: "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=900&q=80", alt: "Student preparing for exams", title: "Ready for exams", text: "Practice the way you will be tested." },
+            { src: "/images/marketing/students-laptop.jpg", alt: "Student studying on a laptop", title: "Study anywhere", text: "On your laptop or phone, whenever you have time." },
+            { src: "/images/marketing/students-group.jpg", alt: "Students working together", title: "Learn together", text: "Share explanations and prepare with friends." },
+            { src: "/images/marketing/exam-prep.jpg", alt: "Student preparing for exams", title: "Ready for exams", text: "Practice the way you will be tested." },
           ].map((card) => (
             <div key={card.title} className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm">
               <img src={card.src} alt={card.alt} className="h-52 w-full object-cover" loading="lazy" referrerPolicy="no-referrer" />

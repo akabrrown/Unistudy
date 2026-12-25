@@ -30,7 +30,7 @@ export default function AcademicIntegrityPage() {
     >
       <div className="relative overflow-hidden rounded-2xl border border-[#D89A06]/20 shadow-sm mb-2">
         <img
-          src="https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=1200&q=80"
+          src="/images/marketing/exam-prep.jpg"
           alt="Student preparing for exams with notes and books"
           className="h-64 w-full object-cover"
           loading="lazy"

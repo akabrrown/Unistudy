@@ -50,7 +50,7 @@ export default function SupportPage() {
           </div>
           <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
             <img
-              src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=1200&q=80"
+              src="/images/marketing/support-team.jpg"
               alt="People working together and supporting each other"
               className="h-[300px] w-full object-cover"
               loading="eager"

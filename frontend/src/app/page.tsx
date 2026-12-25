@@ -57,7 +57,7 @@ export default function LandingPage() {
             <div className="lg:col-span-5 relative">
               <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/25 shadow-2xl">
                 <img
-                  src="https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80"
+                  src="/images/marketing/students-laptop.jpg"
                   alt="Student studying with a laptop and notes"
                   className="h-[420px] w-full object-cover"
                   loading="eager"
@@ -132,7 +132,7 @@ export default function LandingPage() {
             </div>
 
             <div className="rounded-2xl border border-[#D89A06]/25 overflow-hidden shadow-sm relative">
-              <img src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80" alt="Students studying together on campus" className="w-full h-52 object-cover block" loading="lazy" referrerPolicy="no-referrer" />
+              <img src="/images/marketing/students-collab.jpg" alt="Students studying together on campus" className="w-full h-52 object-cover block" loading="lazy" referrerPolicy="no-referrer" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/85 via-[#00004E]/25 to-transparent" />
               <div className="absolute bottom-0 left-0 right-0 p-4 flex items-end justify-between gap-3">
                 <div>
@@ -150,7 +150,7 @@ export default function LandingPage() {
       <section className="py-10 max-w-7xl mx-auto px-6 sm:px-8">
         <div className="rounded-2xl overflow-hidden border border-border/80 bg-white dark:bg-[#0A0A28] shadow-sm grid lg:grid-cols-2">
           <div className="relative min-h-[280px]">
-            <img src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80" alt="Students studying together at a table" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+            <img src="/images/marketing/students-group.jpg" alt="Students studying together at a table" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
             <div className="absolute inset-0 bg-gradient-to-r from-[#00004E]/30 to-transparent" />
           </div>
           <div className="p-8 md:p-10 flex flex-col justify-center gap-5">

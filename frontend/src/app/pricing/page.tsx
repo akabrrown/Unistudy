@@ -88,7 +88,7 @@ export default function PricingPage() {
           </div>
           <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
             <img
-              src="https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80"
+              src="/images/marketing/graduation.jpg"
               alt="University students celebrating graduation"
               className="h-[300px] w-full object-cover"
               loading="eager"

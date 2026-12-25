@@ -65,7 +65,7 @@ export function AuthSplitLayout({
 
           <div className="relative max-w-md overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
             <img
-              src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80"
+              src="/images/marketing/students-group.jpg"
               alt="University students studying together with laptops and notes"
               className="h-72 w-full object-cover"
               loading="eager"

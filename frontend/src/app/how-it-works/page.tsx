@@ -34,7 +34,7 @@ export default function HowItWorksPage() {
           </div>
           <div className="relative overflow-hidden rounded-3xl border border-[#D89A06]/20 shadow-xl">
             <img
-              src="https://images.unsplash.com/photo-1529070538774-1843cb3265df?auto=format&fit=crop&w=1200&q=80"
+              src="/images/marketing/classroom.jpg"
               alt="Students in a classroom learning together"
               className="h-[340px] w-full object-cover"
               loading="eager"
@@ -62,7 +62,7 @@ export default function HowItWorksPage() {
 
         <section className="grid lg:grid-cols-2 gap-6 items-stretch">
           <div className="relative overflow-hidden rounded-2xl border border-border/80 min-h-[300px]">
-            <img src="https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=1200&q=80" alt="University students on graduation day" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
+            <img src="/images/marketing/graduation.jpg" alt="University students on graduation day" className="absolute inset-0 w-full h-full object-cover" loading="lazy" referrerPolicy="no-referrer" />
             <div className="absolute inset-0 bg-gradient-to-t from-[#00004E]/75 via-[#00004E]/20 to-transparent" />
             <div className="absolute bottom-0 left-0 right-0 p-6">
               <p className="text-white text-2xl font-semibold">Built for the moment that matters.</p>
