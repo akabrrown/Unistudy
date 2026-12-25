@@ -32,9 +32,6 @@ importers:
       '@supabase/supabase-js':
         specifier: ^2.110.2
         version: 2.119.2
-      '@unistudy/shared':
-        specifier: workspace:*
-        version: link:../shared
       '@upstash/ratelimit':
         specifier: ^2.0.8
         version: 2.2.1(@upstash/redis@1.41.0)

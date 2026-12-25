@@ -30,6 +30,10 @@ const envSchema = z.object({
   // the Upstash REST credentials above. Absent/unreachable => inline fallback.
   REDIS_URL: z.string().optional(),
   ENABLE_JOB_QUEUE: z.enum(['true', 'false']).default('true'),
+  // 'dedicated' = separate worker service (src/worker.ts, paid tier);
+  // 'inprocess' = worker runs inside the API process (free-tier friendly,
+  // concurrency capped at 1 to protect API responsiveness).
+  WORKER_MODE: z.enum(['inprocess', 'dedicated']).default('dedicated'),
   JOB_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   CONVERTER_URL: z.string().url(),
   CONVERTER_SECRET: z.string().optional(),

@@ -34,6 +34,12 @@ import billingRoutes from './routes/billing';
 import drillsRouter from './routes/drills';
 import calendarRoutes from './routes/calendar';
 import examFocusRoutes from './routes/exam-focus';
+import {
+  startLectureWorkerInProcess,
+  closeLectureWorkerInProcess,
+  closeLectureQueue,
+  shouldStartInProcessWorker,
+} from './lib/queue';
 
 const HEALTH_PATHS = new Set(['/ping', '/api/health']);
 
@@ -130,12 +136,19 @@ app.use(errorHandler);
 const PORT = Number(env.PORT) || 8000;
 const server = app.listen(PORT, '0.0.0.0', () => {
   logger.info(`Backend server is running on http://0.0.0.0:${PORT} in ${env.NODE_ENV} mode.`);
+  // WORKER_MODE=inprocess runs the lecture queue worker inside this API
+  // process (free-tier deployments without a paid background worker).
+  if (shouldStartInProcessWorker(env.WORKER_MODE)) {
+    startLectureWorkerInProcess();
+  }
 });
 
 // Graceful drain & signal handling for container orchestrators (Render, Railway, Docker, K8s)
 function gracefulShutdown(signal: string) {
   logger.info(`Received ${signal}. Draining active HTTP connections...`);
-  server.close(() => {
+  server.close(async () => {
+    await closeLectureWorkerInProcess().catch(() => {});
+    await closeLectureQueue().catch(() => {});
     logger.info('HTTP server closed successfully. Process exiting.');
     process.exit(0);
   });

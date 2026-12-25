@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveQueueConnectionConfig } from './queue';
+import { resolveQueueConnectionConfig, shouldStartInProcessWorker } from './queue';
 
 test('REDIS_URL rediss is parsed with credentials and TLS', () => {
   const cfg = resolveQueueConnectionConfig({
@@ -54,4 +54,12 @@ test('missing configuration resolves to null (inline fallback)', () => {
     null
   );
   assert.equal(resolveQueueConnectionConfig({ REDIS_URL: 'not a url' }), null);
+});
+
+test('shouldStartInProcessWorker only for explicit inprocess mode', () => {
+  assert.equal(shouldStartInProcessWorker('inprocess'), true);
+  assert.equal(shouldStartInProcessWorker('dedicated'), false);
+  assert.equal(shouldStartInProcessWorker(undefined), false);
+  assert.equal(shouldStartInProcessWorker(null), false);
+  assert.equal(shouldStartInProcessWorker(''), false);
 });

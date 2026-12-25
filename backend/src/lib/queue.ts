@@ -1,4 +1,4 @@
-import { Queue } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 
 /**
  * Background job queues (BullMQ over TCP Redis).
@@ -138,6 +138,59 @@ export async function getLectureQueueHealth(): Promise<
   if (!queue) return { enabled: false };
   const counts = await queue.getJobCounts('wait', 'active', 'delayed', 'failed', 'completed');
   return { enabled: true, counts };
+}
+
+export function shouldStartInProcessWorker(mode?: string | null): boolean {
+  return mode === 'inprocess';
+}
+
+let inProcessWorker: Worker<LectureProcessingJobData> | null = null;
+
+/**
+ * Start the lecture worker inside the API process (WORKER_MODE=inprocess).
+ * This is the zero-extra-cost deployment mode: the same service that accepts
+ * uploads also consumes the queue, one job at a time. Jobs persist in Redis,
+ * so restarts resume cleanly (BullMQ stalled-job recovery requeues in-flight
+ * jobs whose lock expired). Idempotent.
+ */
+export function startLectureWorkerInProcess(): Worker<LectureProcessingJobData> | null {
+  if (process.env.ENABLE_JOB_QUEUE === 'false') return null;
+  if (inProcessWorker) return inProcessWorker;
+  const connection = resolveQueueConnectionConfig(process.env);
+  if (!connection) {
+    console.warn('[Queue] No Redis TCP configuration; in-process worker not started (inline fallback remains).');
+    return null;
+  }
+
+  inProcessWorker = new Worker<LectureProcessingJobData>(
+    LECTURE_QUEUE_NAME,
+    async (job) => {
+      const { processLectureSlidesInBackground } = await import('../services/slideProcessor');
+      await processLectureSlidesInBackground(job.data.lectureId, job.data.userId, job.data.fileUrl);
+    },
+    { connection, concurrency: 1 }
+  );
+  inProcessWorker.on('completed', (job) => {
+    console.log(`[Queue] in-process lecture ${job?.data?.lectureId} completed`);
+  });
+  inProcessWorker.on('failed', (job, err) => {
+    console.warn(
+      `[Queue] in-process lecture ${job?.data?.lectureId} failed (attempt ${job?.attemptsMade}):`,
+      err?.message || err
+    );
+  });
+  inProcessWorker.on('error', (err) => {
+    console.warn('[Queue] in-process worker error:', err?.message || err);
+  });
+  console.log('[Queue] In-process lecture worker started (WORKER_MODE=inprocess, concurrency 1).');
+  return inProcessWorker;
+}
+
+export async function closeLectureWorkerInProcess(): Promise<void> {
+  if (inProcessWorker) {
+    await inProcessWorker.close().catch(() => {});
+    inProcessWorker = null;
+  }
 }
 
 export async function closeLectureQueue(): Promise<void> {
