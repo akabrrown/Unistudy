@@ -72,7 +72,7 @@ export default function PricingPage() {
       <MarketingNavbar />
 
       <main id="main-content">
-        <section className="relative min-h-[100svh] flex items-end overflow-hidden">
+        <section className="relative min-h-[620px] md:min-h-[700px] flex items-end overflow-hidden">
           <img
             src="/images/marketing/graduation.jpg"
             alt="University students celebrating graduation"

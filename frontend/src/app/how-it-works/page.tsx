@@ -17,7 +17,7 @@ export default function HowItWorksPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] transition-colors">
       <MarketingNavbar />
       <main id="main-content" className="max-w-6xl mx-auto px-6 sm:px-8 pb-16 md:pb-24 space-y-16">
-        <section className="relative min-h-[100svh] flex items-end -mx-6 sm:-mx-8 overflow-hidden">
+        <section className="relative min-h-[620px] md:min-h-[700px] flex items-end -mx-6 sm:-mx-8 overflow-hidden">
           <img
             src="/images/marketing/classroom.jpg"
             alt="Students in a classroom learning together"

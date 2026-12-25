@@ -12,11 +12,11 @@ export default function LandingPage() {
       <MarketingNavbar />
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden min-h-[100svh] flex items-end">
+      <section className="relative overflow-hidden min-h-[620px] md:min-h-[700px] flex items-end">
         <img
           src="/images/marketing/students-laptop.jpg"
           alt="Student studying with a laptop and notes"
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover object-[center_35%]"
           loading="eager"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#00004E]/88 via-[#00004E]/62 to-[#00004E]/25" />

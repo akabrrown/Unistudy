@@ -59,7 +59,7 @@ export default function FeaturesPage() {
       <MarketingNavbar />
       <main id="main-content" className="max-w-7xl mx-auto px-6 sm:px-8 pb-16 md:pb-24 space-y-16">
         {/* Hero */}
-        <section className="relative min-h-[100svh] flex items-end -mx-6 sm:-mx-8 overflow-hidden">
+        <section className="relative min-h-[620px] md:min-h-[700px] flex items-end -mx-6 sm:-mx-8 overflow-hidden">
           <img
             src="/images/marketing/students-collab.jpg"
             alt="Students collaborating and studying together"

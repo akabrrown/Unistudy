@@ -36,7 +36,7 @@ export default function SupportPage() {
     <div className="min-h-[100dvh] bg-[#F8F9FD] dark:bg-[#040416] transition-colors">
       <MarketingNavbar />
       <main id="main-content">
-        <section className="relative min-h-[100svh] flex items-end overflow-hidden">
+        <section className="relative min-h-[620px] md:min-h-[700px] flex items-end overflow-hidden">
           <img
             src="/images/marketing/support-team.jpg"
             alt="People working together and supporting each other"
