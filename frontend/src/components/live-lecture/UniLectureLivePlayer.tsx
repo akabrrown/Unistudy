@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Play, Pause, Square, Mic, X, ChevronLeft, ChevronRight, Check,
-  GraduationCap, Loader2, FileText, Radio,
+  GraduationCap, Loader2, FileText, Radio, FastForward,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -38,6 +38,21 @@ export interface LiveSlide {
   explanation?: string | null;
 }
 
+export interface LiveSpotlightRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  label?: string;
+  slideIndex: number;
+}
+
+export interface WhiteboardStrokeInput {
+  points: Array<{ x: number; y: number }>;
+  label?: string;
+  slideIndex: number;
+}
+
 interface UniLectureLivePlayerProps {
   lectureId: string;
   courseId?: string;
@@ -48,6 +63,10 @@ interface UniLectureLivePlayerProps {
   onLectureSwitch?: (lectureId: string) => void;
   courseName?: string | null;
   onClose: () => void;
+  onSpotlightRegion?: (region: LiveSpotlightRegion) => void;
+  onDrawStroke?: (stroke: WhiteboardStrokeInput) => void;
+  onClearWhiteboard?: (slideIndex?: number) => void;
+  whiteboardCount?: number;
 }
 
 type PlayerState =
@@ -80,6 +99,10 @@ export function UniLectureLivePlayer({
   onLectureSwitch,
   courseName,
   onClose,
+  onSpotlightRegion,
+  onDrawStroke,
+  onClearWhiteboard,
+  whiteboardCount = 0,
 }: UniLectureLivePlayerProps) {
   const [liveMode, setLiveMode] = useState<'script' | 'live'>('script');
   const [state, setState] = useState<PlayerState>('idle');
@@ -88,6 +111,8 @@ export function UniLectureLivePlayer({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showTranscript, setShowTranscript] = useState(true);
   const [checkpointsEnabled, setCheckpointsEnabled] = useState(true);
+  const [autoAdvance, setAutoAdvance] = useState(true);
+  const autoAdvanceRef = useRef(true);
   const [rateIdx, setRateIdx] = useState(1);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voiceURI, setVoiceURI] = useState<string>('');
@@ -237,6 +262,12 @@ export function UniLectureLivePlayer({
       setState('done');
       void logSession(slides.length, true);
       toast.success('Lecture complete. Great work — review the exam tips in the transcript.');
+      return;
+    }
+    if (!autoAdvanceRef.current) {
+      onSlideChange(idx + 1);
+      setScript(null);
+      setState('idle');
       return;
     }
     onSlideChange(idx + 1);
@@ -681,6 +712,25 @@ export function UniLectureLivePlayer({
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {liveMode === 'script' && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !autoAdvance;
+                setAutoAdvance(next);
+                autoAdvanceRef.current = next;
+              }}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                autoAdvance
+                  ? 'border-[#D89A06] text-[#8a6104] dark:text-[#D89A06] bg-[#D89A06]/10'
+                  : 'border-border text-muted-foreground hover:text-foreground'
+              )}
+              title="Automatically move to the next slide after narration (Script mode)"
+            >
+              <FastForward size={13} /> Auto-advance {autoAdvance ? 'on' : 'off'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCheckpointsEnabled((v) => !v)}
@@ -753,6 +803,10 @@ export function UniLectureLivePlayer({
           onLectureSwitch={onLectureSwitch}
           courseName={courseName}
           onExitToScript={() => setLiveMode('script')}
+          onSpotlightRegion={onSpotlightRegion}
+          onDrawStroke={onDrawStroke}
+          onClearWhiteboard={onClearWhiteboard}
+          whiteboardCount={whiteboardCount}
         />
       ) : isIdleHero ? (
         <div className="grid items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-4 min-[480px]:grid-cols-[1fr_auto]">

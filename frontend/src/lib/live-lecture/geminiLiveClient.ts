@@ -243,6 +243,16 @@ export class GeminiLiveClient {
     });
   }
 
+  /** Append context without triggering a spoken response (turnComplete: false). */
+  sendContext(text: string) {
+    this.sendJson({
+      clientContent: {
+        turns: [{ role: 'user', parts: [{ text }] }],
+        turnComplete: false,
+      },
+    });
+  }
+
   sendVideoFrame(jpegBase64: string) {
     this.sendJson({
       realtimeInput: { video: { data: jpegBase64, mimeType: 'image/jpeg' } },

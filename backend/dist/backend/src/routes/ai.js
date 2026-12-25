@@ -1475,6 +1475,17 @@ function buildLiveSystemInstruction(input) {
         '- If the student interrupts, answer briefly, then smoothly resume where you left off.',
         '- Never say "this slide shows" or "As you can see". Speak plain sentences only.',
         '',
+        'INTERACTION FEATURES:',
+        '- Occasionally ask the student to teach the idea back in their own words, then evaluate kindly and correct gently.',
+        '- If the student asks "why" at deeper levels, peel one layer at a time: reason -> mechanism -> first principle -> exam implication.',
+        '- If the student switches to Examiner mode, ask one exam-style question at a time from the current slide, wait for the answer, then mark it strictly but fairly.',
+        '- Understanding tags like [Understanding check: lost] or [Adjustment: simpler] are instructions from the student: adjust depth and pace immediately.',
+        '- If the student repeats a similar question, explain differently with a concrete example or analogy instead of repeating yourself.',
+        '- Use spotlight_region to highlight the exact element you are discussing, and draw_stroke to sketch arrows or steps on the slide (coordinates are percentages 0-100 of slide width/height).',
+        ...(input.memorySummary
+            ? ['', `STUDENT MEMORY (from previous sessions — adapt to it): ${input.memorySummary}`]
+            : []),
+        '',
         'TOOLS: Use goto_slide / next_slide / previous_slide to navigate the deck. Use load_lecture when the student wants a different lecture. Use end_lecture to wrap up with a brief recap and exam tips when the student is finishing.',
     ].join('\n');
 }
@@ -1517,6 +1528,42 @@ router.post('/live-session', (0, expensiveGuard_1.protectExpensiveEndpoint)({ ma
         catch {
             // Personalization is enrichment; defaults apply.
         }
+        let memorySummary = null;
+        try {
+            const { data: memRows } = await supabase_1.supabaseAdmin
+                .from('live_knowledge_events')
+                .select('event_type, topic, score, metadata')
+                .eq('user_id', userId)
+                .order('created_at', { ascending: false })
+                .limit(20);
+            if (memRows?.length) {
+                const struggles = [];
+                const mastered = [];
+                for (const row of memRows) {
+                    const topic = String(row.topic || '').trim();
+                    if (!topic)
+                        continue;
+                    const rating = row.metadata?.rating;
+                    if ((row.score != null && Number(row.score) < 0) || rating === 'lost' || rating === 'not_sure') {
+                        if (struggles.length < 3 && !struggles.includes(topic))
+                            struggles.push(topic);
+                    }
+                    else if ((row.score != null && Number(row.score) > 0) || rating === 'got') {
+                        if (mastered.length < 3 && !mastered.includes(topic))
+                            mastered.push(topic);
+                    }
+                }
+                const parts = [];
+                if (struggles.length)
+                    parts.push(`recently struggled with: ${struggles.join('; ')} — revisit gently if relevant`);
+                if (mastered.length)
+                    parts.push(`recently mastered: ${mastered.join('; ')}`);
+                memorySummary = parts.join('. ') || null;
+            }
+        }
+        catch {
+            memorySummary = null; // knowledge table may not be deployed yet
+        }
         const model = process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
         const systemInstruction = buildLiveSystemInstruction({
             firstName,
@@ -1525,6 +1572,7 @@ router.post('/live-session', (0, expensiveGuard_1.protectExpensiveEndpoint)({ ma
             learningStyle: personalization.learningStyle,
             lectureTitle,
             courseContext: parsed.data.courseContext || null,
+            memorySummary,
         });
         let tokenName = null;
         let lastErr = null;
@@ -1612,6 +1660,130 @@ router.post('/live-session/end', async (req, res) => {
         console.warn('[UniLecture Live] session end log failed:', err?.message || err);
     }
     return res.json({ ok: true });
+});
+const LiveKnowledgeEventSchema = zod_1.z.object({
+    eventType: zod_1.z.enum(['understanding', 'checkpoint', 'attention', 'teach_back', 'depth']),
+    lectureId: zod_1.z.string().uuid().optional(),
+    slideNumber: zod_1.z.number().int().min(0).max(100000).optional(),
+    topic: zod_1.z.string().max(500).optional(),
+    score: zod_1.z.number().min(-1).max(1).optional(),
+    metadata: zod_1.z.any().optional(),
+});
+router.post('/live-knowledge/event', async (req, res) => {
+    const parsed = LiveKnowledgeEventSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    const userId = req.user.id;
+    let lectureIdToLog = parsed.data.lectureId || null;
+    if (lectureIdToLog) {
+        try {
+            const { data: lecture } = await supabase_1.supabaseAdmin
+                .from('lectures')
+                .select('course_id, courses(user_id)')
+                .eq('id', lectureIdToLog)
+                .maybeSingle();
+            if (!lecture || lecture.courses?.user_id !== userId)
+                lectureIdToLog = null;
+        }
+        catch {
+            lectureIdToLog = null;
+        }
+    }
+    try {
+        const { error } = await supabase_1.supabaseAdmin.from('live_knowledge_events').insert({
+            user_id: userId,
+            lecture_id: lectureIdToLog,
+            event_type: parsed.data.eventType,
+            slide_number: parsed.data.slideNumber ?? null,
+            topic: parsed.data.topic || null,
+            score: parsed.data.score ?? null,
+            metadata: parsed.data.metadata ?? {},
+        });
+        if (error)
+            throw error;
+        return res.json({ recorded: true });
+    }
+    catch (err) {
+        // Table may not be deployed yet — memory is enrichment, never fatal.
+        console.warn('[UniLecture Live] knowledge event not recorded:', err?.message || err);
+        return res.json({ recorded: false });
+    }
+});
+const LiveLessonPackSchema = zod_1.z.object({
+    captions: zod_1.z
+        .array(zod_1.z.object({ role: zod_1.z.enum(['user', 'model']), text: zod_1.z.string().max(4000) }))
+        .max(200),
+    slides: zod_1.z
+        .array(zod_1.z.object({ slideNumber: zod_1.z.number().int().min(1), text: zod_1.z.string().max(3000) }))
+        .max(100),
+    courseContext: zod_1.z.string().max(500).optional(),
+    lectureTitle: zod_1.z.string().max(500).optional(),
+});
+router.post('/live-lesson-pack', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinute: 10, maxConcurrent: 2 }), (0, quotaGuard_1.withAIQuota)('live_lecture_narration'), async (req, res) => {
+    const parsed = LiveLessonPackSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+        return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
+    }
+    try {
+        const { captions, slides, courseContext, lectureTitle } = parsed.data;
+        const transcript = captions
+            .map((c) => `${c.role === 'user' ? 'Student' : 'Professor Uni'}: ${c.text}`)
+            .join('\n')
+            .slice(-24000);
+        const slidesText = slides.map((s) => `Slide ${s.slideNumber}: ${s.text}`).join('\n').slice(0, 12000);
+        const prompt = [
+            'You are Professor Uni. From the live lesson transcript and slide contents below, build a study pack.',
+            `Course: ${courseContext || 'University course'}${lectureTitle ? ` — Lecture: "${lectureTitle}"` : ''}`,
+            '',
+            'SLIDE CONTENTS:',
+            slidesText || '(none provided)',
+            '',
+            'LESSON TRANSCRIPT:',
+            transcript || '(no transcript)',
+            '',
+            'Return ONLY valid JSON (no markdown fences):',
+            '{"summary":"3-5 sentence summary","keyPoints":["..."],"examTips":["..."],"practiceQuestions":[{"question":"...","answer":"..."}]}',
+            'Ground every item in the transcript/slides. Practice questions must be exam-style with a concise model answer.',
+        ].join('\n');
+        const generated = await generateLiveLectureJson(prompt, null, 3072);
+        if (!generated) {
+            return res.status(502).json({ error: 'lesson_pack_failed' });
+        }
+        let pack = null;
+        try {
+            const unfenced = generated.raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+            const start = unfenced.indexOf('{');
+            const end = unfenced.lastIndexOf('}');
+            if (start >= 0 && end > start)
+                pack = JSON.parse(unfenced.slice(start, end + 1));
+        }
+        catch {
+            pack = null;
+        }
+        if (!pack || typeof pack !== 'object') {
+            return res.status(502).json({ error: 'lesson_pack_failed' });
+        }
+        (0, quota_1.consumeUserQuota)(req.user.id, 'live_lecture_narration', quotaTier(req)).catch(() => { });
+        return res.json({
+            pack: {
+                summary: String(pack.summary || ''),
+                keyPoints: Array.isArray(pack.keyPoints) ? pack.keyPoints.map(String).slice(0, 12) : [],
+                examTips: Array.isArray(pack.examTips) ? pack.examTips.map(String).slice(0, 8) : [],
+                practiceQuestions: Array.isArray(pack.practiceQuestions)
+                    ? pack.practiceQuestions.slice(0, 8).map((q) => ({
+                        question: String(q?.question || ''),
+                        answer: String(q?.answer || ''),
+                    })).filter((q) => q.question)
+                    : [],
+            },
+            provider: generated.provider,
+        });
+    }
+    catch (err) {
+        console.error('[UniLecture Live] lesson-pack error:', err);
+        return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? err.message : undefined });
+    }
 });
 async function assertLectureOwned(req, res, lectureId) {
     // Lectures have no user_id column — ownership runs through the parent course.

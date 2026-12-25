@@ -23,7 +23,7 @@ import { apiFetch } from '@/lib/api/client';
 import { getOptimizedSlideUrl, isPlaceholderSlideUrl } from '@/lib/images';
 import { GeminiLiveClient, type LiveToolCall } from '@/lib/live-lecture/geminiLiveClient';
 import { LiveOrb } from '@/components/live-lecture/LiveOrb';
-import type { LiveSlide } from './UniLectureLivePlayer';
+import type { LiveSlide, LiveSpotlightRegion, WhiteboardStrokeInput } from './UniLectureLivePlayer';
 
 interface LiveConversationPanelProps {
   lectureId: string;
@@ -35,6 +35,10 @@ interface LiveConversationPanelProps {
   onLectureSwitch?: (lectureId: string) => void;
   courseName?: string | null;
   onExitToScript: () => void;
+  onSpotlightRegion?: (region: LiveSpotlightRegion) => void;
+  onDrawStroke?: (stroke: WhiteboardStrokeInput) => void;
+  onClearWhiteboard?: (slideIndex?: number) => void;
+  whiteboardCount?: number;
 }
 
 type LivePhase = 'idle' | 'connecting' | 'live' | 'ended' | 'error';
@@ -42,7 +46,12 @@ type LivePhase = 'idle' | 'connecting' | 'live' | 'ended' | 'error';
 interface Caption {
   role: 'user' | 'model';
   text: string;
+  at: number;
+  slideIndex: number;
 }
+
+type SlideControlMode = 'ai' | 'ask' | 'manual';
+type UnderstandingRating = 'got' | 'not_sure' | 'lost';
 
 const LIVE_TOOLS = [
   {
@@ -78,6 +87,49 @@ const LIVE_TOOLS = [
     description: 'Wrap up the lesson: give a brief recap and key exam tips, then say goodbye.',
     parameters: { type: 'OBJECT', properties: {} },
   },
+  {
+    name: 'spotlight_region',
+    description: 'Highlight a region of the current slide (percentages of slide width/height, 0-100) so the student looks at the exact element you are discussing.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        x: { type: 'NUMBER', description: 'Left edge as percentage of slide width (0-100)' },
+        y: { type: 'NUMBER', description: 'Top edge as percentage of slide height (0-100)' },
+        width: { type: 'NUMBER', description: 'Region width as percentage of slide width' },
+        height: { type: 'NUMBER', description: 'Region height as percentage of slide height' },
+        label: { type: 'STRING', description: 'Short label shown on the highlight' },
+      },
+      required: ['x', 'y', 'width', 'height'],
+    },
+  },
+  {
+    name: 'draw_stroke',
+    description: 'Draw a freehand stroke on the slide whiteboard (points as percentages 0-100 of slide width/height), for example an arrow or a sketch step.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        points: {
+          type: 'ARRAY',
+          description: 'Ordered points of the stroke',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              x: { type: 'NUMBER', description: 'X percentage 0-100' },
+              y: { type: 'NUMBER', description: 'Y percentage 0-100' },
+            },
+            required: ['x', 'y'],
+          },
+        },
+        label: { type: 'STRING', description: 'Short label written at the end of the stroke' },
+      },
+      required: ['points'],
+    },
+  },
+  {
+    name: 'clear_whiteboard',
+    description: 'Erase all whiteboard strokes on the current slide.',
+    parameters: { type: 'OBJECT', properties: {} },
+  },
 ];
 
 function slideTextFor(slide?: LiveSlide): string {
@@ -93,6 +145,24 @@ function deckOutline(slides: LiveSlide[]): string {
     return `Slide ${i + 1}: ${excerpt || '(visual slide)'}`;
   });
   return lines.join('\n').slice(0, 12000);
+}
+
+function tokenizeWords(text: string): Set<string> {
+  return new Set(
+    String(text || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 3)
+  );
+}
+
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let intersection = 0;
+  for (const w of a) if (b.has(w)) intersection++;
+  const union = new Set([...a, ...b]).size;
+  return union ? intersection / union : 0;
 }
 
 function bufferToBase64(buffer: ArrayBuffer): string {
@@ -115,6 +185,10 @@ export function LiveConversationPanel({
   onLectureSwitch,
   courseName,
   onExitToScript,
+  onSpotlightRegion,
+  onDrawStroke,
+  onClearWhiteboard,
+  whiteboardCount = 0,
 }: LiveConversationPanelProps) {
   const [phase, setPhase] = useState<LivePhase>('idle');
   const [captions, setCaptions] = useState<Caption[]>([]);
@@ -123,6 +197,16 @@ export function LiveConversationPanel({
   const [typedText, setTypedText] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
+  const [slideControl, setSlideControl] = useState<SlideControlMode>('ask');
+  const [pendingNav, setPendingNav] = useState<{ targetIdx: number; label: string } | null>(null);
+  const [understanding, setUnderstanding] = useState<UnderstandingRating | null>(null);
+  const [whyDepth, setWhyDepth] = useState(0);
+  const [examinerOn, setExaminerOn] = useState(false);
+  const [attentionPrompt, setAttentionPrompt] = useState(false);
+  const [replayQuery, setReplayQuery] = useState('');
+  const [packData, setPackData] = useState<any | null>(null);
+  const [packLoading, setPackLoading] = useState(false);
+  const [packError, setPackError] = useState<string | null>(null);
 
   const clientRef = useRef<GeminiLiveClient | null>(null);
   const slidesRef = useRef(slides);
@@ -131,6 +215,20 @@ export function LiveConversationPanel({
   const startedAtRef = useRef<number | null>(null);
   const sessionActiveRef = useRef(false);
   const coveredRef = useRef<Set<number>>(new Set());
+  const slideControlRef = useRef<SlideControlMode>('ask');
+  const pendingResolveRef = useRef<((allow: boolean) => void) | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
+  const ratingsRef = useRef<UnderstandingRating[]>([]);
+  const whyDepthRef = useRef(0);
+  const userTurnBufferRef = useRef('');
+  const prevUserTurnRef = useRef('');
+  const callbacksRef = useRef({ onSpotlightRegion, onDrawStroke, onClearWhiteboard });
+  const modelSpeakingRef = useRef(false);
+
+  useEffect(() => {
+    callbacksRef.current = { onSpotlightRegion, onDrawStroke, onClearWhiteboard };
+  }, [onSpotlightRegion, onDrawStroke, onClearWhiteboard]);
+  useEffect(() => { modelSpeakingRef.current = modelSpeaking; }, [modelSpeaking]);
   const wrapRequestedRef = useRef(false);
   const reconnectingRef = useRef(false);
   const captionsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -190,6 +288,11 @@ export function LiveConversationPanel({
     if (phase !== 'live') return;
     coveredRef.current.add(slideIndex + 1);
     void pushSlideFrame(slideIndex);
+    whyDepthRef.current = 0;
+    setWhyDepth(0);
+    clientRef.current?.sendContext(
+      `Student is now on slide ${slideIndex + 1} of ${slidesRef.current.length}.`
+    );
   }, [slideIndex, phase, pushSlideFrame]);
 
   const finishSession = useCallback(async () => {
@@ -214,6 +317,58 @@ export function LiveConversationPanel({
     }
   }, [lectureId]);
 
+  const touchActivity = useCallback(() => {
+    lastActivityRef.current = Date.now();
+    setAttentionPrompt(false);
+  }, []);
+
+  const logKnowledge = useCallback(async (
+    eventType: 'understanding' | 'checkpoint' | 'attention' | 'teach_back' | 'depth',
+    payload: { topic?: string; score?: number; metadata?: Record<string, unknown> }
+  ) => {
+    try {
+      await apiFetch('/ai/live-knowledge/event', {
+        method: 'POST',
+        body: JSON.stringify({
+          eventType,
+          lectureId,
+          slideNumber: slideIndexRef.current + 1,
+          topic: payload.topic,
+          score: payload.score,
+          metadata: payload.metadata || {},
+        }),
+      });
+    } catch {
+      // Fire-and-forget memory logging.
+    }
+  }, [lectureId]);
+
+  const resolvePendingNav = (allow: boolean) => {
+    const resolve = pendingResolveRef.current;
+    pendingResolveRef.current = null;
+    setPendingNav(null);
+    resolve?.(allow);
+  };
+
+  const setSlideControlMode = (mode: SlideControlMode) => {
+    setSlideControl(mode);
+    slideControlRef.current = mode;
+    if (pendingResolveRef.current) {
+      const resolve = pendingResolveRef.current;
+      pendingResolveRef.current = null;
+      setPendingNav(null);
+      resolve(false);
+    }
+    touchActivity();
+    clientRef.current?.sendContext(
+      mode === 'ai'
+        ? 'Slide control mode: AI drives. You may navigate slides with tools when teaching moves on.'
+        : mode === 'ask'
+          ? 'Slide control mode: ask first. Before navigating, the app will ask the student to confirm.'
+          : 'Slide control mode: MANUAL. The student drives navigation — do not call navigation tools; stay on the slide the student is viewing.'
+    );
+  };
+
   const executeTool = useCallback(async (call: LiveToolCall): Promise<Record<string, unknown>> => {
     const total = slidesRef.current.length;
     const navigateTo = (idx1Based: number) => {
@@ -223,26 +378,94 @@ export function LiveConversationPanel({
       window.setTimeout(() => void pushSlideFrame(idx), 350);
       return idx;
     };
+    const clampNum = (v: unknown, min: number, max: number, fallback: number) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+    };
+    const requestNavigation = async (targetIdx0: number, label: string): Promise<boolean> => {
+      const mode = slideControlRef.current;
+      if (mode === 'manual') return false;
+      if (mode === 'ai') return true;
+      return await new Promise<boolean>((resolve) => {
+        pendingResolveRef.current = resolve;
+        setPendingNav({ targetIdx: targetIdx0, label });
+        window.setTimeout(() => {
+          if (pendingResolveRef.current === resolve) {
+            pendingResolveRef.current = null;
+            setPendingNav(null);
+            resolve(false);
+          }
+        }, 12000);
+      });
+    };
+    const blocked = {
+      ok: false,
+      error: 'Navigation not approved. The student controls slides right now — stay on the current slide and keep teaching it.',
+    };
+    const targetSlideIdx = () =>
+      call.args.slideNumber
+        ? Math.max(0, Math.round(clampNum(call.args.slideNumber, 1, Math.max(1, total), slideIndexRef.current + 1)) - 1)
+        : slideIndexRef.current;
+
     switch (call.name) {
       case 'goto_slide': {
-        const idx = navigateTo(Number(call.args.slideNumber || 1));
+        const target = Math.round(clampNum(call.args.slideNumber, 1, Math.max(1, total), 1));
+        if (!(await requestNavigation(target - 1, `Slide ${target}`))) return blocked;
+        const idx = navigateTo(target);
         return { ok: true, slide: idx + 1, total };
       }
       case 'next_slide': {
-        const idx = navigateTo(slideIndexRef.current + 2);
+        const target = slideIndexRef.current + 2;
+        if (!(await requestNavigation(target - 1, `Slide ${target}`))) return blocked;
+        const idx = navigateTo(target);
         return { ok: true, slide: idx + 1, total };
       }
       case 'previous_slide': {
-        const idx = navigateTo(slideIndexRef.current);
+        const target = Math.max(1, slideIndexRef.current);
+        if (!(await requestNavigation(target - 1, `Slide ${target}`))) return blocked;
+        const idx = navigateTo(target);
         return { ok: true, slide: idx + 1, total };
       }
       case 'load_lecture': {
         const targetId = String(call.args.lectureId || '');
-        if (targetId && targetId !== lectureIdRef.current && onLectureSwitch) {
-          onLectureSwitch(targetId);
+        if (targetId && targetId !== lectureIdRef.current) {
+          const title = courseLectures?.find((l) => l.id === targetId)?.title;
+          if (!(await requestNavigation(slideIndexRef.current, title || 'the other lecture'))) return blocked;
+          onLectureSwitch?.(targetId);
           return { ok: true, switched: true, note: 'Lecture switched in the app; its slide frame will follow.' };
         }
         return { ok: true, outline: deckOutline(slidesRef.current) };
+      }
+      case 'spotlight_region': {
+        const slideIdx = targetSlideIdx();
+        callbacksRef.current.onSpotlightRegion?.({
+          x: clampNum(call.args.x, 0, 96, 10),
+          y: clampNum(call.args.y, 0, 96, 10),
+          width: clampNum(call.args.width, 4, 100, 30),
+          height: clampNum(call.args.height, 4, 100, 30),
+          label: call.args.label ? String(call.args.label).slice(0, 80) : undefined,
+          slideIndex: slideIdx,
+        });
+        return { ok: true, highlighted: true, slide: slideIdx + 1 };
+      }
+      case 'draw_stroke': {
+        const rawPoints = Array.isArray(call.args.points) ? call.args.points : [];
+        const points = rawPoints
+          .slice(0, 40)
+          .map((p: any) => ({ x: clampNum(p?.x, 0, 100, 0), y: clampNum(p?.y, 0, 100, 0) }))
+          .filter((p, i, arr) => i === 0 || p.x !== arr[i - 1].x || p.y !== arr[i - 1].y);
+        if (points.length < 2) return { error: 'draw_stroke needs at least 2 points' };
+        const slideIdx = targetSlideIdx();
+        callbacksRef.current.onDrawStroke?.({
+          points,
+          label: call.args.label ? String(call.args.label).slice(0, 80) : undefined,
+          slideIndex: slideIdx,
+        });
+        return { ok: true, points: points.length, slide: slideIdx + 1 };
+      }
+      case 'clear_whiteboard': {
+        callbacksRef.current.onClearWhiteboard?.(targetSlideIdx());
+        return { ok: true, cleared: true };
       }
       case 'end_lecture': {
         wrapRequestedRef.current = true;
@@ -251,7 +474,7 @@ export function LiveConversationPanel({
       default:
         return { error: `unknown tool ${call.name}` };
     }
-  }, [onSlideChange, onLectureSwitch, pushSlideFrame]);
+  }, [onSlideChange, onLectureSwitch, pushSlideFrame, courseLectures]);
 
   const startSession = useCallback(async (resume = false) => {
     setPhase('connecting');
@@ -260,6 +483,7 @@ export function LiveConversationPanel({
       setCaptions([]);
       coveredRef.current = new Set([slideIndexRef.current + 1]);
       startedAtRef.current = Date.now();
+      lastActivityRef.current = Date.now();
     }
     try {
       const data = await apiFetch('/ai/live-session', {
@@ -276,14 +500,28 @@ export function LiveConversationPanel({
       const client = new GeminiLiveClient({
         onTranscript: (role, text) => {
           if (!mountedRef.current) return;
+          touchActivity();
+          if (role === 'user') {
+            userTurnBufferRef.current += text;
+          } else if (userTurnBufferRef.current.trim()) {
+            // Model started responding: detect a repeated question and ask
+            // for a different explanation instead of repeating itself.
+            const current = tokenizeWords(userTurnBufferRef.current);
+            const prev = tokenizeWords(prevUserTurnRef.current);
+            if (prev.size >= 4 && jaccardSimilarity(current, prev) > 0.65) {
+              clientRef.current?.sendText('[Student repeated a similar question. Explain the same idea differently with a concrete example or analogy, briefly, then continue.]');
+            }
+            prevUserTurnRef.current = userTurnBufferRef.current;
+            userTurnBufferRef.current = '';
+          }
           setCaptions((prev) => {
             const last = prev[prev.length - 1];
             if (last && last.role === role) {
               const next = [...prev];
-              next[next.length - 1] = { role, text: last.text + text };
+              next[next.length - 1] = { ...last, text: last.text + text };
               return next.slice(-80);
             }
-            return [...prev.slice(-79), { role, text }];
+            return [...prev.slice(-79), { role, text, at: Date.now(), slideIndex: slideIndexRef.current + 1 }];
           });
         },
         onToolCall: executeTool,
@@ -322,6 +560,15 @@ export function LiveConversationPanel({
       });
       await client.startMic();
       client.setMuted(muted);
+      client.sendContext(
+        `Context: this lecture has ${slidesRef.current.length} slides. The student is currently on slide ${slideIndexRef.current + 1}. Slide control mode: ${
+          slideControlRef.current === 'ai'
+            ? 'AI drives navigation'
+            : slideControlRef.current === 'ask'
+              ? 'navigation needs student confirmation'
+              : 'manual — student drives navigation'
+        }.`
+      );
       client.sendText(
         resume
           ? 'Hello Professor Uni, we were just speaking — please continue teaching from where we left off.'
@@ -351,6 +598,17 @@ export function LiveConversationPanel({
   const phaseRef = useRef(phase);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
+  // Attention-aware pacing: 30s of no student activity while live prompts a
+  // gentle check-in instead of letting the lesson drift unattended.
+  useEffect(() => {
+    if (phase !== 'live') return;
+    const id = window.setInterval(() => {
+      if (phaseRef.current !== 'live' || modelSpeakingRef.current) return;
+      if (Date.now() - lastActivityRef.current > 30000) setAttentionPrompt(true);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [phase]);
+
   const sendTyped = () => {
     const text = typedText.trim();
     if (!text) return;
@@ -369,6 +627,110 @@ export function LiveConversationPanel({
     clientRef.current?.sendText(
       'Let\'s wrap up: give a brief recap of what we covered and the key exam tips, then say goodbye.'
     );
+  };
+
+  const fmtElapsed = (at: number) => {
+    if (!startedAtRef.current) return '0:00';
+    const s = Math.max(0, Math.floor((at - startedAtRef.current) / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  const sendInstruction = (text: string) => {
+    touchActivity();
+    clientRef.current?.sendText(text);
+  };
+
+  const rateUnderstanding = (rating: UnderstandingRating) => {
+    touchActivity();
+    setUnderstanding(rating);
+    ratingsRef.current = [...ratingsRef.current.slice(-2), rating];
+    const score = rating === 'got' ? 1 : rating === 'not_sure' ? 0 : -1;
+    void logKnowledge('understanding', {
+      score,
+      topic: `Slide ${slideIndexRef.current + 1}`,
+      metadata: { rating },
+    });
+    if (rating !== 'got') {
+      sendInstruction(
+        `[Understanding check: ${rating === 'lost' ? 'I am lost' : 'I am not sure'}] Please slow down, rebuild this idea more simply with an analogy or example, then check my understanding again.`
+      );
+      const negatives = ratingsRef.current.filter((r) => r !== 'got').length;
+      if (negatives >= 2) {
+        void logKnowledge('attention', {
+          score: -0.5,
+          topic: `Slide ${slideIndexRef.current + 1}`,
+          metadata: { signal: 'repeated_not_sure' },
+        });
+      }
+    }
+  };
+
+  const handleWhy = () => {
+    const next = Math.min(4, whyDepthRef.current + 1);
+    whyDepthRef.current = next;
+    setWhyDepth(next);
+    sendInstruction(
+      `[Why stack level ${next}] Go one level deeper on why that is true — underlying reason, mechanism, first principle, then exam implication. Keep it spoken and brief.`
+    );
+  };
+
+  const toggleExaminer = () => {
+    const next = !examinerOn;
+    setExaminerOn(next);
+    sendInstruction(
+      next
+        ? '[Examiner mode ON] From now on, ask me exam-style questions one at a time based on the current slide and common past-paper patterns. Wait for my answer, then mark it strictly but fairly before the next question.'
+        : '[Examiner mode OFF] Return to normal teaching and continue from the current slide.'
+    );
+  };
+
+  const generateLessonPack = async () => {
+    setPackLoading(true);
+    setPackError(null);
+    try {
+      const data = await apiFetch('/ai/live-lesson-pack', {
+        method: 'POST',
+        body: JSON.stringify({
+          captions: captions.map((c) => ({ role: c.role, text: c.text })),
+          slides: slidesRef.current.map((s, i) => ({
+            slideNumber: i + 1,
+            text: slideTextFor(s).slice(0, 2000),
+          })),
+          courseContext: courseName || undefined,
+        }),
+      });
+      if (!data?.pack) throw new Error('pack_failed');
+      setPackData(data.pack);
+    } catch {
+      setPackError('Could not generate the study pack right now. Try again in a moment.');
+    } finally {
+      setPackLoading(false);
+    }
+  };
+
+  const downloadPack = () => {
+    if (!packData) return;
+    const lines: string[] = ['# UniLecture Live — Study Pack', ''];
+    if (packData.summary) lines.push('## Summary', String(packData.summary), '');
+    if (packData.keyPoints?.length) {
+      lines.push('## Key Points', ...packData.keyPoints.map((k: string) => `- ${k}`), '');
+    }
+    if (packData.examTips?.length) {
+      lines.push('## Exam Tips', ...packData.examTips.map((k: string) => `- ${k}`), '');
+    }
+    if (packData.practiceQuestions?.length) {
+      lines.push('## Practice Questions');
+      for (const q of packData.practiceQuestions) {
+        lines.push(`\n**Q:** ${q.question}`, `**A:** ${q.answer}`);
+      }
+      lines.push('');
+    }
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'unilecture-lesson-pack.md';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   if (phase === 'idle') {
@@ -451,6 +813,10 @@ export function LiveConversationPanel({
     );
   }
 
+  const filteredCaptions = captions.filter(
+    (c) => !replayQuery.trim() || c.text.toLowerCase().includes(replayQuery.trim().toLowerCase())
+  );
+
   if (phase === 'ended') {
     return (
       <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3">
@@ -481,6 +847,100 @@ export function LiveConversationPanel({
             New conversation
           </button>
         </div>
+
+        <div className="space-y-2 border-t border-emerald-600/20 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="min-w-40 flex-1 text-sm font-bold text-foreground">Study pack from this lesson</p>
+            <button
+              type="button"
+              disabled={packLoading}
+              onClick={() => void generateLessonPack()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-bold disabled:opacity-50 hover:opacity-90"
+            >
+              {packLoading ? <Loader2 size={14} className="animate-spin" /> : <BookOpen size={14} />}
+              {packData ? 'Regenerate' : 'Generate study pack'}
+            </button>
+            {packData && (
+              <button
+                type="button"
+                onClick={downloadPack}
+                className="inline-flex h-9 items-center rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
+              >
+                Download notes
+              </button>
+            )}
+          </div>
+          {packError && <p className="text-sm text-rose-600 dark:text-rose-400">{packError}</p>}
+          {packData && (
+            <div className="space-y-2.5 text-sm leading-relaxed text-foreground">
+              {packData.summary && <p>{packData.summary}</p>}
+              {packData.keyPoints?.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#00004E] dark:text-[#D89A06]">Key points</p>
+                  <ul className="ml-5 list-disc space-y-1">
+                    {packData.keyPoints.map((point: string, i: number) => (
+                      <li key={i}>{point}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {packData.examTips?.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#8a6104] dark:text-[#D89A06]">Exam tips</p>
+                  <ul className="ml-5 list-disc space-y-1">
+                    {packData.examTips.map((tip: string, i: number) => (
+                      <li key={i}>{tip}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {packData.practiceQuestions?.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#00004E] dark:text-[#D89A06]">Practice questions</p>
+                  {packData.practiceQuestions.map((q: any, i: number) => (
+                    <div key={i} className="rounded-lg border border-border bg-background/70 p-3">
+                      <p className="font-medium">{q.question}</p>
+                      <p className="mt-1 text-muted-foreground"><span className="font-bold text-foreground">Answer: </span>{q.answer}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2 border-t border-emerald-600/20 pt-3">
+          <p className="text-sm font-bold text-foreground">Replay moments</p>
+          <input
+            value={replayQuery}
+            onChange={(e) => setReplayQuery(e.target.value)}
+            placeholder="Search what was said…"
+            className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-[#D89A06]"
+          />
+          <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+            {filteredCaptions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {captions.length ? 'No matches for that search.' : 'No transcript captured this session.'}
+              </p>
+            ) : (
+              filteredCaptions.map((c, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => onSlideChange(Math.max(0, c.slideIndex - 1))}
+                  className="w-full rounded-lg border border-border bg-background/70 px-3 py-2 text-left hover:border-[#D89A06] transition-colors"
+                  title="Jump to this slide"
+                >
+                  <span className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                    <span>{c.role === 'user' ? 'You' : 'Professor Uni'} · Slide {c.slideIndex}</span>
+                    <span className="tabular-nums">{fmtElapsed(c.at)}</span>
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-foreground">{c.text}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
       </div>
     );
   }
@@ -505,6 +965,133 @@ export function LiveConversationPanel({
           </p>
         </div>
       </div>
+
+      {/* Slide control mode */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Slides</span>
+        {([['ai', 'AI drives'], ['ask', 'Ask me'], ['manual', 'I drive']] as const).map(([mode, label]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => setSlideControlMode(mode)}
+            className={cn(
+              'rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors',
+              slideControl === mode
+                ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]'
+                : 'border border-border text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {pendingNav && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#D89A06]/50 bg-[#D89A06]/10 px-3.5 py-2.5">
+          <p className="min-w-0 flex-1 basis-48 text-sm font-medium text-foreground">
+            Professor Uni wants to move to <strong>{pendingNav.label}</strong>.
+          </p>
+          <button
+            type="button"
+            onClick={() => resolvePendingNav(true)}
+            className="inline-flex h-9 items-center rounded-lg bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-bold hover:opacity-90"
+          >
+            Move
+          </button>
+          <button
+            type="button"
+            onClick={() => resolvePendingNav(false)}
+            className="inline-flex h-9 items-center rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted"
+          >
+            Stay here
+          </button>
+        </div>
+      )}
+
+      {/* Understanding meter */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">How is this landing?</span>
+        <button
+          type="button"
+          onClick={() => rateUnderstanding('got')}
+          className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors', understanding === 'got' ? 'bg-emerald-600 text-white' : 'border border-emerald-600/50 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10')}
+        >
+          Got it
+        </button>
+        <button
+          type="button"
+          onClick={() => rateUnderstanding('not_sure')}
+          className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors', understanding === 'not_sure' ? 'bg-[#D89A06] text-[#00004E]' : 'border border-[#D89A06]/60 text-[#8a6104] dark:text-[#D89A06] hover:bg-[#D89A06]/10')}
+        >
+          Not sure
+        </button>
+        <button
+          type="button"
+          onClick={() => rateUnderstanding('lost')}
+          className={cn('rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors', understanding === 'lost' ? 'bg-rose-600 text-white' : 'border border-rose-500/50 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10')}
+        >
+          Lost
+        </button>
+      </div>
+
+      {/* Quick teaching actions */}
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <button type="button" onClick={handleWhy} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors">
+          Why?{whyDepth > 0 ? ` ×${whyDepth}` : ''}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void logKnowledge('teach_back', { topic: `Slide ${slideIndexRef.current + 1}` });
+            sendInstruction('[Teach-back] Ask me one teach-back question about the most recent concept so I can explain it back in my own words. Wait for my answer.');
+          }}
+          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+        >
+          Teach back
+        </button>
+        <button type="button" onClick={() => sendInstruction('[Adjustment: simpler] Explain the current concept more simply with an everyday analogy, then continue.')} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors">
+          Simpler
+        </button>
+        <button type="button" onClick={() => sendInstruction('[Adjustment: deeper] Go deeper on the current concept: mechanisms, trade-offs, and edge cases.')} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors">
+          Deeper
+        </button>
+        <button type="button" onClick={() => sendInstruction('[Adjustment: faster] Speed up: be concise and focus only on the highest-yield exam points.')} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors">
+          Faster
+        </button>
+        <button
+          type="button"
+          onClick={toggleExaminer}
+          className={cn(
+            'inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold transition-colors',
+            examinerOn ? 'bg-[#D89A06] text-[#00004E]' : 'border border-border bg-background text-foreground hover:bg-muted'
+          )}
+        >
+          <GraduationCap size={13} /> Examiner {examinerOn ? 'on' : 'off'}
+        </button>
+        <button type="button" onClick={() => sendInstruction('Highlight the most important element on this slide with spotlight_region, then explain it.')} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-[#D89A06]/60 bg-[#D89A06]/10 px-3 text-xs font-semibold text-[#8a6104] dark:text-[#D89A06] hover:bg-[#D89A06]/20 transition-colors">
+          Spotlight key point
+        </button>
+        {whiteboardCount > 0 && (
+          <button type="button" onClick={() => onClearWhiteboard?.(slideIndexRef.current)} className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted transition-colors">
+            Clear board
+          </button>
+        )}
+      </div>
+
+      {attentionPrompt && phase === 'live' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5">
+          <p className="min-w-0 flex-1 basis-48 text-sm font-medium text-foreground">Still with me?</p>
+          <button type="button" onClick={touchActivity} className="inline-flex h-9 items-center rounded-lg bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-bold hover:opacity-90">
+            I&apos;m here
+          </button>
+          <button type="button" onClick={() => sendInstruction('[Student check-in] Please explain the current concept differently, with a fresh analogy or concrete example.')} className="inline-flex h-9 items-center rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted">
+            Explain differently
+          </button>
+          <button type="button" onClick={() => sendInstruction('[Student check-in] Give me a 20-second mental reset with a memorable anchor for the current slide, then gently continue.')} className="inline-flex h-9 items-center rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-muted">
+            Quick break
+          </button>
+        </div>
+      )}
 
       <div
         ref={captionsScrollRef}

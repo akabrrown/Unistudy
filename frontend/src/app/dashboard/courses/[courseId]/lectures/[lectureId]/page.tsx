@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { FocusTimer, FocusTimerRef } from '@/components/study/FocusTimer'
 import { CalculatorPanel } from '@/components/study/CalculatorPanel'
 import { TutorFeedbackView } from '@/components/study/TutorFeedbackView'
-import { UniLectureLivePlayer } from '@/components/live-lecture/UniLectureLivePlayer'
+import { UniLectureLivePlayer, type LiveSpotlightRegion, type WhiteboardStrokeInput } from '@/components/live-lecture/UniLectureLivePlayer'
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo'
 import { generateSlideExplanation } from '@/app/actions/explain'
 import { downloadLecturePack } from '@/lib/downloadPack'
@@ -204,6 +204,32 @@ export default function LectureViewer() {
   const [isDrawMode, setIsDrawMode] = useState(false)
   const [isNotesOpen, setIsNotesOpen] = useState(false)
   const [showLiveLecture, setShowLiveLecture] = useState(() => searchParams?.get('live') === '1')
+  const [liveSpotlight, setLiveSpotlight] = useState<(LiveSpotlightRegion & { key: number }) | null>(null)
+  const [whiteboardStrokes, setWhiteboardStrokes] = useState<Record<number, WhiteboardStrokeInput[]>>({})
+
+  useEffect(() => {
+    if (!liveSpotlight) return
+    const t = window.setTimeout(() => setLiveSpotlight(null), 7000)
+    return () => window.clearTimeout(t)
+  }, [liveSpotlight])
+
+  const handleSpotlightRegion = (region: LiveSpotlightRegion) => {
+    setLiveSpotlight({ ...region, key: Date.now() })
+  }
+  const handleDrawStroke = (stroke: WhiteboardStrokeInput) => {
+    setWhiteboardStrokes((prev) => ({
+      ...prev,
+      [stroke.slideIndex]: [...(prev[stroke.slideIndex] || []), stroke],
+    }))
+  }
+  const handleClearWhiteboard = (idx?: number) => {
+    setWhiteboardStrokes((prev) => {
+      if (idx === undefined) return {}
+      const next = { ...prev }
+      delete next[idx]
+      return next
+    })
+  }
   const [showExplanation, setShowExplanation] = useState(true)
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
@@ -1817,6 +1843,52 @@ export default function LectureViewer() {
                           onError={handleSlideImgError}
                           draggable={false}
                         />
+                        {showLiveLecture && liveSpotlight?.slideIndex === slideIndex && (
+                          <div
+                            key={liveSpotlight.key}
+                            className="pointer-events-none absolute z-20 rounded-xl border-2 border-[#D89A06] bg-[#D89A06]/15 shadow-lg shadow-[#D89A06]/20"
+                            style={{
+                              left: `${liveSpotlight.x}%`,
+                              top: `${liveSpotlight.y}%`,
+                              width: `${liveSpotlight.width}%`,
+                              height: `${liveSpotlight.height}%`,
+                            }}
+                          >
+                            {liveSpotlight.label && (
+                              <span className="absolute -top-6 left-0 max-w-full truncate rounded-md bg-[#00004E] px-2 py-0.5 text-[10px] font-bold text-white dark:bg-[#D89A06] dark:text-[#00004E]">
+                                {liveSpotlight.label}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {showLiveLecture && (whiteboardStrokes[slideIndex]?.length ? (
+                          <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                            {(whiteboardStrokes[slideIndex] || []).map((stroke, si) => (
+                              <g key={si}>
+                                <polyline
+                                  points={stroke.points.map((p) => `${p.x},${p.y}`).join(' ')}
+                                  fill="none"
+                                  stroke="#D89A06"
+                                  strokeWidth={2.5}
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  vectorEffect="non-scaling-stroke"
+                                />
+                                {stroke.label && stroke.points.length > 0 && (
+                                  <text
+                                    x={stroke.points[stroke.points.length - 1].x}
+                                    y={Math.max(4, stroke.points[stroke.points.length - 1].y - 2)}
+                                    fill="#D89A06"
+                                    fontSize="4"
+                                    fontWeight="700"
+                                  >
+                                    {stroke.label}
+                                  </text>
+                                )}
+                              </g>
+                            ))}
+                          </svg>
+                        ) : null)}
                       </div>
                     </div>
                   );
@@ -2184,6 +2256,10 @@ export default function LectureViewer() {
             onLectureSwitch={switchToLecture}
             courseName={courseContext}
             onClose={() => setShowLiveLecture(false)}
+            onSpotlightRegion={handleSpotlightRegion}
+            onDrawStroke={handleDrawStroke}
+            onClearWhiteboard={handleClearWhiteboard}
+            whiteboardCount={(whiteboardStrokes[slideIndex] || []).length}
           />
         )}
 
