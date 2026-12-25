@@ -89,9 +89,10 @@ async function callWithFallback(
   throw lastErr;
 }
 
-router.post('/search-math', withAIQuota('answer_improver'), async (req: Request, res: Response) => {
+router.post('/search-math', protectExpensiveEndpoint({ maxPerMinute: 20, maxConcurrent: 2 }), withAIQuota('answer_improver'), async (req: Request, res: Response) => {
   try {
-    const { type, query } = req.body;
+    const type = String(req.body?.type || '').slice(0, 40);
+    const query = String(req.body?.query || '').slice(0, 300);
     if (!type || !query) return res.status(400).json({ error: 'Missing type or query' });
 
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
@@ -507,9 +508,12 @@ router.post('/ask', protectExpensiveEndpoint({ maxPerMinute: 20, maxConcurrent: 
 });
 
 // For specific routes that use the middleware strictly:
-router.post('/calculator', withAIQuota('calculator'), async (req: Request, res: Response) => {
-  const { problem = '', subject = 'Mathematics', level = 'Undergraduate' } = req.body || {};
-  if (!String(problem).trim()) {
+router.post('/calculator', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 3 }), withAIQuota('calculator'), async (req: Request, res: Response) => {
+  const body = req.body || {};
+  const problem = String(body.problem || '').slice(0, 8000);
+  const subject = String(body.subject || 'Mathematics').slice(0, 120);
+  const level = String(body.level || 'Undergraduate').slice(0, 120);
+  if (!problem.trim()) {
     return res.status(400).json({ error: 'Problem text is required' });
   }
 
@@ -950,7 +954,7 @@ The quote must reference their actual situation naturally (e.g. "You have an Eng
   }
 });
 
-router.post('/study-break', withAIQuota('break_suggestion'), async (req: Request, res: Response) => {
+router.post('/study-break', protectExpensiveEndpoint({ maxPerMinute: 30, maxConcurrent: 3 }), withAIQuota('break_suggestion'), async (req: Request, res: Response) => {
   try {
     const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -1721,7 +1725,7 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
   }
 });
 
-router.post('/live-session/end', async (req: Request, res: Response) => {
+router.post('/live-session/end', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), async (req: Request, res: Response) => {
   const parsed = LiveSessionEndSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
@@ -1765,7 +1769,7 @@ const LiveKnowledgeEventSchema = z.object({
   metadata: z.any().optional(),
 });
 
-router.post('/live-knowledge/event', async (req: Request, res: Response) => {
+router.post('/live-knowledge/event', protectExpensiveEndpoint({ maxPerMinute: 120, maxConcurrent: 6 }), async (req: Request, res: Response) => {
   const parsed = LiveKnowledgeEventSchema.safeParse(req.body || {});
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
@@ -1903,7 +1907,7 @@ async function assertLectureOwned(req: Request, res: Response, lectureId: string
   return true;
 }
 
-router.post('/live-lecture/session', async (req: Request, res: Response) => {
+router.post('/live-lecture/session', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), async (req: Request, res: Response) => {
   const parsed = LiveLectureSessionSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
@@ -1926,7 +1930,7 @@ router.post('/live-lecture/session', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/live-lecture/checkpoint', async (req: Request, res: Response) => {
+router.post('/live-lecture/checkpoint', protectExpensiveEndpoint({ maxPerMinute: 120, maxConcurrent: 6 }), async (req: Request, res: Response) => {
   const parsed = LiveLectureCheckpointLogSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
