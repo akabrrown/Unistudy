@@ -151,10 +151,11 @@ router.get('/calendar-events', authenticateUser, async (req: Request, res: Respo
     .from('calendar_events')
     .select('*')
     .eq('user_id', req.user!.id)
-    .order('date', { ascending: true });
+    .order('date', { ascending: true })
+    .limit(500);
     
   if (error) return res.status(500).json({ error: 'Internal server error', details: process.env.NODE_ENV === 'development' ? error.message : undefined });
-  res.json(data);
+  res.json(data || []);
 });
 
 router.post('/calendar-events', authenticateUser, async (req: Request, res: Response) => {
