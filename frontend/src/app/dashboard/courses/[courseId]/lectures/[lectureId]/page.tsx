@@ -203,7 +203,7 @@ export default function LectureViewer() {
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [isDrawMode, setIsDrawMode] = useState(false)
   const [isNotesOpen, setIsNotesOpen] = useState(false)
-  const [showLiveLecture, setShowLiveLecture] = useState(false)
+  const [showLiveLecture, setShowLiveLecture] = useState(() => searchParams?.get('live') === '1')
   const [showExplanation, setShowExplanation] = useState(true)
   const [isFocusMode, setIsFocusMode] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)

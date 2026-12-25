@@ -62,6 +62,7 @@ export async function GET() {
     { id: 'cloudinary', label: 'Cloudinary (file storage)', env: 'CLOUDINARY_API_KEY', models: [] },
     { id: 'supabase', label: 'Supabase', env: 'SUPABASE_SERVICE_ROLE_KEY', models: [] },
     { id: 'upsa', label: 'UPSA-Virtual archive', env: 'UPSA_MOODLE_USERNAME', models: [] },
+    { id: 'elevenlabs', label: 'ElevenLabs (lecture voice)', env: 'ELEVENLABS_API_KEY', models: [] },
   ].map((p) => ({
     ...p,
     configured: Boolean(process.env[p.env]),

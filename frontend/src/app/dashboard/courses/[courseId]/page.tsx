@@ -25,6 +25,7 @@ import {
   RotateCcw,
   Archive,
   ArchiveRestore,
+  Radio,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { motion } from 'motion/react';
@@ -485,6 +486,14 @@ export default function CanvasCourseWorkspacePage() {
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
                         Open Slide Deck
+                      </Link>
+                      <Link
+                        href={`/dashboard/courses/${courseId}/lectures/${lec.id}?live=1`}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#D89A06] bg-[#D89A06]/10 text-[#8a6104] hover:bg-[#D89A06]/20 dark:text-[#D89A06] px-4 py-2 text-xs font-bold transition-colors cursor-pointer"
+                        title="Listen to this lecture narrated aloud by Professor Uni"
+                      >
+                        <Radio className="w-3.5 h-3.5" />
+                        Listen Live
                       </Link>
                       <Link
                         href={`/dashboard/courses/${courseId}/flashcards`}

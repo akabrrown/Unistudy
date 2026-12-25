@@ -3,7 +3,7 @@ import {
   LayoutDashboard, BrainCircuit, BookOpen, CalendarDays, Camera, FileText, LineChart,
   Accessibility, CreditCard, PlaySquare, User as UserIcon, Award, Calculator, Plus,
   Archive, Upload, Clock, Pin, Compass, Target, Timer, Search, Shield, Users, Settings, Gift,
-  Activity, ShieldAlert, Cpu, Mail, UserPlus, Building, Globe, LifeBuoy, CloudDownload, MessageSquare,
+  Activity, ShieldAlert, Cpu, Mail, UserPlus, Building, Globe, LifeBuoy, CloudDownload, MessageSquare, Radio,
 } from 'lucide-react';
 
 export type AppRole = 'student' | 'admin';
@@ -74,6 +74,7 @@ export const ADMIN_NAV_GROUPS = [
     { id:'admin-courses', label:'Course Registry', href:'/admin/courses', icon:BookOpen },
     { id:'admin-content', label:'Content Moderation', href:'/admin/content', icon:ShieldAlert },
     { id:'admin-past-papers-sync', label:'Past Questions Sync', href:'/admin/past-papers-sync', icon:CloudDownload },
+    { id:'admin-live-lecture', label:'UniLecture Live', href:'/admin/live-lecture', icon:Radio },
     { id:'admin-institutions', label:'UPSA Faculties', href:'/admin/institution-counts', icon:Building },
   ]},
   { title: 'Operations', items: [
