@@ -7,7 +7,7 @@ exports.checkUserQuota = checkUserQuota;
 exports.consumeUserQuota = consumeUserQuota;
 const redis_1 = require("../redis");
 const supabase_1 = require("../supabase");
-const quota_1 = require("@unistudy/shared/constants/quota");
+const quota_1 = require("../../../../shared/constants/quota");
 async function getDualTierWallet(userId) {
     try {
         const { data: rpcData, error: rpcErr } = await supabase_1.supabaseAdmin.rpc('get_or_refill_wallet', { p_user_id: userId });

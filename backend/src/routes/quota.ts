@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { authenticateUser } from '../middleware/auth';
 import { getUserQuota, getCreditBalance } from '../lib/ai/quota';
-import { FEATURE_COSTS, Feature, FEATURE_PROVIDER_MAP, FREE_DAILY_ALLOWANCES } from '@unistudy/shared/constants/quota';
+import { FEATURE_COSTS, Feature, FEATURE_PROVIDER_MAP, FREE_DAILY_ALLOWANCES } from '../../../shared/constants/quota';
 import { TTLCache } from '../../../shared/lib/cpuOptimization';
 import { supabaseAdmin } from '../lib/supabase';
 

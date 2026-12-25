@@ -9,7 +9,7 @@ import {
   MODEL_MULTIPLIERS,
   DUAL_TIER_CONFIG,
   DualTierWalletInfo,
-} from '@unistudy/shared/constants/quota';
+} from '../../../../shared/constants/quota';
 
 export type QuotaCheckResult = {
   allowed: boolean

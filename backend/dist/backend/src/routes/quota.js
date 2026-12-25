@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
 const auth_1 = require("../middleware/auth");
 const quota_1 = require("../lib/ai/quota");
-const quota_2 = require("@unistudy/shared/constants/quota");
+const quota_2 = require("../../../shared/constants/quota");
 const cpuOptimization_1 = require("../../../shared/lib/cpuOptimization");
 const supabase_1 = require("../lib/supabase");
 const router = (0, express_1.Router)();
