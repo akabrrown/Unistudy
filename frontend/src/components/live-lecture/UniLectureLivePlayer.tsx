@@ -108,6 +108,8 @@ export function UniLectureLivePlayer({
   const suppressTranscribeRef = useRef(false);
   const speechInputRef = useRef<{ stop: () => void } | null>(null);
   const prevSlideIndexRef = useRef(slideIndex);
+  const transcriptScrollRef = useRef<HTMLDivElement | null>(null);
+  const segmentRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   if (!engineRef.current && typeof window !== 'undefined') {
     engineRef.current = new LiveLectureSpeech();
@@ -532,6 +534,19 @@ export function UniLectureLivePlayer({
     };
   }, []);
 
+  // Keep the active transcript segment visible without scrolling the page.
+  useEffect(() => {
+    if (!showTranscript || state !== 'speaking') return;
+    const container = transcriptScrollRef.current;
+    const el = segmentRefs.current[activeChunk];
+    if (container && el) {
+      container.scrollTo({
+        top: el.offsetTop - container.clientHeight / 2 + el.clientHeight / 2,
+        behavior: 'smooth',
+      });
+    }
+  }, [activeChunk, showTranscript, state]);
+
   const submitCheckpointAnswer = async (answerOverride?: string) => {
     speechInputRef.current?.stop();
     setInterimText('');
@@ -589,22 +604,49 @@ export function UniLectureLivePlayer({
     ? Math.min(100, ((slideIndex + (chunks.length ? activeChunk / chunks.length : 0)) / slides.length) * 100)
     : 0;
 
+  const statusInfo = (() => {
+    switch (state) {
+      case 'loading': return { label: 'Preparing narration…', dot: 'bg-[#D89A06] animate-pulse' };
+      case 'speaking': return { label: 'Narrating', dot: 'bg-emerald-500 animate-pulse' };
+      case 'paused': return { label: 'Paused', dot: 'bg-muted-foreground' };
+      case 'asking': return { label: recording ? 'Recording…' : speechInput.isListening ? 'Listening…' : 'Ask', dot: 'bg-[#D89A06] animate-pulse' };
+      case 'answering': return { label: 'Answering…', dot: 'bg-[#D89A06] animate-pulse' };
+      case 'checkpoint-loading': return { label: 'Preparing checkpoint…', dot: 'bg-[#D89A06] animate-pulse' };
+      case 'checkpoint': return { label: 'Checkpoint', dot: 'bg-[#00004E] dark:bg-[#D89A06]' };
+      case 'checkpoint-grading': return { label: 'Grading…', dot: 'bg-[#D89A06] animate-pulse' };
+      case 'done': return { label: 'Complete', dot: 'bg-emerald-500' };
+      case 'error': return { label: 'Error', dot: 'bg-rose-500' };
+      default: return { label: 'Ready', dot: 'bg-muted-foreground' };
+    }
+  })();
+
+  const currentSegment = script?.segments[activeChunk] || null;
+  const estimatedMinutes = Math.max(1, Math.round((slides.length * 75) / 60));
+  const isIdleHero = state === 'idle' && !script;
+
   return (
-    <div className="flex-shrink-0 border-t border-border bg-card px-3 sm:px-6 py-3 space-y-2.5">
+    <section
+      aria-label="UniLecture Live player"
+      className="flex-shrink-0 border-t-2 border-[#00004E]/15 dark:border-[#D89A06]/40 bg-card"
+    >
+      <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 py-3 sm:py-4 space-y-3 max-h-[74vh] overflow-y-auto">
       {/* Header row */}
-      <div className="flex items-center gap-2">
-        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]">
-          <Radio size={15} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]">
+          <Radio size={17} />
         </span>
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-foreground leading-tight">UniLecture Live</p>
-          <p className="text-[11px] text-muted-foreground leading-tight">
+        <div className="min-w-0 flex-1 basis-44">
+          <p className="text-sm font-bold text-foreground leading-tight">UniLecture Live</p>
+          <p className="text-[11px] text-muted-foreground leading-tight truncate">
             Slide {slideIndex + 1} of {slides.length}
             {speechMode ? ` · ${speechMode === 'elevenlabs' ? 'Studio voice' : 'Device voice'}` : ''}
-            {state === 'speaking' ? ' · narrating…' : state === 'loading' ? ' · preparing narration…' : ''}
           </p>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground">
+          <span className={cn('h-2 w-2 rounded-full', statusInfo.dot)} />
+          {statusInfo.label}
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setCheckpointsEnabled((v) => !v)}
@@ -640,21 +682,94 @@ export function UniLectureLivePlayer({
         </div>
       </div>
 
-      {/* Progress */}
-      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-        <div
-          className="h-full bg-[#D89A06] transition-all duration-500"
-          style={{ width: `${progressPct}%` }}
-        />
-      </div>
+      {/* Progress: one segment per slide (single bar for very long decks) */}
+      {slides.length > 0 && slides.length <= 80 ? (
+        <div className="flex gap-1" aria-hidden="true">
+          {slides.map((_, i) => (
+            <span
+              key={i}
+              className={cn(
+                'h-1.5 flex-1 rounded-full transition-colors',
+                i < slideIndex
+                  ? 'bg-[#00004E] dark:bg-[#D89A06]'
+                  : i === slideIndex
+                    ? 'bg-[#D89A06]'
+                    : 'bg-muted'
+              )}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+          <div
+            className="h-full bg-[#D89A06] transition-all duration-500"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      )}
+
+      {isIdleHero ? (
+        <div className="grid items-center gap-3 rounded-2xl border border-[#D89A06]/40 bg-[#00004E]/[0.04] dark:bg-[#D89A06]/[0.06] p-4 sm:grid-cols-[1fr_auto]">
+          <div className="min-w-0 space-y-1.5">
+            <p className="text-base font-bold text-foreground">Listen to this lecture, narrated live</p>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Professor Uni explains each slide in plain words, walks through code and diagrams,
+              and asks a quick voice checkpoint before moving on. Ask questions by voice at any time.
+            </p>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">{slides.length} slides</span>
+              <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">~{estimatedMinutes} min</span>
+              <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">{checkpointsEnabled ? 'Checkpoints on' : 'Checkpoints off'}</span>
+              <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-medium text-foreground">Voice: {voiceMode === 'recorder' ? 'Recording mode' : 'Auto'}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void playSlide(slideIndex, 0)}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-5 text-sm font-bold shadow-sm hover:opacity-90 transition-opacity"
+          >
+            <Play size={17} className="fill-current" /> Start narration
+          </button>
+        </div>
+      ) : (
+      <>
+      {/* Now narrating teleprompter */}
+      {script && currentSegment && (
+        <div className="rounded-2xl border border-border bg-background p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide',
+                currentSegment.stage === 'hook' && 'bg-[#D89A06] text-[#00004E]',
+                currentSegment.stage === 'deep_dive' && 'bg-[#00004E] text-white dark:bg-white/15 dark:text-foreground',
+                currentSegment.stage === 'takeaway' && 'border border-[#D89A06] text-[#8a6104] dark:text-[#D89A06]'
+              )}
+            >
+              {STAGE_LABELS[currentSegment.stage] || currentSegment.stage}
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              Now narrating · Slide {slideIndex + 1} of {slides.length}
+            </span>
+          </div>
+          <p className="min-h-[3.25rem] text-base sm:text-lg leading-relaxed text-foreground">
+            {currentSegment.text.replace(/<[^>]*>/g, ' ')}
+          </p>
+          {script.examTip && (
+            <p className="rounded-lg border border-[#D89A06]/40 bg-[#D89A06]/10 px-3 py-2 text-xs font-medium text-foreground">
+              <span className="font-bold text-[#8a6104] dark:text-[#D89A06]">Exam tip: </span>
+              {script.examTip}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Transport controls */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           disabled={slideIndex === 0 || isActive}
           onClick={() => onSlideChange(Math.max(0, slideIndex - 1))}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
           title="Previous slide"
         >
           <ChevronLeft size={15} />
@@ -663,7 +778,7 @@ export function UniLectureLivePlayer({
           <button
             type="button"
             onClick={pausePlayback}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold hover:opacity-90 transition-opacity"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold hover:opacity-90 transition-opacity"
           >
             <Pause size={14} /> Pause
           </button>
@@ -678,7 +793,7 @@ export function UniLectureLivePlayer({
                 void playSlide(slideIndex, 0);
               }
             }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
           >
             {state === 'loading' ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
             {state === 'paused' ? 'Resume' : state === 'done' ? 'Replay slide' : 'Start narration'}
@@ -688,7 +803,7 @@ export function UniLectureLivePlayer({
           type="button"
           onClick={() => stopPlayback()}
           disabled={state === 'idle'}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
           title="Stop"
         >
           <Square size={13} />
@@ -697,7 +812,7 @@ export function UniLectureLivePlayer({
           type="button"
           disabled={slideIndex + 1 >= slides.length || isActive}
           onClick={() => onSlideChange(Math.min(slides.length - 1, slideIndex + 1))}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border text-foreground disabled:opacity-40 hover:bg-muted transition-colors"
           title="Next slide"
         >
           <ChevronRight size={15} />
@@ -723,7 +838,7 @@ export function UniLectureLivePlayer({
             if (voiceMode === 'recognition' && speechInput.isSupported) startRecognition('ask');
           }}
           className={cn(
-            'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
+            'inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
             speechInput.isListening || recording
               ? 'bg-[#D89A06] text-[#00004E]'
               : 'border border-border text-foreground hover:bg-muted'
@@ -741,7 +856,7 @@ export function UniLectureLivePlayer({
         <button
           type="button"
           onClick={() => setRateIdx((i) => (i + 1) % RATES.length)}
-          className="inline-flex h-8 items-center rounded-md border border-border px-2 text-xs font-medium text-foreground hover:bg-muted transition-colors"
+          className="inline-flex h-10 min-w-11 items-center justify-center rounded-xl border border-border px-2 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
           title="Speech speed"
         >
           {RATES[rateIdx]}x
@@ -751,7 +866,7 @@ export function UniLectureLivePlayer({
           <select
             value={voiceURI}
             onChange={(e) => setVoiceURI(e.target.value)}
-            className="h-8 max-w-[180px] rounded-md border border-border bg-background px-1.5 text-xs text-foreground"
+            className="h-10 max-w-[180px] rounded-xl border border-border bg-background px-2 text-xs text-foreground"
             title="Voice"
           >
             <option value="">Default voice</option>
@@ -763,20 +878,39 @@ export function UniLectureLivePlayer({
           </select>
         )}
 
-        {state === 'error' && errorMessage && (
-          <span className="text-xs text-rose-600 dark:text-rose-400">{errorMessage}</span>
-        )}
-        {state === 'done' && (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-            <Check size={13} /> Lecture complete
-          </span>
-        )}
       </div>
+
+      {state === 'error' && errorMessage && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-rose-700 dark:text-rose-300">{errorMessage}</p>
+          <button
+            type="button"
+            onClick={() => void playSlide(slideIndex, 0)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-bold hover:opacity-90 transition-opacity"
+          >
+            <Play size={13} className="fill-current" /> Retry narration
+          </button>
+        </div>
+      )}
+      {state === 'done' && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5">
+          <p className="inline-flex min-w-0 flex-1 basis-56 items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+            <Check size={15} /> Lecture complete — review the exam tips in the transcript, or replay from the start.
+          </p>
+          <button
+            type="button"
+            onClick={() => { onSlideChange(0); void playSlide(0, 0); }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-bold hover:opacity-90 transition-opacity"
+          >
+            <Play size={13} className="fill-current" /> Replay lecture
+          </button>
+        </div>
+      )}
 
       {/* Ask bar */}
       {(state === 'asking' || state === 'answering') && (
-        <div className="flex flex-col gap-2 rounded-lg border border-[#D89A06]/50 bg-[#D89A06]/5 p-3">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-2 rounded-2xl border border-[#D89A06]/50 bg-[#D89A06]/5 p-3.5">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               value={askText}
               onChange={(e) => setAskText(e.target.value)}
@@ -789,7 +923,7 @@ export function UniLectureLivePlayer({
                 }
               }}
               placeholder={speechInput.isSupported ? 'Ask a question out loud, or type it here…' : 'Type your question…'}
-              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-[#D89A06]"
+              className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-[#D89A06]"
             />
             {voiceMode === 'recorder' && (
               <button
@@ -797,7 +931,7 @@ export function UniLectureLivePlayer({
                 disabled={transcribing}
                 onClick={() => void toggleRecording('ask')}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors disabled:opacity-50',
+                  'inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition-colors disabled:opacity-50',
                   recording
                     ? 'bg-[#D89A06] text-[#00004E]'
                     : 'border border-border text-foreground hover:bg-muted'
@@ -817,7 +951,7 @@ export function UniLectureLivePlayer({
                 if (recording) { suppressTranscribeRef.current = true; mediaRecorderRef.current?.stop(); }
                 void answerCurrentQuestion(askText.trim());
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold disabled:opacity-50"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3.5 text-xs font-bold disabled:opacity-50"
             >
               {state === 'answering' ? <Loader2 size={14} className="animate-spin" /> : <Mic size={14} />} Ask
             </button>
@@ -834,7 +968,7 @@ export function UniLectureLivePlayer({
 
       {/* Checkpoint card */}
       {(state === 'checkpoint-loading' || state === 'checkpoint' || state === 'checkpoint-grading') && (
-        <div className="rounded-lg border border-[#00004E]/30 dark:border-[#D89A06]/50 bg-[#00004E]/5 dark:bg-[#D89A06]/5 p-3 space-y-2">
+        <div className="rounded-2xl border border-[#00004E]/30 dark:border-[#D89A06]/50 bg-[#00004E]/5 dark:bg-[#D89A06]/5 p-4 space-y-2.5">
           <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#00004E] dark:text-[#D89A06]">
             <GraduationCap size={14} /> Quick check before Slide {slideIndex + 2}
           </p>
@@ -844,8 +978,8 @@ export function UniLectureLivePlayer({
             </p>
           ) : checkpoint ? (
             <>
-              <p className="text-sm font-medium text-foreground leading-relaxed">{checkpoint.question}</p>
-              <div className="flex items-center gap-2">
+              <p className="text-base font-semibold text-foreground leading-relaxed">{checkpoint.question}</p>
+              <div className="flex flex-wrap items-center gap-2">
                 <input
                   value={checkpointAnswer}
                   onChange={(e) => setCheckpointAnswer(e.target.value)}
@@ -853,7 +987,7 @@ export function UniLectureLivePlayer({
                     if (e.key === 'Enter' && checkpointAnswer.trim()) void submitCheckpointAnswer();
                   }}
                   placeholder={speechInput.isSupported ? 'Answer out loud, or type it…' : 'Type your answer…'}
-                  className="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:border-[#D89A06]"
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-[#D89A06]"
                 />
                 <button
                   type="button"
@@ -867,7 +1001,7 @@ export function UniLectureLivePlayer({
                       startRecognition('checkpoint');
                     }
                   }}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border text-foreground hover:bg-muted"
+                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border text-foreground hover:bg-muted"
                   title="Answer by voice"
                 >
                   <Mic size={15} className={speechInput.isListening || recording ? 'animate-pulse text-[#D89A06]' : ''} />
@@ -876,7 +1010,7 @@ export function UniLectureLivePlayer({
                   type="button"
                   disabled={!checkpointAnswer.trim() || state === 'checkpoint-grading'}
                   onClick={() => void submitCheckpointAnswer()}
-                  className="inline-flex h-9 items-center rounded-md bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-3 text-xs font-semibold disabled:opacity-50"
+                  className="inline-flex h-10 items-center rounded-xl bg-[#00004E] dark:bg-[#D89A06] text-white dark:text-[#00004E] px-4 text-xs font-bold disabled:opacity-50"
                 >
                   {state === 'checkpoint-grading' ? <Loader2 size={14} className="animate-spin" /> : 'Check'}
                 </button>
@@ -884,7 +1018,7 @@ export function UniLectureLivePlayer({
                   type="button"
                   disabled={state === 'checkpoint-grading'}
                   onClick={() => void submitCheckpointAnswer('')}
-                  className="inline-flex h-9 items-center rounded-md border border-border px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                  className="inline-flex h-10 items-center rounded-xl border border-border px-3 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"
                 >
                   Skip
                 </button>
@@ -907,17 +1041,19 @@ export function UniLectureLivePlayer({
 
       {/* Transcript */}
       {showTranscript && script && (
-        <div className="max-h-44 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-background/60 p-3">
+        <div ref={transcriptScrollRef} className="max-h-52 sm:max-h-64 space-y-1.5 overflow-y-auto rounded-2xl border border-border bg-background/60 p-2.5 scroll-smooth">
           {script.segments.map((segment, i) => {
             const isSegmentActive = state === 'speaking' && activeChunk === i;
             return (
               <div
                 key={i}
+                ref={(el) => { segmentRefs.current[i] = el; }}
                 className={cn(
-                  'rounded-md border-l-4 px-2.5 py-1.5 transition-colors',
+                  'rounded-xl border-l-4 px-3 py-2 transition-colors',
                   isSegmentActive
                     ? 'border-[#D89A06] bg-[#D89A06]/10'
-                    : 'border-transparent'
+                    : 'border-transparent',
+                  state === 'speaking' && i < activeChunk && 'opacity-55'
                 )}
               >
                 <p className="text-[10px] font-bold uppercase tracking-wide text-[#00004E] dark:text-[#D89A06]">
@@ -932,6 +1068,9 @@ export function UniLectureLivePlayer({
           )}
         </div>
       )}
-    </div>
+      </>
+      )}
+      </div>
+    </section>
   );
 }
