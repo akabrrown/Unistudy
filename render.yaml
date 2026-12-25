@@ -8,7 +8,7 @@ services:
     name: unistudy-backend
     runtime: node
     # pnpm workspace monorepo — NOT yarn. Root package.json pins pnpm@11.21.0.
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @unistudy/backend run build
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter @unistudy/backend && pnpm --filter @unistudy/backend run build
     startCommand: pnpm --filter @unistudy/backend run start
   - type: web
     name: unistudy-converter

@@ -54,7 +54,9 @@ const securityHeaders = [
   },
   {
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=()',
+    // microphone=(self): UniLecture Live voice input (recognition + recorder)
+    // needs mic on our own origin; cross-origin frames stay blocked.
+    value: 'camera=(), microphone=(self), geolocation=()',
   },
   {
     key: 'X-DNS-Prefetch-Control',
