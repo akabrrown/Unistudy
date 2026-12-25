@@ -207,6 +207,7 @@ export function LiveConversationPanel({
   const [packData, setPackData] = useState<any | null>(null);
   const [packLoading, setPackLoading] = useState(false);
   const [packError, setPackError] = useState<string | null>(null);
+  const [showTranscript, setShowTranscript] = useState(true);
 
   const clientRef = useRef<GeminiLiveClient | null>(null);
   const slidesRef = useRef(slides);
@@ -910,11 +911,27 @@ export function LiveConversationPanel({
         </div>
 
         <div className="space-y-2 border-t border-emerald-600/20 pt-3">
-          <p className="text-sm font-bold text-foreground">Replay moments</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-foreground">Replay moments</p>
+            <button
+              type="button"
+              onClick={() => setShowTranscript((v) => !v)}
+              className={cn(
+                'inline-flex h-8 items-center rounded-full px-3 text-[11px] font-bold transition-colors',
+                showTranscript
+                  ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]'
+                  : 'border border-border bg-background text-foreground hover:bg-muted'
+              )}
+              aria-pressed={showTranscript}
+            >
+              {showTranscript ? 'Hide text' : 'Show text'}
+            </button>
+          </div>
+          {showTranscript && (<>
           <input
             value={replayQuery}
             onChange={(e) => setReplayQuery(e.target.value)}
-            placeholder="Search what was said…"
+            placeholder="Search what was said..."
             className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-[#D89A06]"
           />
           <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
@@ -940,6 +957,7 @@ export function LiveConversationPanel({
               ))
             )}
           </div>
+          </>)}
         </div>
       </div>
     );
@@ -955,7 +973,7 @@ export function LiveConversationPanel({
           <p className="text-sm font-bold text-foreground">Professor Uni</p>
           <p className="text-xs text-muted-foreground">
             {phase === 'connecting'
-              ? 'Connecting…'
+              ? 'Connecting...'
               : modelSpeaking
                 ? 'Speaking. Interrupt anytime'
                 : muted
@@ -1093,33 +1111,60 @@ export function LiveConversationPanel({
         </div>
       )}
 
-      <div
-        ref={captionsScrollRef}
-        className="min-h-[170px] flex-1 overflow-y-auto rounded-2xl border border-border bg-muted/30 p-3 space-y-2 scroll-smooth"
-        aria-live="polite"
-      >
-        {captions.length === 0 ? (
-          <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 size={14} className="animate-spin" /> Professor Uni is getting ready…
-          </p>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Live transcript</p>
+          <button
+            type="button"
+            onClick={() => setShowTranscript((v) => !v)}
+            className={cn(
+              'inline-flex h-8 items-center rounded-full px-3 text-[11px] font-bold transition-colors',
+              showTranscript
+                ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E]'
+                : 'border border-border bg-background text-foreground hover:bg-muted'
+            )}
+            aria-pressed={showTranscript}
+            aria-label={showTranscript ? 'Hide live transcript' : 'Show live transcript'}
+            title={showTranscript ? 'Hide text conversation' : 'Show text conversation'}
+          >
+            {showTranscript ? 'Hide text' : 'Show text'}
+          </button>
+        </div>
+
+        {showTranscript ? (
+          <div
+            ref={captionsScrollRef}
+            className="min-h-[170px] max-h-[320px] flex-1 overflow-y-auto rounded-2xl border border-border bg-muted/30 p-3 space-y-2 scroll-smooth"
+            aria-live="polite"
+          >
+            {captions.length === 0 ? (
+              <p className="inline-flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 size={14} className="animate-spin" /> Professor Uni is getting ready...
+              </p>
+            ) : (
+              captions.map((caption, i) => (
+                <div key={i} className={cn('flex', caption.role === 'user' ? 'justify-end' : 'justify-start')}>
+                  <div
+                    className={cn(
+                      'max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-relaxed',
+                      caption.role === 'user'
+                        ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] rounded-br-md'
+                        : 'bg-background border border-border text-foreground rounded-bl-md'
+                    )}
+                  >
+                    <p className="text-[10px] font-bold uppercase tracking-wide opacity-70">
+                      {caption.role === 'user' ? 'You' : 'Professor Uni'}
+                    </p>
+                    <p>{caption.text}</p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         ) : (
-          captions.map((caption, i) => (
-            <div key={i} className={cn('flex', caption.role === 'user' ? 'justify-end' : 'justify-start')}>
-              <div
-                className={cn(
-                  'max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-relaxed',
-                  caption.role === 'user'
-                    ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] rounded-br-md'
-                    : 'bg-background border border-border text-foreground rounded-bl-md'
-                )}
-              >
-                <p className="text-[10px] font-bold uppercase tracking-wide opacity-70">
-                  {caption.role === 'user' ? 'You' : 'Professor Uni'}
-                </p>
-                <p>{caption.text}</p>
-              </div>
-            </div>
-          ))
+          <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-3 py-3 text-xs text-muted-foreground">
+            Text conversation hidden. Audio is still live.
+          </div>
         )}
       </div>
 
