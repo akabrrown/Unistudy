@@ -1442,8 +1442,9 @@ router.post('/tts', protectExpensiveEndpoint({ maxPerMinute: 120, maxConcurrent:
       }),
     });
     if (!upstream.ok) {
-      console.warn('[UniLecture] ElevenLabs TTS failed:', upstream.status);
-      return res.status(502).json({ error: 'tts_upstream_failed' });
+      const detail = (await upstream.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
+      console.warn('[UniLecture] ElevenLabs TTS failed:', upstream.status, detail);
+      return res.status(502).json({ error: 'tts_upstream_failed', upstreamStatus: upstream.status, upstreamDetail: detail || undefined });
     }
     const audio = Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Content-Type', 'audio/mpeg');
@@ -1611,6 +1612,8 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
 
     let tokenName: string | null = null;
     let lastErr: any = null;
+    let lastStatus: number | undefined;
+    let lastDetail: string | undefined;
     for (const key of keys) {
       try {
         const tokenRes = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
@@ -1634,13 +1637,15 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
           break;
         }
         lastErr = new Error(`auth_tokens HTTP ${tokenRes.status}: ${JSON.stringify(j).slice(0, 200)}`);
+        lastStatus = tokenRes.status;
+        lastDetail = JSON.stringify(j).slice(0, 240);
       } catch (err: any) {
         lastErr = err;
       }
     }
     if (!tokenName) {
       console.error('[UniLecture Live] ephemeral token mint failed:', lastErr?.message || lastErr);
-      return res.status(502).json({ error: 'live_token_failed' });
+      return res.status(502).json({ error: 'live_token_failed', upstreamStatus: lastStatus, upstreamDetail: lastDetail });
     }
 
     liveSessions.set(userId, { expiresAt: Date.now() + 30 * 60 * 1000 });
@@ -1672,10 +1677,10 @@ router.post('/live-session/end', async (req: Request, res: Response) => {
     try {
       const { data: lecture } = await supabaseAdmin
         .from('lectures')
-        .select('user_id')
+        .select('course_id, courses(user_id)')
         .eq('id', lectureIdToLog)
         .maybeSingle();
-      if (!lecture || lecture.user_id !== userId) lectureIdToLog = null;
+      if (!lecture || (lecture as any).courses?.user_id !== userId) lectureIdToLog = null;
     } catch {
       lectureIdToLog = null;
     }
@@ -1696,16 +1701,18 @@ router.post('/live-session/end', async (req: Request, res: Response) => {
 });
 
 async function assertLectureOwned(req: Request, res: Response, lectureId: string): Promise<boolean> {
+  // Lectures have no user_id column — ownership runs through the parent course.
   const { data: lecture } = await supabaseAdmin
     .from('lectures')
-    .select('user_id')
+    .select('course_id, courses(user_id)')
     .eq('id', lectureId)
     .maybeSingle();
   if (!lecture) {
     res.status(404).json({ error: 'lecture_not_found' });
     return false;
   }
-  if (lecture.user_id !== req.user!.id) {
+  const ownerId = (lecture as any).courses?.user_id;
+  if (ownerId !== req.user!.id) {
     res.status(403).json({ error: 'lecture_not_owned' });
     return false;
   }

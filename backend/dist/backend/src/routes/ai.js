@@ -1374,8 +1374,9 @@ router.post('/tts', (0, expensiveGuard_1.protectExpensiveEndpoint)({ maxPerMinut
             }),
         });
         if (!upstream.ok) {
-            console.warn('[UniLecture] ElevenLabs TTS failed:', upstream.status);
-            return res.status(502).json({ error: 'tts_upstream_failed' });
+            const detail = (await upstream.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 240);
+            console.warn('[UniLecture] ElevenLabs TTS failed:', upstream.status, detail);
+            return res.status(502).json({ error: 'tts_upstream_failed', upstreamStatus: upstream.status, upstreamDetail: detail || undefined });
         }
         const audio = Buffer.from(await upstream.arrayBuffer());
         res.setHeader('Content-Type', 'audio/mpeg');
@@ -1525,6 +1526,8 @@ router.post('/live-session', (0, expensiveGuard_1.protectExpensiveEndpoint)({ ma
         });
         let tokenName = null;
         let lastErr = null;
+        let lastStatus;
+        let lastDetail;
         for (const key of keys) {
             try {
                 const tokenRes = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
@@ -1548,6 +1551,8 @@ router.post('/live-session', (0, expensiveGuard_1.protectExpensiveEndpoint)({ ma
                     break;
                 }
                 lastErr = new Error(`auth_tokens HTTP ${tokenRes.status}: ${JSON.stringify(j).slice(0, 200)}`);
+                lastStatus = tokenRes.status;
+                lastDetail = JSON.stringify(j).slice(0, 240);
             }
             catch (err) {
                 lastErr = err;
@@ -1555,7 +1560,7 @@ router.post('/live-session', (0, expensiveGuard_1.protectExpensiveEndpoint)({ ma
         }
         if (!tokenName) {
             console.error('[UniLecture Live] ephemeral token mint failed:', lastErr?.message || lastErr);
-            return res.status(502).json({ error: 'live_token_failed' });
+            return res.status(502).json({ error: 'live_token_failed', upstreamStatus: lastStatus, upstreamDetail: lastDetail });
         }
         liveSessions.set(userId, { expiresAt: Date.now() + 30 * 60 * 1000 });
         if (!resume) {
@@ -1586,10 +1591,10 @@ router.post('/live-session/end', async (req, res) => {
         try {
             const { data: lecture } = await supabase_1.supabaseAdmin
                 .from('lectures')
-                .select('user_id')
+                .select('course_id, courses(user_id)')
                 .eq('id', lectureIdToLog)
                 .maybeSingle();
-            if (!lecture || lecture.user_id !== userId)
+            if (!lecture || lecture.courses?.user_id !== userId)
                 lectureIdToLog = null;
         }
         catch {
@@ -1612,16 +1617,18 @@ router.post('/live-session/end', async (req, res) => {
     return res.json({ ok: true });
 });
 async function assertLectureOwned(req, res, lectureId) {
+    // Lectures have no user_id column — ownership runs through the parent course.
     const { data: lecture } = await supabase_1.supabaseAdmin
         .from('lectures')
-        .select('user_id')
+        .select('course_id, courses(user_id)')
         .eq('id', lectureId)
         .maybeSingle();
     if (!lecture) {
         res.status(404).json({ error: 'lecture_not_found' });
         return false;
     }
-    if (lecture.user_id !== req.user.id) {
+    const ownerId = lecture.courses?.user_id;
+    if (ownerId !== req.user.id) {
         res.status(403).json({ error: 'lecture_not_owned' });
         return false;
     }
