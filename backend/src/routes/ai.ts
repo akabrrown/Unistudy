@@ -596,7 +596,17 @@ router.post('/calculator', withAIQuota('calculator'), async (req: Request, res: 
 // (A student viewing 20 slides quickly should not hit a 429.)
 router.post('/explain', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), withAIQuota('slide_explanation'), async (req: Request, res: Response) => {
   try {
-  const { slideText, slideNumber, level, courseContext, visionExplanation, imageUrl, mode, prevSlideText, nextSlideText } = req.body;
+  const body = req.body || {};
+  const capText = (v: unknown, max: number) => String(v ?? '').slice(0, max);
+  const slideText = capText(body.slideText, 12000);
+  const slideNumber = body.slideNumber;
+  const level = capText(body.level, 40);
+  const courseContext = capText(body.courseContext, 300);
+  const visionExplanation = capText(body.visionExplanation, 12000);
+  const imageUrl = capText(body.imageUrl, 2000);
+  const mode = capText(body.mode, 40);
+  const prevSlideText = capText(body.prevSlideText, 4000);
+  const nextSlideText = capText(body.nextSlideText, 4000);
 
   // Sanitize fallback error strings so they don't corrupt the prompt
   const cleanSlideText = (slideText && slideText !== 'Text extraction failed.') ? slideText : '';

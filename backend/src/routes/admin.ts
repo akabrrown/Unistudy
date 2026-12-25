@@ -797,7 +797,8 @@ router.get('/ai-usage', async (req: Request, res: Response) => {
     const { data: dailyLogs } = await supabaseAdmin
       .from('ai_request_log')
       .select('provider, called_at')
-      .gte('called_at', thirtyDaysAgo);
+      .gte('called_at', thirtyDaysAgo)
+      .limit(20000);
 
     // Grouping for line chart
     const dailyChartData: any = {};
@@ -813,7 +814,8 @@ router.get('/ai-usage', async (req: Request, res: Response) => {
     const { data: monthlyLogs } = await supabaseAdmin
       .from('ai_request_log')
       .select('provider, tokens_cost')
-      .gte('called_at', startOfMonth);
+      .gte('called_at', startOfMonth)
+      .limit(20000);
 
     const tokensPerProvider: any = {};
     if (monthlyLogs) {
@@ -826,7 +828,8 @@ router.get('/ai-usage', async (req: Request, res: Response) => {
     const { data: todayLogs } = await supabaseAdmin
       .from('ai_request_log')
       .select('user_id, provider, feature, profiles(email, full_name)')
-      .gte('called_at', startOfToday);
+      .gte('called_at', startOfToday)
+      .limit(5000);
 
     const usersMap: any = {};
     if (todayLogs) {
