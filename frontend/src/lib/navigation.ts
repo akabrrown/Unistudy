@@ -27,6 +27,7 @@ export const STUDENT_NAV_SECTIONS: NavSection[] = [
       { label:'Active Courses', href:'/dashboard/courses', icon:BookOpen },
       { label:'Exam Areas', href:'/dashboard/exam-areas', icon:Target },
       { label:'Lecture Decks', href:'/dashboard/lectures', icon:Clock },
+      { label:'UniLecture Live', href:'/dashboard/lectures', icon:Radio, keywords:['live','listen','audio','narration','professor uni'] },
       { label:'New Course', href:'/dashboard/courses?action=new', icon:Plus },
       { label:'Archived Courses', href:'/dashboard/courses?tab=archived', icon:Archive },
     ]},

@@ -475,7 +475,7 @@ export default function CanvasCourseWorkspacePage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
                       <Link
                         href={`/dashboard/courses/${courseId}/lectures/${lec.id}`}
                         onClick={() => {

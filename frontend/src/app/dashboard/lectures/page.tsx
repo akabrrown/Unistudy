@@ -25,6 +25,7 @@ import {
   X,
   ArrowUpDown,
   Target,
+  Radio,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -933,6 +934,17 @@ export default function LecturesHubPage() {
                       >
                         <Play className="w-3 h-3 fill-current" />
                         Study Slides
+                      </Link>
+                    )}
+
+                    {!lecture.processing && (
+                      <Link
+                        href={`/dashboard/courses/${course.id}/lectures/${lecture.id}?live=1`}
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#D89A06] bg-[#D89A06]/10 px-2.5 py-2 text-xs font-semibold text-[#8a6104] dark:text-[#D89A06] hover:bg-[#D89A06]/20 transition-colors cursor-pointer"
+                        title="Listen Live — lecture narrated aloud by Professor Uni"
+                      >
+                        <Radio className="w-4 h-4" />
+                        Live
                       </Link>
                     )}
 

@@ -1981,7 +1981,7 @@ export default function LectureViewer() {
           {/* Nav strip */}
           <div className="flex-shrink-0 border-t border-border bg-card px-3 sm:px-6 py-2.5 sm:py-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-              <div className="flex items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible sm:w-[220px] min-w-0">
+              <div className="flex items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] sm:overflow-visible sm:w-[330px] min-w-0">
                 <Button 
                   onClick={toggleSpeech} 
                   variant={isSpeaking ? "secondary" : "ghost"} 
@@ -1995,11 +1995,12 @@ export default function LectureViewer() {
                 <Button 
                   onClick={() => setShowLiveLecture(!showLiveLecture)} 
                   variant={showLiveLecture ? "secondary" : "ghost"} 
-                  size="icon-sm" 
-                  className={showLiveLecture ? "text-[#00004E] dark:text-[#D89A06] bg-[#D89A06]/15" : "text-muted-foreground hover:bg-muted"}
+                  size="sm" 
+                  className={showLiveLecture ? "h-8 px-2.5 gap-1.5 text-xs font-semibold text-[#00004E] dark:text-[#D89A06] bg-[#D89A06]/15 border border-[#D89A06]/50" : "h-8 px-2.5 gap-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted border border-transparent"}
                   title="UniLecture Live — listen to your lecture narrated aloud"
                 >
-                  <Radio size={16} />
+                  <Radio size={15} />
+                  <span className="hidden sm:inline">Listen Live</span>
                 </Button>
                 <Button 
                   onClick={() => setIsNotesOpen(!isNotesOpen)} 
