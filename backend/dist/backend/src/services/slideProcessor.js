@@ -15,6 +15,7 @@ const supabase_1 = require("../lib/supabase");
 const env_1 = require("../config/env");
 const slideDedupe_1 = require("../../../shared/lib/slideDedupe");
 const pptxFallbackRenderer_1 = require("./pptxFallbackRenderer");
+const converterGuard_1 = require("../lib/converterGuard");
 const activeLectures = new Set();
 function isLectureProcessingInFlight(lectureId) {
     return activeLectures.has(lectureId);
@@ -103,40 +104,50 @@ async function dispatchToRemoteConverter(lectureId, userId, fileUrl) {
         console.error('[SlideProcessor] CONVERTER_SECRET is not configured; refusing to call the converter.');
         return false;
     }
-    const maxAttempts = 3;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        try {
-            const formData = new FormData();
-            formData.append('lecture_id', String(lectureId));
-            formData.append('user_id', String(userId));
-            formData.append('file_url', String(fileUrl));
-            const headers = {
-                'X-Converter-Secret': secret,
-            };
-            const convertRes = await fetch(`${converterBase}/convert`, {
-                method: 'POST',
-                headers,
-                body: formData,
-                signal: AbortSignal.timeout(65_000),
-            });
-            if (convertRes.ok) {
-                console.log(`[SlideProcessor] Dispatched lecture ${lectureId} to remote converter on attempt ${attempt}`);
-                return true;
-            }
-            const isTransientStatus = convertRes.status === 502 || convertRes.status === 503 || convertRes.status === 504;
-            console.warn(`[SlideProcessor] Converter attempt ${attempt} returned HTTP ${convertRes.status}`);
-            if (!isTransientStatus) {
-                return false;
-            }
-        }
-        catch (err) {
-            console.warn(`[SlideProcessor] Converter attempt ${attempt} failed: ${err?.message || err}`);
-        }
-        if (attempt < maxAttempts) {
-            await new Promise((resolve) => setTimeout(resolve, 3000));
-        }
+    const gate = (0, converterGuard_1.canDispatchToConverter)();
+    if (!gate.ok) {
+        console.warn(`[SlideProcessor] Converter dispatch skipped for ${lectureId}: ${gate.reason}`);
+        return false;
     }
-    return false;
+    return (0, converterGuard_1.withConverterSlot)(async () => {
+        const maxAttempts = 3;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                const formData = new FormData();
+                formData.append('lecture_id', String(lectureId));
+                formData.append('user_id', String(userId));
+                formData.append('file_url', String(fileUrl));
+                const headers = {
+                    'X-Converter-Secret': secret,
+                };
+                const convertRes = await fetch(`${converterBase}/convert`, {
+                    method: 'POST',
+                    headers,
+                    body: formData,
+                    signal: AbortSignal.timeout(65_000),
+                });
+                if (convertRes.ok) {
+                    console.log(`[SlideProcessor] Dispatched lecture ${lectureId} to remote converter on attempt ${attempt}`);
+                    (0, converterGuard_1.recordConverterDispatchSuccess)();
+                    return true;
+                }
+                const isTransientStatus = convertRes.status === 502 || convertRes.status === 503 || convertRes.status === 504;
+                console.warn(`[SlideProcessor] Converter attempt ${attempt} returned HTTP ${convertRes.status}`);
+                if (!isTransientStatus) {
+                    (0, converterGuard_1.recordConverterDispatchFailure)();
+                    return false;
+                }
+            }
+            catch (err) {
+                console.warn(`[SlideProcessor] Converter attempt ${attempt} failed: ${err?.message || err}`);
+            }
+            if (attempt < maxAttempts) {
+                await new Promise((resolve) => setTimeout(resolve, 3000));
+            }
+        }
+        (0, converterGuard_1.recordConverterDispatchFailure)();
+        return false;
+    });
 }
 function runWindowsPowerPointFallback(lectureId) {
     const scriptPath = path_1.default.join(__dirname, '../scripts/process_and_upload_slides.py');
@@ -178,7 +189,28 @@ async function runNodeCloudinaryFallback(lectureId, fileUrl, existingBuffer) {
         console.log(`[SlideProcessor] Node Cloudinary fallback generated ${healed} slide images for ${lectureId}`);
     }
 }
-function scheduleConverterUnstickFallback(lectureId, fileUrl) {
+async function snapshotRenderedSlideImages(lectureId, sourceHash) {
+    if (!sourceHash)
+        return;
+    try {
+        const { data } = await supabase_1.supabaseAdmin
+            .from('slides')
+            .select('slide_number, image_url')
+            .eq('lecture_id', lectureId)
+            .order('slide_number', { ascending: true });
+        const images = (data || [])
+            .filter((s) => (0, slideDedupe_1.isRenderableSlideImage)(s.image_url))
+            .map((s) => ({ slide_number: s.slide_number, image_url: s.image_url }));
+        if (images.length > 0) {
+            await (0, converterGuard_1.setCachedSlideImages)(sourceHash, images);
+            console.log(`[SlideProcessor] Cached ${images.length} rendered slide images for hash ${sourceHash.slice(0, 12)}…`);
+        }
+    }
+    catch (err) {
+        console.warn(`[SlideProcessor] snapshot cache failed for ${lectureId}:`, err?.message || err);
+    }
+}
+function scheduleConverterUnstickFallback(lectureId, fileUrl, sourceHash) {
     const timer = setTimeout(async () => {
         try {
             const { data: slideRows } = await supabase_1.supabaseAdmin
@@ -191,6 +223,7 @@ function scheduleConverterUnstickFallback(lectureId, fileUrl) {
             if (hasPlaceholders && fileUrl) {
                 await runNodeCloudinaryFallback(lectureId, fileUrl);
             }
+            await snapshotRenderedSlideImages(lectureId, sourceHash);
             const { count } = await supabase_1.supabaseAdmin
                 .from('slides')
                 .select('id', { count: 'exact', head: true })
@@ -254,15 +287,23 @@ async function processLectureSlidesInBackground(lectureId, userId, fileUrl) {
             .from('lectures')
             .update({ processing: true })
             .eq('id', lectureId);
-        const isPptx = fileUrl.toLowerCase().includes('.pptx');
+        const isPptx = (0, converterGuard_1.isPptxSource)(fileUrl);
+        let sourceHash = null;
+        let cachedImagesApplied = false;
         // 2. If no slides exist yet, extract initial slide text/metadata rapidly
         if (existingCount === 0) {
             console.log(`[SlideProcessor] Downloading file for lecture ${lectureId} (${isPptx ? 'PPTX' : 'PDF'})`);
             const fileResponse = await axios_1.default.get(fileUrl, {
                 responseType: 'arraybuffer',
                 timeout: 45_000,
+                maxContentLength: converterGuard_1.MAX_LECTURE_FILE_BYTES,
+                maxBodyLength: converterGuard_1.MAX_LECTURE_FILE_BYTES,
             });
             downloadedBuffer = Buffer.from(fileResponse.data);
+            if (downloadedBuffer.length > converterGuard_1.MAX_LECTURE_FILE_BYTES) {
+                throw new Error(`Lecture file too large (${downloadedBuffer.length} bytes > ${converterGuard_1.MAX_LECTURE_FILE_BYTES})`);
+            }
+            sourceHash = (0, converterGuard_1.sha256Hex)(downloadedBuffer);
             let slideRows = [];
             if (isPptx) {
                 console.log(`[SlideProcessor] Extracting PPTX slide text for lecture ${lectureId}...`);
@@ -302,6 +343,32 @@ async function processLectureSlidesInBackground(lectureId, userId, fileUrl) {
                     image_url: 'https://example.com/placeholder.png',
                 });
             }
+            const capped = (0, converterGuard_1.capSlideCount)(slideRows, converterGuard_1.MAX_SLIDE_COUNT);
+            if (capped.truncated) {
+                console.warn(`[SlideProcessor] Lecture ${lectureId} truncated to ${converterGuard_1.MAX_SLIDE_COUNT} slides (from ${slideRows.length}).`);
+                slideRows = capped.rows;
+            }
+            // Reuse cached rendered PPTX images (same file hash) to skip LibreOffice entirely.
+            if (isPptx && sourceHash) {
+                const cached = await (0, converterGuard_1.getCachedSlideImages)(sourceHash);
+                if (cached && cached.length > 0) {
+                    const byNum = new Map(cached.map((c) => [c.slide_number, c.image_url]));
+                    let applied = 0;
+                    slideRows = slideRows.map((row) => {
+                        const url = byNum.get(row.slide_number);
+                        if (url) {
+                            applied += 1;
+                            return { ...row, image_url: url };
+                        }
+                        return row;
+                    });
+                    // Only trust the cache when it covers the whole deck.
+                    cachedImagesApplied = applied > 0 && applied >= slideRows.length;
+                    if (cachedImagesApplied) {
+                        console.log(`[SlideProcessor] Cache hit for lecture ${lectureId} (hash ${sourceHash.slice(0, 12)}…): reused ${applied} slide images, skipping converter.`);
+                    }
+                }
+            }
             const CHUNK_SIZE = 50;
             for (let c = 0; c < slideRows.length; c += CHUNK_SIZE) {
                 const chunk = slideRows.slice(c, c + CHUNK_SIZE);
@@ -315,20 +382,27 @@ async function processLectureSlidesInBackground(lectureId, userId, fileUrl) {
                 .from('lectures')
                 .update({
                 slide_count: slideRows.length,
-                processing: isPptx || anyInsertedPlaceholder,
+                processing: (isPptx && !cachedImagesApplied) || anyInsertedPlaceholder,
             })
                 .eq('id', lectureId);
+            // If the cache fully satisfied a PPTX, we're done — no converter needed.
+            if (isPptx && cachedImagesApplied) {
+                return;
+            }
         }
         // 3. Render genuine slide pictures whenever PPTX or any slide still lacks a real image
         const needsImageRendering = isPptx ||
             existingSlides?.some((s) => !(0, slideDedupe_1.isRenderableSlideImage)(s.image_url)) ||
             false;
         if (needsImageRendering) {
-            // Tier 1: Dispatch to remote/Docker Python converter (LibreOffice / PyMuPDF -> Cloudinary WebP)
-            handedOffToRemoteConverter = await dispatchToRemoteConverter(lectureId, userId, fileUrl);
-            if (handedOffToRemoteConverter) {
-                scheduleConverterUnstickFallback(lectureId, fileUrl);
-                return;
+            // PDFs are rendered via Cloudinary page URLs (no LibreOffice). Only PPTX needs the converter.
+            if (isPptx) {
+                // Tier 1: Dispatch to remote/Docker Python converter (LibreOffice -> Cloudinary WebP)
+                handedOffToRemoteConverter = await dispatchToRemoteConverter(lectureId, userId, fileUrl);
+                if (handedOffToRemoteConverter) {
+                    scheduleConverterUnstickFallback(lectureId, fileUrl, sourceHash);
+                    return;
+                }
             }
             // Tier 2: Local Windows PowerPoint COM fallback when running locally on Windows
             if (isPptx && process.platform === 'win32') {
@@ -336,6 +410,7 @@ async function processLectureSlidesInBackground(lectureId, userId, fileUrl) {
             }
             // Tier 3: Cross-platform Node.js SVG-to-Cloudinary WebP slide renderer fallback
             await runNodeCloudinaryFallback(lectureId, fileUrl, downloadedBuffer);
+            await snapshotRenderedSlideImages(lectureId, sourceHash);
         }
     }
     catch (err) {

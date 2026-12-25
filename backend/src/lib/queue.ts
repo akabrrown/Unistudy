@@ -162,14 +162,26 @@ export function startLectureWorkerInProcess(): Worker<LectureProcessingJobData> 
     return null;
   }
 
-  inProcessWorker = new Worker<LectureProcessingJobData>(
-    LECTURE_QUEUE_NAME,
-    async (job) => {
-      const { processLectureSlidesInBackground } = await import('../services/slideProcessor');
-      await processLectureSlidesInBackground(job.data.lectureId, job.data.userId, job.data.fileUrl);
-    },
-    { connection, concurrency: 1 }
-  );
+  try {
+    inProcessWorker = new Worker<LectureProcessingJobData>(
+      LECTURE_QUEUE_NAME,
+      async (job) => {
+        const { processLectureSlidesInBackground } = await import('../services/slideProcessor');
+        await processLectureSlidesInBackground(job.data.lectureId, job.data.userId, job.data.fileUrl);
+      },
+      {
+        connection,
+        concurrency: 1,
+        // Prevent hot reconnect/error storms on bad config or transient Redis issues.
+        autorun: true,
+      }
+    );
+  } catch (err: any) {
+    console.warn('[Queue] Failed to start in-process worker (falling back to inline processing):', err?.message || err);
+    inProcessWorker = null;
+    return null;
+  }
+
   inProcessWorker.on('completed', (job) => {
     console.log(`[Queue] in-process lecture ${job?.data?.lectureId} completed`);
   });
@@ -179,9 +191,27 @@ export function startLectureWorkerInProcess(): Worker<LectureProcessingJobData> 
       err?.message || err
     );
   });
+
+  let lastErrorLog = 0;
+  let errorCount = 0;
   inProcessWorker.on('error', (err) => {
-    console.warn('[Queue] in-process worker error:', err?.message || err);
+    errorCount += 1;
+    const now = Date.now();
+    // Rate-limit noisy connection errors to avoid log storms / memory pressure.
+    if (now - lastErrorLog > 30_000) {
+      lastErrorLog = now;
+      console.warn('[Queue] in-process worker error:', err?.message || err);
+    }
+    // If the worker is stuck in an unrecoverable init loop (e.g. missing dep,
+    // bad auth), disable it so the API stays healthy; jobs remain queued in Redis.
+    if (errorCount >= 25) {
+      console.error('[Queue] in-process worker hit repeated errors; disabling worker (API remains up, inline fallback on enqueue).');
+      const w = inProcessWorker;
+      inProcessWorker = null;
+      void w?.close(true).catch(() => {});
+    }
   });
+
   console.log('[Queue] In-process lecture worker started (WORKER_MODE=inprocess, concurrency 1).');
   return inProcessWorker;
 }
