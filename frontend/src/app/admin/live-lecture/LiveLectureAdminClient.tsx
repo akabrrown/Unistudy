@@ -34,6 +34,18 @@ interface CheckpointRow {
 interface LiveLectureData {
   deployed: boolean;
   voiceConfiguredWeb: boolean;
+  elevenlabs?: {
+    configured: boolean;
+    readable?: boolean;
+    tier?: string | null;
+    status?: string | null;
+    charactersUsed?: number;
+    charactersLimit?: number;
+    charactersRemaining?: number;
+    resetAtUnix?: number | null;
+    error?: string;
+    hint?: string;
+  };
   stats: {
     sessionsTotal: number;
     sessionsToday: number;
@@ -111,6 +123,10 @@ export function LiveLectureAdminClient() {
   }, [load]);
 
   const stats = data?.stats;
+  const eleven = data?.elevenlabs;
+  const elevenPct = eleven?.readable && eleven.charactersLimit
+    ? Math.min(100, Math.round(((eleven.charactersUsed ?? 0) / eleven.charactersLimit) * 100))
+    : 0;
 
   return (
     <div className="space-y-4 p-4 sm:p-6">
@@ -159,7 +175,7 @@ export function LiveLectureAdminClient() {
             browser voice automatically when no key is present.
           </CardDescription>
         </CardHeader>
-        <CardContent className="p-4">
+        <CardContent className="p-4 space-y-3">
           <Badge
             variant="outline"
             className={
@@ -170,6 +186,33 @@ export function LiveLectureAdminClient() {
           >
             {data?.voiceConfiguredWeb ? 'ElevenLabs key present in web env' : 'No ElevenLabs key in web env — browser voice active'}
           </Badge>
+          {eleven?.readable ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{(eleven.charactersUsed ?? 0).toLocaleString()} / {(eleven.charactersLimit ?? 0).toLocaleString()} characters</span>
+                <span className="font-semibold text-foreground">{elevenPct}% used</span>
+              </div>
+              <div className="h-2 rounded-full bg-muted overflow-hidden">
+                <div className="h-full bg-[#D89A06] transition-all" style={{ width: `${elevenPct}%` }} />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {(eleven.charactersRemaining ?? 0).toLocaleString()} remaining
+                {eleven.tier ? ` · Tier ${eleven.tier}` : ''}
+                {eleven.status ? ` · ${eleven.status}` : ''}
+                {eleven.resetAtUnix ? ` · Resets ${format(new Date(eleven.resetAtUnix * 1000), 'MMM d, yyyy')}` : ''}
+              </p>
+            </div>
+          ) : eleven?.configured ? (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Balance unreadable ({eleven.error || 'unknown error'}).{' '}
+              {eleven.hint || 'Check the key restrictions in the ElevenLabs dashboard.'}
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Set ELEVENLABS_API_KEY in Vercel Production env (and on the backend host) to enable
+              the studio voice balance reader. Until then the player uses browser voice.
+            </p>
+          )}
         </CardContent>
       </Card>
 

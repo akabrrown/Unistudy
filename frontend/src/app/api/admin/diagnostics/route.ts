@@ -302,6 +302,41 @@ export async function POST() {
     }
   }
 
+  // --- ElevenLabs (subscription/balance; needs user_read on the key) ---
+  {
+    const key = process.env.ELEVENLABS_API_KEY;
+    const base: CheckResult = { provider: 'elevenlabs', label: 'ElevenLabs (lecture voice)', configured: Boolean(key), ok: null };
+    if (!key) {
+      results.push({ ...base, detail: 'ELEVENLABS_API_KEY missing (browser voice fallback active)' });
+    } else {
+      const { value, error: err, latencyMs } = await timed(async () => {
+        const res = await fetch('https://api.elevenlabs.io/v1/user/subscription', {
+          headers: { 'xi-api-key': key },
+          signal: AbortSignal.timeout(15000),
+          cache: 'no-store',
+        });
+        const j = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(
+            j?.detail?.code === 'unauthorized'
+              ? 'Key lacks user_read permission — enable User: Access on the key'
+              : `HTTP ${res.status}`
+          );
+        }
+        return j;
+      });
+      results.push({
+        ...base,
+        ok: !err,
+        latencyMs,
+        detail: err,
+        meta: value
+          ? { tier: value.tier, characters_used: value.character_count, characters_limit: value.character_limit }
+          : undefined,
+      });
+    }
+  }
+
   return NextResponse.json({
     checkedAt: new Date().toISOString(),
     paperSource: 'upsa',

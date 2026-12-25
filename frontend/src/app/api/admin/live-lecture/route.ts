@@ -4,6 +4,59 @@ import { getAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 
+let elevenCache: { at: number; data: any } | null = null;
+
+/**
+ * ElevenLabs character balance (subscription endpoint). Requires the
+ * `user_read` permission on the API key — a TTS-only key returns
+ * `unauthorized`, which we surface as actionable setup guidance rather
+ * than an error. Cached for 60s so refreshes don't hammer the API.
+ */
+async function fetchElevenLabsBalance() {
+  const key = process.env.ELEVENLABS_API_KEY;
+  if (!key) return { configured: false };
+  const now = Date.now();
+  if (elevenCache && now - elevenCache.at < 60_000) return elevenCache.data;
+  let data: any;
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/user/subscription', {
+      headers: { 'xi-api-key': key },
+      signal: AbortSignal.timeout(15000),
+      cache: 'no-store',
+    });
+    const j = await res.json().catch(() => null);
+    if (!res.ok) {
+      const code = j?.detail?.code || 'upstream_error';
+      data = {
+        configured: true,
+        readable: false,
+        status: res.status,
+        error: code,
+        hint: code === 'unauthorized'
+          ? 'This key lacks the user_read permission. In ElevenLabs: Developers → API Keys → Edit this key → User: Access.'
+          : undefined,
+      };
+    } else {
+      const used = Number(j?.character_count ?? 0);
+      const limit = Number(j?.character_limit ?? 0);
+      data = {
+        configured: true,
+        readable: true,
+        tier: j?.tier || null,
+        status: j?.status || null,
+        charactersUsed: used,
+        charactersLimit: limit,
+        charactersRemaining: Math.max(0, limit - used),
+        resetAtUnix: j?.next_character_reset_unix || null,
+      };
+    }
+  } catch {
+    data = { configured: true, readable: false, error: 'network_error' };
+  }
+  elevenCache = { at: now, data };
+  return data;
+}
+
 /**
  * UniLecture Live admin overview: usage stats + recent sessions/checkpoints.
  * Tables come from supabase/migrations/20261224_live_lecture.sql — until that
@@ -36,6 +89,7 @@ export async function GET() {
       return NextResponse.json({
         deployed: false,
         voiceConfiguredWeb,
+        elevenlabs: await fetchElevenLabsBalance(),
         stats: emptyStats,
         sessions: [],
         checkpoints: [],
@@ -100,6 +154,7 @@ export async function GET() {
     return NextResponse.json({
       deployed: true,
       voiceConfiguredWeb,
+      elevenlabs: await fetchElevenLabsBalance(),
       stats: {
         sessionsTotal: sessionsTotal ?? 0,
         sessionsToday: todayRes.count ?? 0,
