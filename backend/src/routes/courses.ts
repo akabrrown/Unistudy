@@ -12,6 +12,7 @@ const courseDetailCache = new TTLCache<any>(15_000, 300);
 
 function invalidateCourseCaches(userId: string, courseId?: string): void {
   coursesListCache.delete(userId);
+  coursesListCache.delete(`${userId}:all`);
   if (courseId) {
     courseDetailCache.delete(`${userId}:${courseId}`);
   } else {
@@ -44,7 +45,9 @@ router.use(deduplicateInFlightRequests({ methods: ['GET'] }));
 
 router.get('/', async (req: Request, res: Response) => {
   const userId = req.user!.id;
-  const cached = coursesListCache.get(userId);
+  const includeArchived = String(req.query.include_archived || '') === 'true';
+  const cacheKey = includeArchived ? `${userId}:all` : userId;
+  const cached = coursesListCache.get(cacheKey);
   if (cached) {
     res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
     return res.json(cached);
@@ -137,10 +140,13 @@ router.get('/', async (req: Request, res: Response) => {
       }
     }
   }
-  const result = data || [];
+  let result = data || [];
+  if (!includeArchived) {
+    result = result.filter((c: any) => !c.archived && !c.is_archived);
+  }
   const anyProcessing = result.some((c: any) => (c.lectures || []).some((l: any) => l.processing));
   if (!anyProcessing) {
-    coursesListCache.set(userId, result);
+    coursesListCache.set(cacheKey, result);
     res.setHeader('Cache-Control', 'private, max-age=15, stale-while-revalidate=30');
   }
   res.json(result);
