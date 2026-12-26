@@ -6,6 +6,7 @@ import { PwaManager } from "@/components/pwa/PwaManager";
 import { AppSplashScreen } from "@/components/layout/AppSplashScreen";
 import { StorageNoticeBanner } from "@/components/legal/StorageNoticeBanner";
 import { Toaster } from 'sonner';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 import "./globals.css";
 
 /**
@@ -153,6 +154,7 @@ export default function RootLayout({
             <Toaster position="bottom-right" richColors />
           </SettingsProvider>
         </ThemeProvider>
+        <SpeedInsights />
       </body>
     </html>
   );
