@@ -219,8 +219,22 @@ export default function LecturesHubPage() {
     }
   }, []);
 
-  // Fetch courses and their lectures
+  // Fetch courses and their lectures (0ms local-first cache + background SWR)
   const loadCourses = useCallback(async () => {
+    const cacheKey = 'unistudy:lectures-hub:v1';
+    try {
+      const cachedRaw = window.localStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw) as CourseItem[];
+        if (Array.isArray(cached) && cached.length > 0) {
+          setCourses(cached);
+          setLoading(false);
+        }
+      }
+    } catch {
+      // ignore local cache read error
+    }
+
     try {
       let data: any = null;
       try {
@@ -259,6 +273,11 @@ export default function LecturesHubPage() {
           return codeA.localeCompare(codeB, undefined, { numeric: true, sensitivity: 'base' });
         });
         setCourses(sortedCourses);
+        try {
+          window.localStorage.setItem(cacheKey, JSON.stringify(sortedCourses));
+        } catch {
+          // Best-effort cache
+        }
 
         // On initial page load only, apply urlCourseId if valid
         if (!initialUrlCourseApplied.current) {

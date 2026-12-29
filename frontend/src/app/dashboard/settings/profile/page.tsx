@@ -73,7 +73,9 @@ export default async function ProfileSettingsPage() {
     supabase
       .from('courses')
       .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id),
+      .eq('user_id', user.id)
+      .or('archived.is.null,archived.eq.false')
+      .or('is_archived.is.null,is_archived.eq.false'),
     supabase
       .from('lectures')
       .select('id', { count: 'exact', head: true })

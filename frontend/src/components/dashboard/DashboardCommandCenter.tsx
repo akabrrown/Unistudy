@@ -34,6 +34,7 @@ import { resolveCourseColor } from '@/lib/constants/courses';
 import { DailyMotivationalQuote } from '@/components/DailyMotivationalQuote';
 import { StudyProgressRings } from '@/components/dashboard/StudyProgressRings';
 import { ExamUrgencyRadar } from '@/components/dashboard/ExamUrgencyRadar';
+import { DailyAiQuizCard } from '@/components/dashboard/DailyAiQuizCard';
 import { ExamCountdownList } from '@/components/ExamCountdownList';
 import { ExamScheduler } from '@/components/ExamScheduler';
 import { Button } from '@/components/ui/button';
@@ -411,6 +412,9 @@ export function DashboardCommandCenter(props: DashboardCommandCenterProps) {
           </div>
         </div>
       </header>
+
+      {/* Daily Recall Quiz (Quiz du jour) */}
+      <DailyAiQuizCard />
 
       {/* Row 2: Compact Inline Visual Metric Pills (Replaces Heavy 4-Box KPI Wall) */}
       <section aria-label="Study metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">

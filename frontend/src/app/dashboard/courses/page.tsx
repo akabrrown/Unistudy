@@ -330,12 +330,31 @@ export default function CoursesPage() {
 
   useEffect(() => {
     let active = true;
+    const cacheKey = 'unistudy:courses-list:v1';
+    try {
+      const cachedRaw = window.localStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw) as CourseRecord[];
+        if (Array.isArray(cached) && cached.length > 0) {
+          setCourses(cached);
+          setLoading(false);
+        }
+      }
+    } catch {
+      // Ignore cache read error
+    }
+
     const init = async () => {
       try {
         const { list, err } = await loadCourseList();
         if (!active) return;
         setErrorMsg(err);
         setCourses(list);
+        try {
+          window.localStorage.setItem(cacheKey, JSON.stringify(list));
+        } catch {
+          // Best-effort cache
+        }
       } catch (err: unknown) {
         if (!active) return;
         const msg = err instanceof Error ? err.message : 'Failed to load courses';

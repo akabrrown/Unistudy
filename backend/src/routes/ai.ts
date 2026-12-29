@@ -55,6 +55,10 @@ import {
   gradeCheckpointAnswer,
   detectVerbatimRead,
 } from '../../../shared/lib/lectureNarrator';
+import {
+  CourseOutlineSchema,
+  buildOutlineNarrationContext,
+} from '../../../shared/lib/courseOutline';
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -1091,6 +1095,8 @@ const NarrateSlideSchema = z.object({
   slideNumber: z.number().int().min(1).max(10000).optional(),
   totalSlides: z.number().int().min(1).max(10000).optional(),
   courseContext: z.string().max(500).optional(),
+  courseId: z.string().uuid().optional(),
+  outlineContext: z.string().max(1200).optional(),
   previousContext: z.string().max(4000).optional(),
 });
 
@@ -1098,6 +1104,8 @@ const NarrateCheckpointSchema = z.object({
   slideText: z.string().min(1).max(12000),
   imageUrl: z.string().max(2048).optional(),
   courseContext: z.string().max(500).optional(),
+  courseId: z.string().uuid().optional(),
+  outlineContext: z.string().max(1200).optional(),
   slideNumber: z.number().int().min(1).max(10000).optional(),
   nextSlideNumber: z.number().int().min(1).max(10000).optional(),
 });
@@ -1297,13 +1305,31 @@ function cleanSpokenText(text: string): string {
     .slice(0, 1200);
 }
 
+async function loadCourseOutlineContext(userId: string, courseId?: string | null): Promise<string | null> {
+  if (!courseId) return null;
+  try {
+    const { data } = await supabaseAdmin
+      .from('course_outlines')
+      .select('outline_data')
+      .eq('course_id', courseId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (!data?.outline_data) return null;
+    const parsed = CourseOutlineSchema.safeParse(data.outline_data);
+    if (!parsed.success) return null;
+    return buildOutlineNarrationContext(parsed.data);
+  } catch {
+    return null;
+  }
+}
+
 router.post('/narrate-slide', protectExpensiveEndpoint({ maxPerMinute: 60, maxConcurrent: 4 }), withAIQuota('live_lecture_narration'), async (req: Request, res: Response) => {
   const parsed = NarrateSlideSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
   }
   try {
-    const { slideText, imageUrl, slideNumber, totalSlides, courseContext, previousContext } = parsed.data;
+    const { slideText, imageUrl, slideNumber, totalSlides, courseContext, courseId, outlineContext, previousContext } = parsed.data;
     const rawSlideText = typeof slideText === 'string' ? slideText.trim() : '';
     const cleanText = rawSlideText && rawSlideText !== 'Text extraction failed.' && rawSlideText.length > 25
       ? rawSlideText
@@ -1312,7 +1338,10 @@ router.post('/narrate-slide', protectExpensiveEndpoint({ maxPerMinute: 60, maxCo
     if (!cleanText && !image) {
       return res.status(400).json({ error: 'slide_content_required', message: 'Slide text or image is required for narration.' });
     }
-    const personalization = await loadLiveLecturePersonalization(req.user!.id);
+    const [personalization, dbOutlineContext] = await Promise.all([
+      loadLiveLecturePersonalization(req.user!.id),
+      outlineContext ? Promise.resolve(outlineContext) : loadCourseOutlineContext(req.user!.id, courseId),
+    ]);
     const basePrompt = buildSlideNarrationPrompt({
       courseName: courseContext || null,
       academicLevel: personalization.academicLevel,
@@ -1323,6 +1352,7 @@ router.post('/narrate-slide', protectExpensiveEndpoint({ maxPerMinute: 60, maxCo
       slideText: cleanText,
       hasImage: Boolean(image),
       previousContext: previousContext ?? null,
+      outlineContext: dbOutlineContext ?? null,
     });
 
     let generated = await generateLiveLectureJson(basePrompt, image);
@@ -1365,15 +1395,19 @@ router.post('/narrate-checkpoint', protectExpensiveEndpoint({ maxPerMinute: 60, 
     return res.status(400).json({ error: 'invalid_request', details: parsed.error.flatten() });
   }
   try {
-    const { slideText, imageUrl, courseContext, slideNumber, nextSlideNumber } = parsed.data;
+    const { slideText, imageUrl, courseContext, courseId, outlineContext, slideNumber, nextSlideNumber } = parsed.data;
     const image = await fetchSlideImageBase64(imageUrl);
-    const personalization = await loadLiveLecturePersonalization(req.user!.id);
+    const [personalization, dbOutlineContext] = await Promise.all([
+      loadLiveLecturePersonalization(req.user!.id),
+      outlineContext ? Promise.resolve(outlineContext) : loadCourseOutlineContext(req.user!.id, courseId),
+    ]);
     const prompt = buildCheckpointPrompt({
       courseName: courseContext || null,
       academicLevel: personalization.academicLevel,
       slideText,
       slideNumber: slideNumber ?? null,
       nextSlideNumber: nextSlideNumber ?? null,
+      outlineContext: dbOutlineContext ?? null,
     });
     const generated = await generateLiveLectureJson(prompt, image, 1024);
     const checkpoint = generated ? parseCheckpointPayload(generated.raw) : null;
@@ -1534,7 +1568,9 @@ const liveSessions = new Map<string, { expiresAt: number }>();
 
 const LiveSessionMintSchema = z.object({
   lectureId: z.string().uuid().optional(),
+  courseId: z.string().uuid().optional(),
   courseContext: z.string().max(500).optional(),
+  outlineContext: z.string().max(1200).optional(),
   resume: z.boolean().optional(),
 });
 
@@ -1552,6 +1588,7 @@ function buildLiveSystemInstruction(input: {
   lectureTitle: string | null;
   courseContext: string | null;
   memorySummary?: string | null;
+  outlineContext?: string | null;
 }): string {
   const styleLine = input.learningStyle
     ? `\nLearning style ${input.learningStyle.toUpperCase()}: match your delivery to it.`
@@ -1584,6 +1621,9 @@ function buildLiveSystemInstruction(input: {
     '- Understanding tags like [Understanding check: lost] or [Adjustment: simpler] are instructions from the student: adjust depth and pace immediately.',
     '- If the student repeats a similar question, explain differently with a concrete example or analogy instead of repeating yourself.',
     '- Use spotlight_region to highlight the exact element you are discussing, and draw_stroke to sketch arrows or steps on the slide (coordinates are percentages 0-100 of slide width/height).',
+    ...(input.outlineContext
+      ? ['', `OFFICIAL COURSE SYLLABUS (align depth, exam weighting, and learning outcomes to this):\n${input.outlineContext}`]
+      : []),
     ...(input.memorySummary
       ? ['', `STUDENT MEMORY (from previous sessions — adapt to it): ${input.memorySummary}`]
       : []),
@@ -1665,6 +1705,9 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
     }
 
     const model = process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
+    const dbOutlineContext =
+      parsed.data.outlineContext ||
+      (await loadCourseOutlineContext(userId, parsed.data.courseId || null));
     const systemInstruction = buildLiveSystemInstruction({
       firstName,
       academicLevel: personalization.academicLevel,
@@ -1673,6 +1716,7 @@ router.post('/live-session', protectExpensiveEndpoint({ maxPerMinute: 10, maxCon
       lectureTitle,
       courseContext: parsed.data.courseContext || null,
       memorySummary,
+      outlineContext: dbOutlineContext,
     });
 
     let tokenName: string | null = null;

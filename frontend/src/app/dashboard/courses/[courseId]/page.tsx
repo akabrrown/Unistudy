@@ -35,6 +35,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { createClient } from '@/lib/supabase/client';
 import { resolveCourseColor } from '@/lib/constants/courses';
 import { UploadLectureDialog } from '@/components/courses/UploadLectureDialog';
+import { CourseOutlineSection } from '@/components/courses/CourseOutlineSection';
+import { CourseExamKitSection } from '@/components/courses/CourseExamKitSection';
 import { CourseUploadPastPaperButton } from '@/components/past-papers/CourseUploadPastPaperButton';
 import { CollegiateLibraryIllustration, FlashcardStackIllustration, ExamArchiveIllustration } from '@/components/illustrations';
 import { cn } from '@/lib/utils';
@@ -82,7 +84,7 @@ interface FlashcardItem {
   next_review: string;
 }
 
-type TabType = 'modules' | 'past-papers' | 'flashcards' | 'tutoring';
+type TabType = 'modules' | 'syllabus' | 'exam-kit' | 'past-papers' | 'flashcards' | 'tutoring';
 
 export default function CanvasCourseWorkspacePage() {
   const params = useParams<{ courseId: string }>();
@@ -369,6 +371,8 @@ export default function CanvasCourseWorkspacePage() {
         {(
           [
             { id: 'modules', label: `Lecture Decks (${lectures.length})`, icon: BookOpen },
+            { id: 'syllabus', label: 'Syllabus & Outline', icon: FileText },
+            { id: 'exam-kit', label: 'Exam Kit', icon: Calendar },
             { id: 'past-papers', label: `Past Papers (${pastPapers.length})`, icon: FileCheck2 },
             { id: 'flashcards', label: `Flashcards (${flashcards.length})`, icon: BrainCircuit },
             { id: 'tutoring', label: 'Course Tutor', icon: GraduationCap },
@@ -494,6 +498,13 @@ export default function CanvasCourseWorkspacePage() {
                       >
                         <Radio className="w-3.5 h-3.5" />
                         Listen Live
+                      </Link>
+                      <Link
+                        href={`/dashboard/courses/${courseId}/lectures/${lec.id}/mind-map`}
+                        className="inline-flex items-center gap-1 rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
+                      >
+                        <Layers className="w-3.5 h-3.5 text-[#D89A06]" />
+                        Mind Map
                       </Link>
                       <Link
                         href={`/dashboard/courses/${courseId}/flashcards`}
@@ -653,6 +664,27 @@ export default function CanvasCourseWorkspacePage() {
             </div>
           )}
         </section>
+      ) : null}
+
+      {/* Tab Content 2: Course Outline & Syllabus */}
+      {activeTab === 'syllabus' ? (
+        <CourseOutlineSection
+          courseId={courseId}
+          courseCode={course?.course_code}
+          courseTitle={course?.title}
+        />
+      ) : null}
+
+      {/* Tab Content 3: Course Exam Prep Kit & Printable Revision Booklet */}
+      {activeTab === 'exam-kit' ? (
+        <CourseExamKitSection
+          courseId={courseId}
+          courseCode={course?.course_code}
+          courseTitle={course?.title}
+          lectures={lectures}
+          pastPapers={pastPapers}
+          onSwitchToSyllabus={() => setActiveTab('syllabus')}
+        />
       ) : null}
 
       {/* Tab Content 4: Course Study Tutor */}

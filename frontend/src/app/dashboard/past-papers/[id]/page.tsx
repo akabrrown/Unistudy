@@ -48,6 +48,7 @@ import { MovePaperDialog } from '@/components/past-papers/MovePaperDialog'
 import { StructuredQuestionView } from '@/components/past-papers/StructuredQuestionView'
 import { normalizePastPaperTitle, resolveDisplayCourseCode } from '@/lib/past-papers/titleNormalizer';
 import { filterAuthenticQuestions } from '../../../../../../shared/lib/pastPaperExtractor';
+import { db } from '@/lib/db';
 import { cn } from '@/lib/utils';
 
 const OPTION_LETTER_STYLES: Record<string, string> = {
@@ -185,6 +186,29 @@ export default function PastPaperDetails() {
       const idStr = typeof params.id === 'string' ? params.id : '';
       const isUuidPaper = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idStr);
 
+      // Local-first Dexie IndexedDB hydration (< 2ms) before network SWR
+      if (idStr) {
+        try {
+          const [cachedPaper, cachedQs] = await Promise.all([
+            db.offline_past_papers.get(idStr),
+            db.offline_past_questions.where('past_paper_id').equals(idStr).toArray(),
+          ]);
+          if (cachedPaper) {
+            setPaper(cachedPaper);
+            if (cachedQs.length > 0) {
+              const sortedCached = [...cachedQs].sort((a, b) =>
+                String(a.question_number).localeCompare(String(b.question_number), undefined, { numeric: true })
+              );
+              foundQuestions = sortedCached;
+              setQuestions(sortedCached);
+            }
+            setLoading(false);
+          }
+        } catch {
+          // Best-effort IndexedDB read
+        }
+      }
+
       try {
         // The [id] route is bank-only and resolves both UUIDs and legacy
         // archive ids against the local bank.
@@ -194,12 +218,31 @@ export default function PastPaperDetails() {
         const pData = res.ok ? await res.json().catch(() => null) : null;
 
         if (pData && (pData.id || pData.title)) {
-          setPaper({
+          const normalizedPaper = {
             ...pData,
             download_url:
               pData.download_url ||
               `/api/v1/past-questions/download?id=${encodeURIComponent(pData.id)}`,
-          });
+          };
+          setPaper(normalizedPaper);
+          try {
+            await db.offline_past_papers.put({
+              id: String(normalizedPaper.id || idStr),
+              user_id: normalizedPaper.user_id || null,
+              course_id: normalizedPaper.course_id || null,
+              title: String(normalizedPaper.title || ''),
+              course_code: String(normalizedPaper.course_code || ''),
+              year: Number(normalizedPaper.year || new Date().getFullYear()),
+              exam_type: String(normalizedPaper.exam_type || 'end-semester'),
+              status: normalizedPaper.status || null,
+              created_at: normalizedPaper.created_at || null,
+              file_url: normalizedPaper.file_url || null,
+              download_url: normalizedPaper.download_url || null,
+              cachedAt: Date.now(),
+            });
+          } catch {
+            // Best-effort Dexie write
+          }
 
           const qData = filterAuthenticQuestions(pData.past_paper_questions);
           if (qData.length > 0) {
@@ -218,6 +261,22 @@ export default function PastPaperDetails() {
 
             foundQuestions = sortedQs;
             setQuestions(sortedQs);
+            try {
+              const nowTs = Date.now();
+              await db.offline_past_questions.bulkPut(
+                sortedQs.map((q: any) => ({
+                  id: String(q.id),
+                  past_paper_id: String(normalizedPaper.id || idStr),
+                  question_number: String(q.question_number || ''),
+                  text_content: String(q.text_content || ''),
+                  extracted_topic: String(q.extracted_topic || ''),
+                  marks_available: Number(q.marks_available || 1),
+                  cachedAt: nowTs,
+                }))
+              );
+            } catch {
+              // Best-effort Dexie write
+            }
           }
         }
       } catch (err: any) {

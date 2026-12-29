@@ -36,9 +36,11 @@ import 'katex/dist/katex.min.css';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { StudyPackPanel } from '@/components/scanner/StudyPackPanel';
+import type { StudyPack } from '../../../../../shared/lib/studyPack';
 
 type ScanMode = 'full' | 'equations' | 'tables' | 'summary';
-type StudioViewMode = 'preview' | 'split' | 'raw';
+type StudioViewMode = 'preview' | 'split' | 'raw' | 'study-pack';
 
 interface ScanHistoryItem {
   id: string;
@@ -233,7 +235,52 @@ export default function NotesScannerPage() {
   const [viewMode, setViewMode] = useState<StudioViewMode>('preview');
   const [transcription, setTranscription] = useState<string>('');
   const [loading, setLoading] = useState(false);
+  const [studyPack, setStudyPack] = useState<StudyPack | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = window.localStorage.getItem('unistudy_last_study_pack_v1');
+      return saved ? (JSON.parse(saved) as StudyPack) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [studyPackLoading, setStudyPackLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleGenerateStudyPack = useCallback(
+    async (payload: { sourceMode: 'notes' | 'topic'; notesText?: string; topicTitle?: string }) => {
+      setViewMode('study-pack');
+      setStudyPackLoading(true);
+      setError(null);
+      try {
+        const res = await fetch('/api/ai/study-pack', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data?.error || 'Could not generate Study Pack.');
+        }
+        if (data?.pack) {
+          setStudyPack(data.pack);
+          try {
+            window.localStorage.setItem('unistudy_last_study_pack_v1', JSON.stringify(data.pack));
+          } catch {
+            // ignore storage quota errors
+          }
+          toast.success('Study Pack ready: Revision Sheet, Flashcards & Quiz.');
+        }
+      } catch (err: any) {
+        const msg = err?.message || 'Failed to generate Study Pack.';
+        setError(msg);
+        toast.error(msg);
+      } finally {
+        setStudyPackLoading(false);
+      }
+    },
+    []
+  );
   const [zoom, setZoom] = useState<number>(100);
   const [rotation, setRotation] = useState<number>(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -850,6 +897,19 @@ export default function NotesScannerPage() {
                   <Code2 className="w-3.5 h-3.5" />
                   Raw Markdown / LaTeX
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('study-pack')}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer',
+                    viewMode === 'study-pack'
+                      ? 'bg-[#00004E] text-white dark:bg-[#D89A06] dark:text-[#00004E] shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Study Pack
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -892,7 +952,25 @@ export default function NotesScannerPage() {
             </div>
 
             {/* Document Viewport */}
-            {loading ? (
+            {viewMode === 'study-pack' ? (
+              <StudyPackPanel
+                pack={studyPack}
+                loading={studyPackLoading}
+                hasScannedNotes={transcription.trim().length >= 30}
+                onGenerateFromNotes={() =>
+                  void handleGenerateStudyPack({
+                    sourceMode: 'notes',
+                    notesText: transcription,
+                  })
+                }
+                onGenerateFromTopic={(topic) =>
+                  void handleGenerateStudyPack({
+                    sourceMode: 'topic',
+                    topicTitle: topic,
+                  })
+                }
+              />
+            ) : loading ? (
               <div className="min-h-[430px] rounded-xl border border-border/70 bg-background/50 flex flex-col items-center justify-center p-8 text-center space-y-3">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 <div className="space-y-1">

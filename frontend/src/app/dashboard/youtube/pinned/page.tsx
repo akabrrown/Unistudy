@@ -12,10 +12,10 @@ export default async function YouTubePinnedLibraryPage() {
     redirect('/login');
   }
 
-  const [{ data: courses }, { data: pinnedVideos }] = await Promise.all([
+  const [{ data: rawCourses }, { data: pinnedVideos }] = await Promise.all([
     supabase
       .from('courses')
-      .select('id, title, course_code')
+      .select('id, title, course_code, archived, is_archived')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false }),
     supabase
@@ -25,9 +25,13 @@ export default async function YouTubePinnedLibraryPage() {
       .order('pinned_at', { ascending: false }),
   ]);
 
+  const courses = (rawCourses || [])
+    .filter((c: any) => !c.archived && !c.is_archived)
+    .map(({ id, title, course_code }: any) => ({ id, title, course_code }));
+
   return (
     <PinnedLibraryClient
-      courses={courses || []}
+      courses={courses}
       initialPinnedVideos={pinnedVideos || []}
     />
   );

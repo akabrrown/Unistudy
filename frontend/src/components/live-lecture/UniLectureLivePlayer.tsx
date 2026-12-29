@@ -67,6 +67,7 @@ interface UniLectureLivePlayerProps {
   courseLectures?: Array<{ id: string; title?: string }>;
   onLectureSwitch?: (lectureId: string) => void;
   courseName?: string | null;
+  outlineContext?: string | null;
   onClose: () => void;
   onSpotlightRegion?: (region: LiveSpotlightRegion) => void;
   onDrawStroke?: (stroke: WhiteboardStrokeInput) => void;
@@ -103,6 +104,7 @@ export function UniLectureLivePlayer({
   courseLectures,
   onLectureSwitch,
   courseName,
+  outlineContext,
   onClose,
   onSpotlightRegion,
   onDrawStroke,
@@ -176,7 +178,10 @@ export function UniLectureLivePlayer({
 
   const cacheKeyAt = useCallback((idx: number) => `${lectureId}:${slideKeyAt(idx)}`, [lectureId, slideKeyAt]);
 
+  const isUuid = useCallback((val: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val), []);
+
   const logSession = useCallback(async (completedSlides: number, finished: boolean) => {
+    if (!isUuid(lectureId)) return;
     try {
       await apiFetch('/ai/live-lecture/session', {
         method: 'POST',
@@ -191,7 +196,7 @@ export function UniLectureLivePlayer({
     } catch {
       // Fire-and-forget: logging tables may not be deployed yet.
     }
-  }, [lectureId]);
+  }, [lectureId, isUuid]);
 
   const loadNarration = useCallback(async (idx: number): Promise<NarrationScript> => {
     const cacheKey = cacheKeyAt(idx);
@@ -214,6 +219,8 @@ export function UniLectureLivePlayer({
       slideNumber: idx + 1,
       totalSlides: slides.length,
       courseContext: courseName || undefined,
+      courseId: courseId && isUuid(courseId) ? courseId : undefined,
+      outlineContext: outlineContext || undefined,
       previousContext: idx > 0 ? slideTextFor(slides[idx - 1]).slice(0, 1500) : undefined,
     });
     let data: any;
@@ -247,7 +254,7 @@ export function UniLectureLivePlayer({
       // Cache write is best-effort.
     }
     return parsed;
-  }, [cacheKeyAt, slides, lectureId, slideKeyAt, courseName]);
+  }, [cacheKeyAt, slides, lectureId, slideKeyAt, courseName, courseId, outlineContext, isUuid]);
 
   const prefetchNext = useCallback((idx: number) => {
     const next = idx + 1;
@@ -295,6 +302,8 @@ export function UniLectureLivePlayer({
           slideText: slideTextFor(slide),
           imageUrl: slide?.image_url && !isPlaceholderSlideUrl(slide.image_url) ? getOptimizedSlideUrl(String(slide.image_url)) : undefined,
           courseContext: courseName || undefined,
+          courseId: courseId && isUuid(courseId) ? courseId : undefined,
+          outlineContext: outlineContext || undefined,
           slideNumber: idx + 1,
           nextSlideNumber: idx + 2,
         }),
@@ -311,7 +320,7 @@ export function UniLectureLivePlayer({
       // Checkpoint generation is enrichment: never block the lecture on it.
       void advanceFrom(idx, token, true);
     }
-  }, [slides, courseName, advanceFrom]);
+  }, [slides, courseName, courseId, outlineContext, isUuid, advanceFrom]);
 
   const playSlide = useCallback(async (idx: number, fromChunk = 0) => {
     const token = ++runTokenRef.current;
@@ -807,6 +816,7 @@ export function UniLectureLivePlayer({
           courseLectures={courseLectures}
           onLectureSwitch={onLectureSwitch}
           courseName={courseName}
+          outlineContext={outlineContext}
           onExitToScript={() => setLiveMode('script')}
           onSpotlightRegion={onSpotlightRegion}
           onDrawStroke={onDrawStroke}

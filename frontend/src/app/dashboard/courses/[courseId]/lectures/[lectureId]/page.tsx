@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { FocusTimer, FocusTimerRef } from '@/components/study/FocusTimer'
 import { CalculatorPanel } from '@/components/study/CalculatorPanel'
 import { TutorFeedbackView } from '@/components/study/TutorFeedbackView'
+import { ScannableExplanationCards } from '@/components/study/ScannableExplanationCards'
 import { UniLectureLivePlayer, type LiveSpotlightRegion, type WhiteboardStrokeInput } from '@/components/live-lecture/UniLectureLivePlayer'
 import { UniStudyLogo } from '@/components/brand/UniStudyLogo'
 import { generateSlideExplanation } from '@/app/actions/explain'
@@ -2486,11 +2487,10 @@ export default function LectureViewer() {
                   </div>
                 ) : explanation ? (
                   <div className="space-y-6">
-                    <div className="text-sm leading-relaxed text-foreground space-y-4 [&>p]:mb-4 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-4 [&>ul>li]:mb-2 [&>strong]:text-primary [&>strong]:font-bold prose prose-slate dark:prose-invert max-w-none prose-headings:text-primary prose-headings:font-bold prose-strong:text-foreground prose-li:my-1 prose-p:leading-relaxed">
-                      <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                        {explanation}
-                      </ReactMarkdown>
-                    </div>
+                    <ScannableExplanationCards
+                      markdown={explanation}
+                      slideNumber={slideIndex + 1}
+                    />
 
                     {/* AI Tutor Interactive Bridge Card */}
                     <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3 shadow-2xs">
@@ -2695,7 +2695,7 @@ export default function LectureViewer() {
               : <div className="py-6 text-center text-muted-foreground"><p className="text-sm">No deck explanation yet.</p><Button size="sm" className="mt-3 bg-[#00004E] text-white hover:bg-[#00004E]/90" onClick={() => handleGenerateDeckExplanation()} disabled={loadingGeneralAI}>Explain full deck</Button></div>
             ) : (
               loadingAI ? <div className="flex items-center gap-2 text-muted-foreground py-6 justify-center"><Loader2 size={16} className="animate-spin text-[#D89A06]" /><span>Generating explanation...</span></div>
-              : explanation ? <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed"><ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>{explanation}</ReactMarkdown></div>
+              : explanation ? <ScannableExplanationCards markdown={explanation} slideNumber={slideIndex + 1} />
               : <div className="py-6 text-center text-muted-foreground"><p className="text-sm">No explanation for this slide yet.</p><Button size="sm" className="mt-3 bg-[#00004E] text-white hover:bg-[#00004E]/90" onClick={() => handleGenerateExplanation(slideIndex)} disabled={loadingAI}>Explain this slide</Button></div>
             )}
           </div>

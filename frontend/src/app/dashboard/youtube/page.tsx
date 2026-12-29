@@ -10,23 +10,26 @@ export default async function YouTubeStudyPage() {
     redirect('/login')
   }
 
-  // Fetch user's courses
-  const { data: courses } = await supabase
-    .from('courses')
-    .select('id, title, course_code')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+  const [{ data: rawCourses }, { data: pinnedVideos }] = await Promise.all([
+    supabase
+      .from('courses')
+      .select('id, title, course_code, archived, is_archived')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('pinned_videos')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('pinned_at', { ascending: false }),
+  ])
 
-  // Fetch user's pinned videos
-  const { data: pinnedVideos } = await supabase
-    .from('pinned_videos')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('pinned_at', { ascending: false })
+  const courses = (rawCourses || [])
+    .filter((c: any) => !c.archived && !c.is_archived)
+    .map(({ id, title, course_code }: any) => ({ id, title, course_code }))
 
   return (
     <YouTubeStudyClient 
-      courses={courses || []} 
+      courses={courses} 
       initialPinnedVideos={pinnedVideos || []} 
     />
   )

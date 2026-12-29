@@ -34,6 +34,7 @@ interface LiveConversationPanelProps {
   courseLectures?: Array<{ id: string; title?: string }>;
   onLectureSwitch?: (lectureId: string) => void;
   courseName?: string | null;
+  outlineContext?: string | null;
   onExitToScript: () => void;
   onSpotlightRegion?: (region: LiveSpotlightRegion) => void;
   onDrawStroke?: (stroke: WhiteboardStrokeInput) => void;
@@ -184,6 +185,7 @@ export function LiveConversationPanel({
   courseLectures,
   onLectureSwitch,
   courseName,
+  outlineContext,
   onExitToScript,
   onSpotlightRegion,
   onDrawStroke,
@@ -487,11 +489,14 @@ export function LiveConversationPanel({
       lastActivityRef.current = Date.now();
     }
     try {
+      const isUuid = (v?: string) => Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
       const data = await apiFetch('/ai/live-session', {
         method: 'POST',
         body: JSON.stringify({
-          lectureId,
+          lectureId: isUuid(lectureId) ? lectureId : undefined,
+          courseId: isUuid(courseId) ? courseId : undefined,
           courseContext: courseName || undefined,
+          outlineContext: outlineContext || undefined,
           resume,
         }),
       });

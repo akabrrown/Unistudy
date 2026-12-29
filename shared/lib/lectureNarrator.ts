@@ -43,6 +43,7 @@ export interface SlideNarrationPromptInput {
   slideText?: string | null;
   hasImage?: boolean;
   previousContext?: string | null;
+  outlineContext?: string | null;
 }
 
 export interface CheckpointPromptInput {
@@ -51,6 +52,7 @@ export interface CheckpointPromptInput {
   slideText: string;
   slideNumber?: number | null;
   nextSlideNumber?: number | null;
+  outlineContext?: string | null;
 }
 
 function levelAdaptation(academicLevel?: string | null): string {
@@ -116,6 +118,9 @@ export function buildSlideNarrationPrompt(input: SlideNarrationPromptInput): str
   ];
   if (styleLine) lines.push(styleLine);
   if (input.tone) lines.push(`TONE: ${input.tone} (Oxford/UPSA collegiate standard).`);
+  if (input.outlineContext) {
+    lines.push('', 'COURSE SYLLABUS CONTEXT (stay within this scope and exam weighting):', input.outlineContext.slice(0, 1200));
+  }
   if (input.previousContext) {
     lines.push('', 'PREVIOUS SLIDE CONTEXT (do not repeat, build on it):', input.previousContext.slice(0, 1200));
   }
@@ -145,6 +150,9 @@ export function buildCheckpointPrompt(input: CheckpointPromptInput): string {
     '',
     'SLIDE CONTENT JUST COVERED:',
     String(input.slideText || '').slice(0, 4000),
+    ...(input.outlineContext
+      ? ['', 'SYLLABUS LEARNING OUTCOMES / EXAM FOCUS:', input.outlineContext.slice(0, 800)]
+      : []),
     '',
     'Return ONLY valid JSON (no markdown fences):',
     '{"question":"...","accepted_answers":["spoken form 1","spoken form 2"]}',
